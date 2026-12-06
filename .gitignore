@@ -1,0 +1,14 @@
+# Sistema Operacional & Editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Segredos e variáveis locais
+.env
+.env.*
+
+# Logs e arquivos temporários
+*.log
+*.tmp
+patch_*.py
+temp_*

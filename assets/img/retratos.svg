@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="retrato-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F2ECE3"/>
+      <stop offset="55%" stop-color="#E8DFD2"/>
+      <stop offset="100%" stop-color="#DDD1C0"/>
+    </linearGradient>
+    <radialGradient id="retrato-light" cx="0.68" cy="0.32" r="0.52">
+      <stop offset="0%" stop-color="#FAF6EF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#FAF6EF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="retrato-shadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C8B9A4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#B09D84" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="900" fill="url(#retrato-bg)"/>
+  <rect width="1200" height="900" fill="url(#retrato-light)"/>
+
+  <!-- Editorial inner frame -->
+  <rect x="64" y="64" width="1072" height="772" fill="none" stroke="#9A744E" stroke-opacity="0.28" stroke-width="1.25"/>
+
+  <!-- Portrait proportion study (vertical arch + soft shadow column) -->
+  <path d="M 412 836 L 412 378 A 188 188 0 0 1 788 378 L 788 836 Z" fill="url(#retrato-shadow)"/>
+  <path d="M 444 836 L 444 394 A 156 156 0 0 1 756 394 L 756 836" fill="none" stroke="#9A744E" stroke-opacity="0.45" stroke-width="1.25"/>
+
+  <!-- Subtle diagonal window light -->
+  <polygon points="620,64 1136,64 1136,560 756,836 444,836" fill="#FAF8F5" fill-opacity="0.22"/>
+
+  <!-- Minimalist viewfinder crosshairs & horizon hairline -->
+  <line x1="64" y1="628" x2="1136" y2="628" stroke="#9A744E" stroke-opacity="0.22" stroke-width="1"/>
+  <circle cx="600" cy="394" r="96" fill="none" stroke="#9A744E" stroke-opacity="0.32" stroke-width="1"/>
+  <circle cx="600" cy="394" r="4" fill="#9A744E" fill-opacity="0.55"/>
+</svg>
