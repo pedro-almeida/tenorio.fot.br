@@ -145,7 +145,8 @@ const systemTextFiles = [
   '.agents/rules/site.md',
   '.agents/rules/security.md',
   '.agents/skills/review-diff/SKILL.md',
-  '.agents/skills/publish-site/SKILL.md'
+  '.agents/skills/publish-site/SKILL.md',
+  '.github/workflows/preview-pages.yml'
 ];
 
 const domainTagRegex = /@llm-(?:consent|ethics|security|design|governance|mcp|workflow|ui):/;
