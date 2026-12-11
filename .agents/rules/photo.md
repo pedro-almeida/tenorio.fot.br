@@ -34,5 +34,5 @@
 
 1. **Full Hero Photograph**: Display the primary hero photograph in full (`width: 100%; height: auto;`) without `object-fit: cover` cropping.
 2. **Optimization & Privacy**: Strip all EXIF/GPS metadata, export portfolio images as `.webp` (max dimension `1080px`), and provide explicit `width` and `height` attributes.
-3. **Human Literal Captions**: All gallery titles must follow the simple format `serviço · cidade` in `pt-BR` (e.g., `Retrato profissional · Juazeiro do Norte`, `Formatura · Juazeiro do Norte`, `Gestante e família · Barbalha`). Never invent poetic AI titles (e.g., *"Silêncio de Luz"*).
+3. **Human Literal Captions & Location Verification**: All gallery titles must follow the simple format `serviço · local` in `pt-BR` (e.g., `Retrato externo · Horto, Juazeiro do Norte`, `Gestante e família · Horto, Juazeiro do Norte`, `Formatura · Cariri Cearense`). Never invent poetic AI titles (e.g., *"Silêncio de Luz"*) and never guess a city. Resolve locations in strict order: (a) EXIF GPS from the original camera file, (b) verified location from Pedro's Instagram/published portfolio or direct confirmation, (c) fallback `'Cariri Cearense'` when unknown.
 4. **Accessibility**: Every photograph requires a descriptive `pt-BR` `alt` attribute and zero text overlaid onto the image surface.
