@@ -1,44 +1,56 @@
-# Tenório Fotografias (`tenorio.fot.br`)
+# Tenório Fotografia (`tenorio.fot.br`) — Modelo B
 
-Front-end 100% estático e minimalista da **Tenório Fotografias**, preparado para hospedagem no **GitHub Pages** com domínio próprio (`CNAME`) e futura integração via JWT/CORS com o back-end **Svitanok 2.0** (`svitanok.espectroipe.com.br`).
+Front-end 100% estático (HTML5, CSS3 e JavaScript vanilla, sem build step) preparado para **GitHub Pages**, seguindo a direção **Modelo B claro minimalista** com identidade visual preto e branco, fonte **Chakra Petch** e galeria automática controlada por registro de consentimento em contrato.
 
 ## Estrutura
 
 ```text
 tenorio.fot.br/
 ├── index.html
-├── CNAME
-├── AGENTS.md
 ├── README.md
-├── .gitignore
+├── AGENTS.md
+├── scripts/
+│   └── check-consent.mjs
 └── assets/
     ├── css/
     │   └── style.css
-    ├── js/
-    │   └── main.js
-    └── img/
-        ├── retratos.svg
-        └── pre-wedding.svg
+    ├── data/
+    │   └── consent-registry.json
+    ├── fonts/
+    │   ├── ChakraPetch-Regular.ttf
+    │   └── ChakraPetch-Bold.ttf
+    ├── img/
+    │   ├── favicon.png
+    │   ├── logo-tenorio.webp
+    │   └── portfolio/
+    │       └── *.webp
+    └── js/
+        ├── consent-registry.js
+        └── main.js
 ```
 
-## Pré-visualização Local
+## Como ver a prévia localmente
 
-Não há dependências nem etapa de build. Para visualizar localmente com um servidor HTTP simples:
+Sem dependências nem etapa de build. No diretório do repositório:
 
-```powershell
-python -m http.server 8080
+```bash
+git checkout antigravity/site-modelo-b
+python3 -m http.server 8080
 ```
 
-Depois acesse `http://localhost:8080` no navegador.
+Depois abra `http://localhost:8080` no navegador.
 
-## Como Personalizar
+## Galeria automática por registro de consentimento
 
-- **Contatos públicos e integrações:** Edite o objeto `SITE_CONFIG` no topo de `assets/js/main.js` (`whatsapp`, `instagramHandle`, `instagramUrl`, `email`, `svitanokApiBase`).
-- **Fotografias da galeria (`4:3`):** Substitua `assets/img/retratos.svg` e `assets/img/pre-wedding.svg` pelas fotos finais em `.jpg`/`.webp` (ex.: `1200x900`) e atualize os caminhos `src` em `index.html`.
+Nenhuma fotografia entra no portfólio sem registro explícito de aceite de marketing em contrato (`marketingConsent: true`, `contractSigned: true`, `containsMinor: false` e fora da lista de bloqueio).
 
-## Publicação no GitHub Pages
+- **Registro:** `assets/data/consent-registry.json` e `assets/js/consent-registry.js`
+- **Validação automática:** execute `node scripts/check-consent.mjs` para garantir que 100% dos arquivos em `assets/img/portfolio/` possuem consentimento válido e que fotos sem aceite, crianças ou clientes bloqueados são rejeitados automaticamente.
+- **Padrão de títulos:** sempre simples e humano (`serviço · cidade`), sem títulos genéricos ou poéticos.
 
-1. Nas configurações do repositório no GitHub, altere a visibilidade para **Public** (caso ainda esteja privado).
-2. Acesse **Settings → Pages**.
-3. Em **Build and deployment**, selecione **Deploy from a branch**, escolha a branch `main` e a pasta `/ (root)`, e salve.
-4. Confirme que o domínio customizado `tenorio.fot.br` está apontado pelo arquivo `CNAME`.
+## Back-end futuro na VPS (orçamento) e fallback WhatsApp
+
+Todas as configurações públicas ficam em `SITE_CONFIG` no topo de `assets/js/main.js`:
+
+- Enquanto `SITE_CONFIG.quoteEndpoint` estiver vazio (`""`), o formulário valida os campos obrigatórios e abre o WhatsApp com a mensagem pronta (além do botão **Copiar mensagem**).
+- Quando o endpoint da VPS estiver publicado (ex.: `https://api.tenorio.fot.br/orcamento` ou `https://svitanok.espectroipe.com.br/api/orcamentos`), basta preencher `SITE_CONFIG.quoteEndpoint`. Caso a VPS fique indisponível ou exceda o timeout de 6s, o formulário cai automaticamente para o WhatsApp para o cliente não ficar sem resposta.
