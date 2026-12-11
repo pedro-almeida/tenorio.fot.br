@@ -1,4 +1,13 @@
 <!DOCTYPE html>
+<!--
+[PT-BR]: Página principal do portfólio estático Tenório Fotografia (Modelo B), com galeria automática por consentimento e modal de transparência de IA.
+[EN-GB]: Main static portfolio page for Tenório Fotografia (Modelo B), featuring a contract-consent gallery and pt-BR AI transparency modal.
+[AI-CTX]:
+@llm-context: Static root index.html for GitHub Pages deployment on tenorio.fot.br.
+@llm-invariant: Single-line mobile header, uncropped hero photo, visible Pix/card prices, consent-gated portfolio, and pt-BR user copy.
+@llm-ui: Implements pure black/white Modelo B layout, Chakra Petch typography, accessible native <dialog> lightbox, and #modal-ia disclosure.
+@llm-consent: Portfolio photos are never hardcoded as gallery items; rendered exclusively by JS after contract consent verification.
+-->
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -175,9 +184,14 @@
             <button class="filter-btn" type="button" data-filter="gestante" aria-pressed="false">Gestante e família</button>
             <button class="filter-btn" type="button" data-filter="casal" aria-pressed="false">Casal e pré-wedding</button>
           </div>
-          <p class="consent-note" id="portfolio-consent-status">
-            Exibição automática somente com aceite de marketing em contrato.
-          </p>
+          <div class="consent-bar">
+            <p class="consent-note" id="portfolio-consent-status">
+              Exibição automática somente com aceite de marketing em contrato.
+            </p>
+            <button class="inline-disclosure-btn" type="button" data-open-ai-modal>
+              Transparência sobre IA e consentimento
+            </button>
+          </div>
         </div>
 
         <div class="portfolio-grid" id="portfolio-grid" aria-live="polite"></div>
@@ -469,6 +483,11 @@
               rel="noopener noreferrer"
             >Behance</a>
           </li>
+          <li>
+            <button class="footer-link-btn" type="button" data-open-ai-modal>
+              IA e consentimento
+            </button>
+          </li>
         </ul>
       </div>
 
@@ -493,6 +512,63 @@
       <figure class="lightbox-figure">
         <img class="lightbox-img" id="lightbox-img" src="" alt="">
       </figure>
+    </div>
+  </dialog>
+
+  <!-- Modal nativo de transparência sobre IA, consentimento e atendimento humano -->
+  <dialog class="info-modal" id="modal-ia" aria-labelledby="modal-ia-titulo" aria-describedby="modal-ia-subtitulo">
+    <div class="info-modal-inner">
+      <div class="info-modal-header">
+        <div>
+          <p class="kicker">Transparência</p>
+          <h2 class="info-modal-title" id="modal-ia-titulo">Automação, IA e consentimento</h2>
+        </div>
+        <button class="lightbox-btn" id="modal-ia-fechar" type="button" data-close-ai-modal aria-label="Fechar aviso de IA e consentimento">
+          Fechar
+        </button>
+      </div>
+
+      <p class="info-modal-lead" id="modal-ia-subtitulo">
+        Este site funciona com clareza sobre onde entra automação técnica e onde quem responde, dirige e decide é sempre uma pessoa.
+      </p>
+
+      <ul class="info-modal-list">
+        <li class="info-modal-item">
+          <h3>Automação e apoio de IA</h3>
+          <p>
+            Ferramentas de IA e automação auxiliam apenas na organização técnica do site, verificação de regras e pré-preenchimento da sua mensagem de orçamento. Elas não inventam promessas, não criam avaliações falsas e não fecham contrato no lugar do fotógrafo.
+          </p>
+        </li>
+        <li class="info-modal-item">
+          <h3>Consentimento de dados e privacidade</h3>
+          <p>
+            O que você preenche no orçamento é usado somente para responder sobre disponibilidade, pacote e data do ensaio. Não há envio de spam, lista oculta, rastreamento invasivo ou compartilhamento com terceiros.
+          </p>
+        </li>
+        <li class="info-modal-item">
+          <h3>Atendimento humano direto com o Pedro</h3>
+          <p>
+            Conversa inicial, combinação de contrato, direção durante o ensaio e entrega das fotografias são feitos diretamente por Pedro Tenório. Você pode falar direto com ele a qualquer momento.
+          </p>
+        </li>
+        <li class="info-modal-item">
+          <h3>Fotos publicadas só com aceite em contrato</h3>
+          <p>
+            Nenhuma fotografia vai ao ar no portfólio ou em divulgação sem autorização expressa de marketing assinada em contrato. Fotos com crianças e ensaios sem autorização específica ficam bloqueados automaticamente.
+          </p>
+        </li>
+      </ul>
+
+      <div class="info-modal-actions">
+        <a
+          class="btn btn-primary"
+          data-link="whatsapp-human"
+          href="https://wa.me/558881260225"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Falar direto com o Pedro no WhatsApp</a>
+        <button class="btn" type="button" data-close-ai-modal>Entendi</button>
+      </div>
     </div>
   </dialog>
 

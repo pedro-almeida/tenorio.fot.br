@@ -1,13 +1,17 @@
-# Sistema Operacional & Editor
+# [PT-BR]: Lista de arquivos ignorados pelo Git para proteger segredos locais, variáveis de ambiente e arquivos temporários.
+# [EN-GB]: Git ignore rules protecting local secrets, environment variables, and temporary files from version control.
+# [AI-CTX]: @llm-context: Repository .gitignore file. | @llm-invariant: Always ignore .env, .env.*, logs, and temporary scratch artifacts. | @llm-security: Prevents accidental credential commits.
+
+# OS & Editor
 .DS_Store
 Thumbs.db
 Desktop.ini
 
-# Segredos e variáveis locais
+# Local secrets and environment variables
 .env
 .env.*
 
-# Logs e arquivos temporários
+# Logs and temporary files
 *.log
 *.tmp
 patch_*.py

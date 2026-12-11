@@ -1,4 +1,9 @@
 {
+  "_mozok": [
+    "[PT-BR]: Registro canônico em JSON das fotografias com aceite expresso de marketing em contrato e lista de bloqueios.",
+    "[EN-GB]: Canonical JSON registry of portfolio photographs holding signed contractual marketing consent and blocklist rules.",
+    "[AI-CTX]: @llm-context: Single JSON data source at assets/data/consent-registry.json synced with assets/js/consent-registry.js. | @llm-invariant: Must match consent-registry.js items identically; excludes minors, Dayane Holanda, and unauthorized Carla Luiza/Magda/Agna. | @llm-consent: Contract-only photo publication registry."
+  ],
   "schemaVersion": 1,
   "policy": {
     "requireMarketingConsent": true,

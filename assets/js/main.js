@@ -1,3 +1,12 @@
+/*
+[PT-BR]: Script principal do front-end estático Tenório Fotografia (Modelo B), centralizando contatos, galeria por consentimento, orçamento VPS/WhatsApp e modal de transparência de IA.
+[EN-GB]: Core client-side script for Tenório Fotografia (Modelo B), centralising contacts, consent-gated gallery, VPS/WhatsApp quote submission, and AI transparency modal.
+[AI-CTX]:
+@llm-context: Vanilla JS entry point at assets/js/main.js loaded with defer in index.html.
+@llm-invariant: All public channels and endpoints live exclusively in SITE_CONFIG; never uses window.location.href for internal navigation or unsafe innerHTML.
+@llm-ui: Controls portfolio filters, native <dialog> lightbox, #modal-ia disclosure with direct human handoff, and accessible quote form validation.
+@llm-consent: Reads strictly from TENORIO_CONSENT.filterAuthorizedPortfolio() before rendering any portfolio card.
+*/
 (function () {
   'use strict';
 
@@ -31,8 +40,8 @@
   var lastLightboxTrigger = null;
 
   /**
-   * Hidrata links públicos (Instagram, WhatsApp catálogo e Behance) e ano atual a partir de SITE_CONFIG.
-   * Hydrates public channel links (Instagram, WhatsApp catalog, Behance) and current year from SITE_CONFIG.
+   * Hidrata links públicos (Instagram, WhatsApp catálogo, atendimento humano e Behance) e ano atual a partir de SITE_CONFIG.
+   * Hydrates public channel links (Instagram, WhatsApp catalog, human handoff, Behance) and current year from SITE_CONFIG.
    *
    * @llm-context Centralização de contatos públicos em tenorio.fot.br.
    * @llm-invariant Todos os links externos usam exclusivamente valores de SITE_CONFIG.
@@ -47,6 +56,7 @@
     var map = {
       instagram: SITE_CONFIG.instagramUrl,
       'whatsapp-catalog': SITE_CONFIG.whatsappCatalogUrl,
+      'whatsapp-human': buildWhatsAppUrl('Oi, Pedro. Quero falar diretamente com você sobre um ensaio fotográfico.'),
       behance: SITE_CONFIG.behanceUrl
     };
 
@@ -487,9 +497,75 @@
     }
   }
 
+  /**
+   * Inicializa o modal nativo de transparência sobre IA, consentimento e atendimento humano.
+   * Initializes the native accessible dialog disclosing AI/automation, consent, contract photo policy, and human handoff.
+   *
+   * @llm-context Diálogo #modal-ia acionado por [data-open-ai-modal] no portfólio e no rodapé.
+   * @llm-invariant Usa showModal() nativo, fecha no backdrop ou Escape e restaura o foco ao gatilho original.
+   * @llm-rule Garante saída direta para conversa humana com Pedro Tenório sem barreiras.
+   */
+  function initAiModal() {
+    var dialog = document.getElementById('modal-ia');
+    var closeInitialBtn = document.getElementById('modal-ia-fechar');
+    var lastTrigger = null;
+
+    if (!dialog) {
+      return;
+    }
+
+    function openDialog(triggerEl) {
+      lastTrigger = triggerEl || document.activeElement;
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+      if (closeInitialBtn) {
+        closeInitialBtn.focus();
+      }
+    }
+
+    function closeDialog() {
+      if (typeof dialog.close === 'function') {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+        if (lastTrigger && typeof lastTrigger.focus === 'function') {
+          lastTrigger.focus();
+        }
+        lastTrigger = null;
+      }
+    }
+
+    document.querySelectorAll('[data-open-ai-modal]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openDialog(btn);
+      });
+    });
+
+    dialog.querySelectorAll('[data-close-ai-modal]').forEach(function (btn) {
+      btn.addEventListener('click', closeDialog);
+    });
+
+    dialog.addEventListener('click', function (event) {
+      if (event.target === dialog) {
+        closeDialog();
+      }
+    });
+
+    dialog.addEventListener('close', function () {
+      if (lastTrigger && typeof lastTrigger.focus === 'function') {
+        lastTrigger.focus();
+      }
+      lastTrigger = null;
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     hydratePublicLinks();
     initPortfolio();
+    initAiModal();
     initFormPreselection();
     initQuoteForm();
   });

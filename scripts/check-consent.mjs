@@ -1,4 +1,13 @@
 #!/usr/bin/env node
+/*
+[PT-BR]: Script de validação automática de consentimento fotográfico, cabeçalhos Mozok trilíngues, higiene de segredos MCP, agente único e modal de transparência em IA.
+[EN-GB]: Automated verification script for photo contract consent, trilingual Mozok headers, MCP secret hygiene, single-agent rule, and AI transparency modal.
+[AI-CTX]:
+@llm-context: Standalone Node.js verifier at scripts/check-consent.mjs run before any commit or review.
+@llm-invariant: Fails with non-zero exit if any unconsented photo, minor, blocked client, hardcoded secret, missing Mozok header, or extra agent file exists.
+@llm-consent: Validates parity between assets/data/consent-registry.json, assets/js/consent-registry.js, and assets/img/portfolio/.
+@llm-security: Confirms .agents/mcp_config.json uses env-var interpolation only and zero credentials are committed.
+*/
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -20,7 +29,7 @@ const jsonRegistry = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
 assert.deepStrictEqual(
   consent.items,
   jsonRegistry.items,
-  'assets/js/consent-registry.js e assets/data/consent-registry.json estão fora de sincronia.'
+  'assets/js/consent-registry.js and assets/data/consent-registry.json are out of sync.'
 );
 
 // 2. Every file in assets/img/portfolio/ must exist in the registry and pass consent check
@@ -36,18 +45,18 @@ for (const fileName of filesOnDisk) {
   const relPath = `assets/img/portfolio/${fileName}`;
   assert.ok(
     authorizedPaths.has(relPath),
-    `Arquivo em disco sem registro autorizado de consentimento: ${relPath}`
+    `File on disk lacks authorized consent record: ${relPath}`
   );
 }
 
 // 3. Every registered authorized photo must exist on disk and use simple human title (serviço · cidade)
 for (const item of authorizedItems) {
   const absPath = path.join(repoRoot, item.src);
-  assert.ok(fs.existsSync(absPath), `Arquivo ausente no disco: ${item.src}`);
-  assert.ok(item.alt && item.alt.trim().length >= 12, `Texto alt ausente ou curto demais em ${item.id}`);
+  assert.ok(fs.existsSync(absPath), `Missing portfolio image on disk: ${item.src}`);
+  assert.ok(item.alt && item.alt.trim().length >= 12, `Missing or too-short alt text in ${item.id}`);
   assert.ok(
     item.title === `${item.service} · ${item.city}`,
-    `Título fora do padrão simples "serviço · cidade" em ${item.id}: "${item.title}"`
+    `Title does not match simple "serviço · cidade" format in ${item.id}: "${item.title}"`
   );
 }
 
@@ -115,10 +124,80 @@ for (const fixture of rejectedFixtures) {
   assert.strictEqual(
     consent.isAuthorizedForPortfolio(fixture),
     false,
-    `Portão de consentimento falhou ao bloquear: ${fixture.id}`
+    `Consent gate failed to block fixture: ${fixture.id}`
+  );
+}
+
+// 5. Trilingual Mozok header check on every text system file
+const systemTextFiles = [
+  'AGENTS.md',
+  'README.md',
+  '.gitignore',
+  'index.html',
+  'assets/css/style.css',
+  'assets/js/main.js',
+  'assets/js/consent-registry.js',
+  'assets/data/consent-registry.json',
+  'scripts/check-consent.mjs',
+  '.agents/mcp_config.json',
+  '.agents/agents/immanuel-kant.md',
+  '.agents/rules/photo.md',
+  '.agents/rules/site.md',
+  '.agents/rules/security.md',
+  '.agents/skills/review-diff/SKILL.md',
+  '.agents/skills/publish-site/SKILL.md'
+];
+
+const domainTagRegex = /@llm-(?:consent|ethics|security|design|governance|mcp|workflow|ui):/;
+
+for (const relPath of systemTextFiles) {
+  const absPath = path.join(repoRoot, relPath);
+  assert.ok(fs.existsSync(absPath), `Expected system file missing: ${relPath}`);
+  const content = fs.readFileSync(absPath, 'utf8');
+  for (const token of ['[PT-BR]:', '[EN-GB]:', '[AI-CTX]:', '@llm-context:', '@llm-invariant:']) {
+    assert.ok(content.includes(token), `Missing Mozok header marker "${token}" in ${relPath}`);
+  }
+  assert.ok(domainTagRegex.test(content), `Missing domain @llm-* tag in ${relPath}`);
+}
+
+// 6. MCP configuration security check (env var only, zero secrets in repo)
+const mcpPath = path.join(repoRoot, '.agents/mcp_config.json');
+const mcpRaw = fs.readFileSync(mcpPath, 'utf8');
+const mcpConfig = JSON.parse(mcpRaw);
+assert.strictEqual(
+  mcpConfig?.mcpServers?.espectroipe?.url,
+  'https://mcp.espectroipe.com.br/mcp',
+  '.agents/mcp_config.json must target https://mcp.espectroipe.com.br/mcp'
+);
+assert.strictEqual(
+  mcpConfig?.mcpServers?.espectroipe?.headers?.Authorization,
+  'Bearer ${ESPECTROIPE_MCP_TOKEN}',
+  '.agents/mcp_config.json must authenticate strictly via ${ESPECTROIPE_MCP_TOKEN}'
+);
+
+// 7. Sole dedicated agent check under .agents/agents/
+const agentsDir = path.join(repoRoot, '.agents/agents');
+const agentFiles = fs
+  .readdirSync(agentsDir)
+  .filter((name) => !name.startsWith('.'))
+  .sort();
+assert.deepStrictEqual(
+  agentFiles,
+  ['immanuel-kant.md'],
+  `.agents/agents/ must contain only immanuel-kant.md; found: ${agentFiles.join(', ')}`
+);
+
+// 8. pt-BR AI transparency modal check in index.html
+const htmlContent = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+assert.ok(htmlContent.includes('id="modal-ia"'), 'index.html must include #modal-ia dialog');
+assert.ok(htmlContent.includes('data-open-ai-modal'), 'index.html must include [data-open-ai-modal] triggers');
+for (const phrase of ['Automação', 'Consentimento', 'Atendimento humano', 'aceite em contrato']) {
+  assert.ok(
+    htmlContent.includes(phrase),
+    `#modal-ia in index.html must disclose "${phrase}" in pt-BR`
   );
 }
 
 console.log(
-  `OK: ${authorizedItems.length} fotos autorizadas verificadas em disco, 0 fotos sem aceite, ${rejectedFixtures.length} casos negativos bloqueados automaticamente.`
+  `OK: ${authorizedItems.length} authorized photos verified, 0 unconsented photos, ${rejectedFixtures.length} negative consent cases blocked, ${systemTextFiles.length} Mozok headers verified, MCP env-var auth verified, sole agent immanuel-kant.md verified, and pt-BR AI modal verified.`
 );

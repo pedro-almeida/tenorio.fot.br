@@ -1,3 +1,11 @@
+/*
+[PT-BR]: Módulo de registro e filtragem automática de consentimento contratual das fotografias exibidas em tenorio.fot.br.
+[EN-GB]: Contractual consent registry and automatic filtering module governing portfolio photographs displayed on tenorio.fot.br.
+[AI-CTX]:
+@llm-context: UMD consent gate module at assets/js/consent-registry.js consumed by browser main.js and Node scripts/check-consent.mjs.
+@llm-invariant: Rejects any image lacking contractSigned===true and marketingConsent===true, any minor (containsMinor!==false), Dayane Holanda, or unauthorized Carla Luiza/Magda/Agna.
+@llm-consent: Enforces signed-contract marketing consent strictly before any photograph reaches the DOM.
+*/
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();

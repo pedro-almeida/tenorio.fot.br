@@ -1,3 +1,11 @@
+/*
+[PT-BR]: Folha de estilos oficial do Modelo B de tenorio.fot.br com IDV preto e branco, fonte Chakra Petch, escala de Fibonacci e proteção mobile.
+[EN-GB]: Official Modelo B stylesheet for tenorio.fot.br enforcing black-and-white IDV, Chakra Petch typography, Fibonacci spacing, and mobile overflow guard.
+[AI-CTX]:
+@llm-context: Primary stylesheet at assets/css/style.css loaded by index.html.
+@llm-invariant: Pure black/white IDV, single-line mobile header at 360px, uncropped hero portrait, zero horizontal scroll, and WCAG 2.1 AA focus indicators.
+@llm-design: Uses Fibonacci spacing tokens (3, 5, 8, 13, 21, 34, 55, 89px) and clean black/white styles for native <dialog> modals.
+*/
 @font-face {
   font-family: "Chakra Petch";
   src: url("../fonts/ChakraPetch-Regular.ttf") format("truetype");
@@ -461,9 +469,43 @@ h3 {
   color: var(--bg);
 }
 
+.consent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
 .consent-note {
   margin: 0;
   font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.inline-disclosure-btn,
+.footer-link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--sp-1) 0;
+  font-family: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.inline-disclosure-btn {
+  font-size: 0.84rem;
+}
+
+.footer-link-btn {
+  font-size: 0.95rem;
+}
+
+.inline-disclosure-btn:hover,
+.footer-link-btn:hover {
   color: var(--ink-muted);
 }
 
@@ -956,6 +998,96 @@ h3 {
 }
 
 /* ==========================================================================
+   Modal de transparência (IA, consentimento e atendimento humano)
+   ========================================================================== */
+.info-modal {
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  width: min(92vw, 680px);
+  max-width: min(92vw, 680px);
+  max-height: 92dvh;
+  overflow: auto;
+  margin: auto;
+}
+
+.info-modal::backdrop {
+  background: rgba(17, 17, 17, 0.86);
+}
+
+.info-modal-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.info-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.info-modal-header > div {
+  min-width: 0;
+}
+
+.info-modal-header .lightbox-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.info-modal-title {
+  margin: 0;
+  font-size: clamp(1.3rem, 2.6vw, 1.75rem);
+  line-height: 1.1;
+}
+
+.info-modal-lead {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.96rem;
+}
+
+.info-modal-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.info-modal-item {
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.info-modal-item h3 {
+  font-size: 1rem;
+  margin-bottom: var(--sp-1);
+}
+
+.info-modal-item p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.91rem;
+  line-height: 1.48;
+}
+
+.info-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  padding-top: var(--sp-1);
+}
+
+/* ==========================================================================
    Responsividade — tablet e celular (menu sempre em 1 linha!)
    ========================================================================== */
 @media (max-width: 960px) {
@@ -1029,8 +1161,14 @@ h3 {
   }
 
   .actions-row .btn,
-  .form-actions .btn {
+  .form-actions .btn,
+  .info-modal-actions .btn {
     width: 100%;
+  }
+
+  .info-modal-inner {
+    padding: var(--sp-4);
+    gap: var(--sp-3);
   }
 }
 
