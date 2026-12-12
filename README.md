@@ -1,44 +1,102 @@
-# Tenório Fotografias (`tenorio.fot.br`)
+<!--
+[PT-BR]: Documentação do projeto Tenório Fotografia (Modelo B), instruções de prévia local, validação de consentimento e configuração segura de MCP e VPS.
+[EN-GB]: Project documentation for Tenório Fotografia (Modelo B), local preview instructions, consent validation, and secure MCP/VPS configuration.
+[AI-CTX]:
+@llm-context: Repository README.md for tenorio.fot.br Modelo B static site.
+@llm-invariant: Zero build dependencies required for GitHub Pages; zero secrets committed; preview and consent checks run locally before any merge.
+@llm-governance: Documents folder structure, consent gate, AI disclosure modal, Immanuel Kant reviewer, and env-var-only MCP setup.
+-->
 
-Front-end 100% estático e minimalista da **Tenório Fotografias**, preparado para hospedagem no **GitHub Pages** com domínio próprio (`CNAME`) e futura integração via JWT/CORS com o back-end **Svitanok 2.0** (`svitanok.espectroipe.com.br`).
+# Tenório Fotografia (`tenorio.fot.br`) — Modelo B
 
-## Estrutura
+100% static front-end (semantic HTML5, pure CSS3, vanilla JS — zero build step) built for **GitHub Pages**, following the **Modelo B** light minimalist direction with pure black-and-white IDV, local **Chakra Petch** typography, a consent-gated portfolio gallery, a `pt-BR` AI transparency modal, and Kantian deontological governance under `.agents/`.
+
+## Structure
 
 ```text
 tenorio.fot.br/
 ├── index.html
-├── CNAME
+├── 404.html
+├── robots.txt
+├── sitemap.xml
 ├── AGENTS.md
 ├── README.md
 ├── .gitignore
+├── scripts/
+│   └── check-consent.mjs
+├── .agents/
+│   ├── mcp_config.json
+│   ├── agents/
+│   │   └── immanuel-kant.md
+│   ├── rules/
+│   │   ├── photo.md
+│   │   ├── site.md
+│   │   └── security.md
+│   └── skills/
+│       ├── review-diff/SKILL.md
+│       └── publish-site/SKILL.md
 └── assets/
     ├── css/
     │   └── style.css
-    ├── js/
-    │   └── main.js
-    └── img/
-        ├── retratos.svg
-        └── pre-wedding.svg
+    ├── data/
+    │   └── consent-registry.json
+    ├── fonts/
+    │   ├── ChakraPetch-Regular.ttf
+    │   └── ChakraPetch-Bold.ttf
+    ├── img/
+    │   ├── favicon.png
+    │   ├── hero-a01.webp
+    │   ├── logo-tenorio.webp
+    │   └── portfolio/
+    │       └── a01.webp, a03.webp–a12.webp
+    └── js/
+        ├── consent-registry.js
+        └── main.js
 ```
 
-## Pré-visualização Local
+## Local Preview
 
-Não há dependências nem etapa de build. Para visualizar localmente com um servidor HTTP simples:
+No dependencies or build step required. From the repository root:
 
-```powershell
-python -m http.server 8080
+```bash
+git checkout antigravity/site-modelo-b
+python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-Depois acesse `http://localhost:8080` no navegador.
+Then open `http://127.0.0.1:8080` in your browser and test both desktop (`1280×900`) and mobile (`360×800`).
 
-## Como Personalizar
+## Automated Consent, Mozok Header & Security Check
 
-- **Contatos públicos e integrações:** Edite o objeto `SITE_CONFIG` no topo de `assets/js/main.js` (`whatsapp`, `instagramHandle`, `instagramUrl`, `email`, `svitanokApiBase`).
-- **Fotografias da galeria (`4:3`):** Substitua `assets/img/retratos.svg` e `assets/img/pre-wedding.svg` pelas fotos finais em `.jpg`/`.webp` (ex.: `1200x900`) e atualize os caminhos `src` em `index.html`.
+Run the verification script with Node.js:
 
-## Publicação no GitHub Pages
+```bash
+node scripts/check-consent.mjs
+```
 
-1. Nas configurações do repositório no GitHub, altere a visibilidade para **Public** (caso ainda esteja privado).
-2. Acesse **Settings → Pages**.
-3. Em **Build and deployment**, selecione **Deploy from a branch**, escolha a branch `main` e a pasta `/ (root)`, e salve.
-4. Confirme que o domínio customizado `tenorio.fot.br` está apontado pelo arquivo `CNAME`.
+It checks:
+- 100% parity between `assets/data/consent-registry.json`, `assets/js/consent-registry.js`, and the exact 11 authorized files (`a01.webp` and `a03.webp–a12.webp`, with `a02` excluded) in `assets/img/portfolio/`.
+- Explicit blocking of unconsented photos, unsigned/unauthorized entries, minors, `Dayane Holanda`, `Rafaela`, `Arthur Marques`, `Marcus Vasconcelos`, `Pre-Wedding`, and unauthorized `Carla Luiza` / `Magda` / `Agna`.
+- EXIF/XMP/ICC stripping and `<= 1080px` dimensions on all `.webp` images under `assets/img/`.
+- Simple literal `serviço · local` titles and descriptive `pt-BR` `alt` attributes.
+- Trilingual Mozok headers (`[PT-BR]:`, `[EN-GB]:`, `[AI-CTX]:`) across all text system files.
+- Secret hygiene in `.agents/mcp_config.json` (`${ESPECTROIPE_MCP_TOKEN}` placeholder only), sole-agent rule under `.agents/agents/`, canonical/OG metadata, and zero backend/e-mail references.
+
+## MCP Configuration (Environment Variable Only)
+
+`.agents/mcp_config.json` points to `https://mcp.espectroipe.com.br/mcp` and reads authentication strictly from `ESPECTROIPE_MCP_TOKEN`:
+
+```bash
+export ESPECTROIPE_MCP_TOKEN="your-token-here"
+```
+
+Never commit tokens, keys, or `.env` files to git.
+
+## WhatsApp-Only Quote Flow (Zero Backend)
+
+All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zero backend endpoints, zero `fetch()` calls, and zero published e-mail addresses):
+- `#form-orcamento` validates required fields (`nome`, `tipo`, `cidade`) and opens WhatsApp (`wa.me/558881260225`) with a pre-filled `pt-BR` message.
+- If the browser blocks pop-ups (`window.open` returns `null`), `#form-aviso` renders a safe clickable `wa.me` fallback link via `document.createElement`, alongside one-click clipboard copy (`#btn-copiar`).
+
+## Review Before Merge or Deploy
+
+All diffs, plans, and external sends must pass [`.agents/agents/immanuel-kant.md`](.agents/agents/immanuel-kant.md) and Pedro's explicit approval before merging to `main`, altering `CNAME`/DNS, or deploying.

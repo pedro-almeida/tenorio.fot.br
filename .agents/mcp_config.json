@@ -1,0 +1,15 @@
+{
+  "_mozok": [
+    "[PT-BR]: Configuração do servidor MCP remoto da Espectroipê sem armazenar chaves no repositório, usando apenas variável de ambiente.",
+    "[EN-GB]: Remote MCP server configuration for Espectroipê without storing keys in the repository, referencing an environment variable only.",
+    "[AI-CTX]: @llm-context: Workspace MCP config at .agents/mcp_config.json for https://mcp.espectroipe.com.br/mcp. | @llm-invariant: Never commit literal bearer tokens or API keys; always use ${ESPECTROIPE_MCP_TOKEN}. | @llm-mcp: Streamable HTTP transport configuration. | @llm-security: Environment-only secret injection."
+  ],
+  "mcpServers": {
+    "espectroipe": {
+      "url": "https://mcp.espectroipe.com.br/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ESPECTROIPE_MCP_TOKEN}"
+      }
+    }
+  }
+}

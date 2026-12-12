@@ -1,389 +1,536 @@
+/*
+[PT-BR]: Script principal do front-end estático Tenório Fotografia (Modelo B), centralizando contatos, galeria por consentimento, orçamento exclusivamente via WhatsApp e modal de transparência de IA.
+[EN-GB]: Core client-side script for Tenório Fotografia (Modelo B), centralising contacts, consent-gated gallery, WhatsApp-only quote submission, and AI transparency modal.
+[AI-CTX]:
+@llm-context: Vanilla JS entry point at assets/js/main.js loaded with defer in index.html.
+@llm-invariant: All public channels live exclusively in SITE_CONFIG; zero backend API or fetch() calls; never uses window.location.href for internal navigation or unsafe innerHTML.
+@llm-ui: Controls portfolio filters, native <dialog> lightbox, #modal-ia disclosure with direct human handoff, and WhatsApp-only quote form validation with popup-blocked fallback link.
+@llm-consent: Reads strictly from TENORIO_CONSENT.filterAuthorizedPortfolio() before rendering any portfolio card.
+*/
 (function () {
   'use strict';
 
   /**
-   * Configuração pública centralizada da Tenório Fotografias.
-   * Centralized public configuration for Tenório Fotografias.
+   * Configuração pública centralizada da Tenório Fotografia.
+   * Centralized public configuration for Tenório Fotografia.
    *
-   * @llm-context Front-end estático tenorio.fot.br; única fonte de contatos públicos e integrações.
-   * @llm-invariant Contém apenas dados públicos autorizados; nunca armazenar chaves ou segredos privados.
-   * @llm-rule Todos os links externos de WhatsApp, Instagram e e-mail devem ler exclusivamente deste objeto.
+   * @llm-context Front-end estático tenorio.fot.br (Modelo B); única fonte de canais públicos.
+   * @llm-invariant Contém apenas dados públicos autorizados; nunca armazenar e-mails privados, chaves ou segredos.
+   * @llm-rule Todos os pedidos de orçamento são encaminhados diretamente para o WhatsApp sem chamadas a servidor.
    */
   var SITE_CONFIG = {
-    brand: 'Tenório Fotografias',
+    brand: 'Tenório Fotografia',
     cnpj: '56.152.053/0001-82',
     domain: 'tenorio.fot.br',
-    whatsapp: '5588981260225',
+    whatsappNumber: '558881260225',
+    whatsappCatalogUrl: 'https://wa.me/c/558881260225',
     instagramHandle: '@tenorio.fot.br',
-    instagramUrl: 'https://instagram.com/tenorio.fot.br',
-    email: 'pedroluistenorio@gmail.com',
-    svitanokApiBase: 'https://svitanok.espectroipe.com.br',
-    themeStorageKey: 'tenorio_theme'
+    instagramUrl: 'https://www.instagram.com/tenorio.fot.br/',
+    behanceUrl: 'https://www.behance.net/tenoriofot'
   };
 
-  var activeModal = null;
-  var lastTriggerEl = null;
+  var activePhotos = [];
+  var activeLightboxIndex = -1;
+  var lastLightboxTrigger = null;
 
   /**
-   * Aplica o tema visual claro ou escuro e atualiza o estado de acessibilidade do botão.
-   * Applies light or dark visual theme and updates the toggle button accessibility state.
+   * Hidrata links públicos (Instagram, WhatsApp catálogo, atendimento humano e Behance) e ano atual a partir de SITE_CONFIG.
+   * Hydrates public channel links (Instagram, WhatsApp catalog, human handoff, Behance) and current year from SITE_CONFIG.
    *
-   * @llm-context Gerenciamento de tema do front-end estático via atributo data-theme em <html>.
-   * @llm-invariant Aceita apenas 'dark' ou 'light'; persiste com fallback seguro em try/catch.
-   * @llm-rule Atualiza document.documentElement[data-theme], aria-pressed e localStorage.
+   * @llm-context Centralização de contatos públicos em tenorio.fot.br.
+   * @llm-invariant Todos os links externos usam exclusivamente valores de SITE_CONFIG.
+   * @llm-rule Atualiza elementos com data-link e o marcador #ano no rodapé.
    */
-  function applyTheme(theme, persist) {
-    var resolved = theme === 'dark' ? 'dark' : 'light';
-    var toggleBtn = document.getElementById('theme-toggle');
-
-    document.documentElement.setAttribute('data-theme', resolved);
-
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');
+  function hydratePublicLinks() {
+    var yearEl = document.getElementById('ano');
+    if (yearEl) {
+      yearEl.textContent = String(new Date().getFullYear());
     }
 
-    if (persist) {
-      try {
-        localStorage.setItem(SITE_CONFIG.themeStorageKey, resolved);
-      } catch (err) {
-        /* Storage indisponível no navegador atual */
-      }
-    }
-  }
+    var map = {
+      instagram: SITE_CONFIG.instagramUrl,
+      'whatsapp-catalog': SITE_CONFIG.whatsappCatalogUrl,
+      'whatsapp-human': buildWhatsAppUrl('Oi, Pedro. Quero falar diretamente com você sobre um ensaio fotográfico.'),
+      behance: SITE_CONFIG.behanceUrl
+    };
 
-  /**
-   * Inicializa o botão de alternância entre modo claro e escuro.
-   * Initializes the light/dark theme toggle control.
-   *
-   * @llm-context Cabeçalho de tenorio.fot.br; sincroniza estado inicial salvo em localStorage.
-   * @llm-invariant Nunca falha caso o botão não exista no DOM.
-   * @llm-rule Alterna entre 'light' e 'dark' a cada clique do usuário.
-   */
-  function initThemeToggle() {
-    var toggleBtn = document.getElementById('theme-toggle');
-    var initial = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-
-    applyTheme(initial, false);
-
-    if (!toggleBtn) {
-      return;
-    }
-
-    toggleBtn.addEventListener('click', function () {
-      var current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-      applyTheme(current === 'dark' ? 'light' : 'dark', true);
-    });
-  }
-
-  /**
-   * Inicializa o menu hambúrguer responsivo para telas menores que 640px.
-   * Initializes the responsive mobile menu drawer for viewports narrower than 640px.
-   *
-   * @llm-context Navegação móvel do header; controla abertura, fechamento e atributos ARIA.
-   * @llm-invariant Mantém aria-expanded sincronizado com o atributo hidden do painel móvel.
-   * @llm-rule Fecha automaticamente ao selecionar um link, pressionar Escape ou redimensionar para desktop.
-   */
-  function initMobileMenu() {
-    var toggleBtn = document.getElementById('menu-toggle');
-    var panel = document.getElementById('mobile-menu');
-
-    if (!toggleBtn || !panel) {
-      return;
-    }
-
-    function setMenuOpen(isOpen) {
-      panel.hidden = !isOpen;
-      toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      toggleBtn.setAttribute('aria-label', isOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação');
-    }
-
-    toggleBtn.addEventListener('click', function () {
-      var isOpen = toggleBtn.getAttribute('aria-expanded') === 'true';
-      setMenuOpen(!isOpen);
-    });
-
-    panel.addEventListener('click', function (event) {
-      if (event.target.closest('a, button')) {
-        setMenuOpen(false);
-      }
-    });
-
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !panel.hidden) {
-        setMenuOpen(false);
-        toggleBtn.focus();
-      }
-    });
-
-    window.addEventListener('resize', function () {
-      if (window.innerWidth >= 640 && !panel.hidden) {
-        setMenuOpen(false);
+    document.querySelectorAll('[data-link]').forEach(function (anchor) {
+      var key = anchor.getAttribute('data-link');
+      if (key && map[key]) {
+        anchor.setAttribute('href', map[key]);
       }
     });
   }
 
   /**
-   * Monta uma URL oficial do WhatsApp com mensagem codificada em UTF-8.
+   * Monta a URL oficial do WhatsApp com mensagem codificada em UTF-8.
    * Builds an official WhatsApp deep-link URL with UTF-8 encoded message text.
    *
-   * @llm-context Integração de contato sem back-end usando SITE_CONFIG.whatsapp.
-   * @llm-invariant Utiliza exclusivamente dígitos em SITE_CONFIG.whatsapp e encodeURIComponent.
-   * @llm-rule Retorna URL no formato https://wa.me/<numero>?text=<mensagem>.
+   * @llm-context Canal direto de envio de orçamento via WhatsApp sem back-end.
+   * @llm-invariant Utiliza somente SITE_CONFIG.whatsappNumber e encodeURIComponent.
+   * @llm-rule Retorna URL pronta no formato https://wa.me/<numero>?text=<mensagem>.
    */
   function buildWhatsAppUrl(message) {
-    return 'https://wa.me/' + SITE_CONFIG.whatsapp + '?text=' + encodeURIComponent(message);
+    return 'https://wa.me/' + SITE_CONFIG.whatsappNumber + '?text=' + encodeURIComponent(message);
   }
 
   /**
-   * Hidrata os links públicos de Instagram, E-mail e Área do Cliente com base em SITE_CONFIG.
-   * Hydrates public Instagram, Email, and Client Area links from SITE_CONFIG.
+   * Renderiza a galeria automaticamente a partir do registro de consentimento filtrado.
+   * Automatically renders the portfolio gallery strictly from the consent-filtered registry.
    *
-   * @llm-context Evita duplicação de contatos hardcoded no HTML.
-   * @llm-invariant Todos os destinos externos usam noopener/noreferrer no HTML e dados de SITE_CONFIG.
-   * @llm-rule Atualiza href e texto legível dos links de contato nos modais.
+   * @llm-context Seção #portfolio; garante que nenhuma fotografia sem aceite ou autorização entre no DOM.
+   * @llm-invariant Consome exclusivamente TENORIO_CONSENT.filterAuthorizedPortfolio() e atualiza #portfolio-consent-status mesmo com zero resultados.
+   * @llm-rule Cria elementos sem innerHTML inseguro, mantendo alt descritivo e título simples serviço + cidade.
    */
-  function hydratePublicContacts() {
-    var clientWhatsapp = document.getElementById('client-whatsapp-btn');
-    var instagramLinks = [
-      document.getElementById('client-instagram-link'),
-      document.getElementById('contact-instagram-link')
-    ];
-    var emailLinks = [
-      document.getElementById('client-email-link'),
-      document.getElementById('contact-email-link')
-    ];
+  function renderPortfolio(category) {
+    var grid = document.getElementById('portfolio-grid');
+    var statusEl = document.getElementById('portfolio-consent-status');
+    var consentModule = window.TENORIO_CONSENT;
 
-    if (clientWhatsapp) {
-      var clientMsg = 'Olá! Gostaria de solicitar o link privado das minhas fotos na Área do Cliente (Tenório Fotografias).';
-      clientWhatsapp.href = buildWhatsAppUrl(clientMsg);
-    }
-
-    instagramLinks.forEach(function (link) {
-      if (link) {
-        link.href = SITE_CONFIG.instagramUrl;
-        link.textContent = 'Instagram (' + SITE_CONFIG.instagramHandle + ')';
-      }
-    });
-
-    emailLinks.forEach(function (link) {
-      if (link) {
-        link.href = 'mailto:' + SITE_CONFIG.email;
-        link.textContent = SITE_CONFIG.email;
-      }
-    });
-  }
-
-  /**
-   * Abre um modal acessível, trava a rolagem do body e move o foco para o primeiro elemento interativo.
-   * Opens an accessible modal dialog, locks body scroll, and moves focus inside the dialog.
-   *
-   * @llm-context Controle central de modais (#modal-cliente e #modal-contato).
-   * @llm-invariant Garante apenas um modal ativo por vez e preserva referência ao gatilho para restaurar foco.
-   * @llm-rule Remove hidden do modal alvo, adiciona body.modal-open e foca o primeiro campo ou botão de fechar.
-   */
-  function openModal(modalEl, triggerEl) {
-    if (!modalEl) {
+    if (!grid || !consentModule || typeof consentModule.filterAuthorizedPortfolio !== 'function') {
       return;
     }
 
-    if (activeModal && activeModal !== modalEl) {
-      closeModal(activeModal, false);
-    }
+    var totalAuthorized = consentModule.filterAuthorizedPortfolio(consentModule.items, 'todos').length;
+    activePhotos = consentModule.filterAuthorizedPortfolio(consentModule.items, category || 'todos');
+    grid.textContent = '';
 
-    lastTriggerEl = triggerEl || document.activeElement;
-    modalEl.hidden = false;
-    activeModal = modalEl;
-    document.body.classList.add('modal-open');
-
-    var focusTarget = modalEl.querySelector('input, select, textarea, a[href], button[data-close-modal]');
-    if (focusTarget) {
-      focusTarget.focus();
-    }
-  }
-
-  /**
-   * Fecha o modal ativo, libera a rolagem do body e restaura o foco ao gatilho original.
-   * Closes the active modal dialog, restores body scroll, and returns focus to the triggering element.
-   *
-   * @llm-context Controle central de modais (#modal-cliente e #modal-contato).
-   * @llm-invariant Sempre remove body.modal-open ao encerrar o modal.
-   * @llm-rule Oculta o modal via atributo hidden e devolve o foco quando restoreFocus não é false.
-   */
-  function closeModal(modalEl, restoreFocus) {
-    var target = modalEl || activeModal;
-    if (!target) {
+    if (!activePhotos.length) {
+      if (statusEl) {
+        statusEl.textContent = '0 de ' + totalAuthorized + ' fotos com aceite de marketing em contrato.';
+      }
+      var emptyMsg = document.createElement('p');
+      emptyMsg.className = 'portfolio-empty';
+      emptyMsg.textContent = 'Nenhuma fotografia autorizada nesta categoria no momento.';
+      grid.appendChild(emptyMsg);
       return;
     }
 
-    target.hidden = true;
-    if (activeModal === target) {
-      activeModal = null;
-    }
-    document.body.classList.remove('modal-open');
+    var fragment = document.createDocumentFragment();
 
-    if (restoreFocus !== false && lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
-      lastTriggerEl.focus();
+    activePhotos.forEach(function (item, index) {
+      var figure = document.createElement('figure');
+      figure.className = 'portfolio-card';
+      figure.setAttribute('data-orientation', item.width > item.height ? 'landscape' : 'portrait');
+
+      var button = document.createElement('button');
+      button.className = 'portfolio-trigger';
+      button.type = 'button';
+      button.setAttribute('data-lightbox-index', String(index));
+      button.setAttribute('aria-label', 'Ampliar foto: ' + item.title);
+
+      var img = document.createElement('img');
+      img.src = item.src;
+      img.alt = item.alt;
+      img.width = item.width;
+      img.height = item.height;
+      img.loading = 'lazy';
+      img.decoding = 'async';
+
+      button.appendChild(img);
+
+      var caption = document.createElement('figcaption');
+      caption.className = 'portfolio-caption';
+      caption.textContent = item.title;
+
+      figure.appendChild(button);
+      figure.appendChild(caption);
+      fragment.appendChild(figure);
+    });
+
+    grid.appendChild(fragment);
+
+    if (statusEl) {
+      statusEl.textContent = activePhotos.length + ' de ' + totalAuthorized + ' fotos com aceite de marketing em contrato.';
     }
-    lastTriggerEl = null;
   }
 
   /**
-   * Registra ouvintes globais para abertura, fechamento por botão, backdrop e tecla Escape dos modais.
-   * Registers global listeners for modal triggers, close buttons, backdrop clicks, and Escape key.
+   * Inicializa os filtros de categoria do portfólio e o lightbox nativo (<dialog>).
+   * Initializes portfolio category filters and the native accessible <dialog> lightbox.
    *
-   * @llm-context Orquestração de diálogos em index.html via atributos data-open-modal e data-close-modal.
-   * @llm-invariant Se o gatilho possuir data-open-contact, pré-seleciona o serviço no formulário de contato.
-   * @llm-rule Delega cliques de abertura/fechamento de forma determinística sem alterar histórico do browser.
+   * @llm-context Interação acessível da galeria #portfolio com suporte a teclado (Escape, setas).
+   * @llm-invariant Sempre devolve o foco ao botão que abriu a fotografia ao fechar o diálogo.
+   * @llm-rule Usa showModal() nativo com fechamento por backdrop, botão Fechar e tecla Escape.
    */
-  function initModals() {
-    var serviceSelect = document.getElementById('contact-service');
-    var feedbackEl = document.getElementById('copy-feedback');
+  function initPortfolio() {
+    var filterButtons = document.querySelectorAll('[data-filter]');
+    var grid = document.getElementById('portfolio-grid');
+    var dialog = document.getElementById('lightbox');
+    var dialogImg = document.getElementById('lightbox-img');
+    var dialogTitle = document.getElementById('lightbox-titulo');
+    var closeBtn = document.getElementById('lightbox-close');
+    var prevBtn = document.getElementById('lightbox-prev');
+    var nextBtn = document.getElementById('lightbox-next');
 
-    document.addEventListener('click', function (event) {
-      var openTrigger = event.target.closest('[data-open-modal]');
-      if (openTrigger) {
-        var modalId = openTrigger.getAttribute('data-open-modal');
-        var modalEl = document.getElementById(modalId);
-        var preselected = openTrigger.getAttribute('data-open-contact');
+    renderPortfolio('todos');
 
-        if (preselected && serviceSelect) {
-          serviceSelect.value = preselected;
-        }
-        if (feedbackEl) {
-          feedbackEl.textContent = '';
-        }
+    filterButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var chosen = btn.getAttribute('data-filter') || 'todos';
+        filterButtons.forEach(function (other) {
+          other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+        });
+        renderPortfolio(chosen);
+      });
+    });
 
-        openModal(modalEl, openTrigger);
+    if (!dialog || !dialogImg || !dialogTitle || !grid) {
+      return;
+    }
+
+    function showPhotoAt(index) {
+      if (!activePhotos.length) {
         return;
       }
+      var safeIndex = (index + activePhotos.length) % activePhotos.length;
+      var photo = activePhotos[safeIndex];
+      activeLightboxIndex = safeIndex;
+      dialogImg.src = photo.src;
+      dialogImg.alt = photo.alt;
+      dialogImg.width = photo.width;
+      dialogImg.height = photo.height;
+      dialogTitle.textContent = photo.title + ' (' + (safeIndex + 1) + '/' + activePhotos.length + ')';
+    }
 
-      var closeTrigger = event.target.closest('[data-close-modal]');
-      if (closeTrigger) {
-        closeModal(closeTrigger.closest('.modal'));
+    grid.addEventListener('click', function (event) {
+      var trigger = event.target.closest('[data-lightbox-index]');
+      if (!trigger) {
         return;
       }
-
-      if (activeModal && event.target === activeModal) {
-        closeModal(activeModal);
+      var index = parseInt(trigger.getAttribute('data-lightbox-index'), 10);
+      if (Number.isNaN(index)) {
+        return;
+      }
+      lastLightboxTrigger = trigger;
+      showPhotoAt(index);
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+      if (closeBtn) {
+        closeBtn.focus();
       }
     });
 
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && activeModal) {
-        closeModal(activeModal);
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        showPhotoAt(activeLightboxIndex - 1);
+      });
+    }
+
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        showPhotoAt(activeLightboxIndex + 1);
+      });
+    }
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        if (typeof dialog.close === 'function') {
+          dialog.close();
+        } else {
+          dialog.removeAttribute('open');
+        }
+      });
+    }
+
+    dialog.addEventListener('click', function (event) {
+      if (event.target === dialog && typeof dialog.close === 'function') {
+        dialog.close();
       }
+    });
+
+    dialog.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        showPhotoAt(activeLightboxIndex - 1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        showPhotoAt(activeLightboxIndex + 1);
+      }
+    });
+
+    dialog.addEventListener('close', function () {
+      if (lastLightboxTrigger && typeof lastLightboxTrigger.focus === 'function') {
+        lastLightboxTrigger.focus();
+      }
+      lastLightboxTrigger = null;
     });
   }
 
   /**
-   * Constrói o texto formatado de orçamento a partir dos campos do formulário de contato.
-   * Builds a formatted quote request message from the contact form fields.
+   * Pré-seleciona pacote ou serviço no formulário ao clicar nos botões das seções da página.
+   * Pre-selects package or service in the quote form when clicking section CTA links.
    *
-   * @llm-context Usado tanto no envio direto para WhatsApp quanto na cópia para a área de transferência.
-   * @llm-invariant Omite data quando vazia, mantendo a mensagem limpa e legível.
-   * @llm-rule Retorna string pronta para envio em atendimento humano.
+   * @llm-context Conexão entre #servicos, #pacotes e #orcamento sem usar window.location.href.
+   * @llm-invariant Mantém navegação por âncora nativa (#orcamento) sem quebrar histórico.
+   * @llm-rule Atualiza select#pacote ou select#tipo ao acionar data-pacote ou data-servico.
    */
-  function buildQuoteMessage(name, service, date) {
-    var cleanName = (name || '').trim();
-    var cleanService = (service || '').trim();
-    var cleanDate = (date || '').trim();
+  function initFormPreselection() {
+    var packageSelect = document.getElementById('pacote');
+    var serviceSelect = document.getElementById('tipo');
 
+    document.querySelectorAll('[data-pacote]').forEach(function (link) {
+      link.addEventListener('click', function () {
+        if (packageSelect) {
+          packageSelect.value = link.getAttribute('data-pacote') || '';
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-servico]').forEach(function (link) {
+      link.addEventListener('click', function () {
+        if (serviceSelect) {
+          serviceSelect.value = link.getAttribute('data-servico') || '';
+        }
+      });
+    });
+  }
+
+  /**
+   * Monta o texto limpo de orçamento para envio pelo WhatsApp ou cópia manual.
+   * Builds a clean quote request message for WhatsApp delivery or clipboard copy.
+   *
+   * @llm-context Formatação determinística dos dados do formulário #form-orcamento.
+   * @llm-invariant Omite campos opcionais vazios para manter a mensagem objetiva.
+   * @llm-rule Retorna texto pronto em Português do Brasil.
+   */
+  function buildQuoteMessage(data) {
     var lines = [
-      'Olá! Gostaria de solicitar um orçamento na Tenório Fotografias.',
-      'Nome: ' + (cleanName || 'Não informado'),
-      'Serviço/Pacote: ' + (cleanService || 'A definir')
-    ];
-
-    if (cleanDate) {
-      lines.push('Data prevista: ' + cleanDate);
-    }
+      'Oi, Pedro. Quero um orçamento de fotografia.',
+      'Nome: ' + data.nome,
+      'Tipo: ' + data.tipo,
+      data.pacote ? 'Pacote: ' + data.pacote : '',
+      'Cidade: ' + data.cidade,
+      data.data ? 'Data pretendida: ' + data.data : '',
+      data.contato ? 'Contato: ' + data.contato : '',
+      data.mensagem ? 'Detalhes: ' + data.mensagem : ''
+    ].filter(Boolean);
 
     return lines.join('\n');
   }
 
   /**
-   * Inicializa o formulário de orçamento com envio via WhatsApp e cópia da mensagem.
-   * Initializes the quote form with WhatsApp submission and clipboard copy fallback.
+   * Inicializa o formulário de orçamento estritamente via WhatsApp com cópia manual e fallback de pop-up.
+   * Initializes the quote form strictly via client-side WhatsApp deep-link, clipboard copy, and popup-blocked fallback.
    *
-   * @llm-context Modal #modal-contato; evita dependências externas mantendo usabilidade em desktop e mobile.
-   * @llm-invariant Valida o campo obrigatório Nome via reportValidity() antes de copiar ou abrir WhatsApp.
-   * @llm-rule Exibe feedback acessível em #copy-feedback ao copiar e abre WhatsApp em nova aba segura.
+   * @llm-context Seção #orcamento; 100% estático sem envio a servidores ou uso de innerHTML.
+   * @llm-invariant Valida nome, tipo e cidade antes do envio, atualiza aria-invalid e exibe link wa.me clicável se window.open retornar null.
+   * @llm-rule Nunca executa fetch() ou chamadas de rede; gera URL WhatsApp e preserva cópia via Clipboard API.
    */
-  function initContactForm() {
-    var form = document.getElementById('contact-form');
-    var nameInput = document.getElementById('contact-name');
-    var serviceSelect = document.getElementById('contact-service');
-    var dateInput = document.getElementById('contact-date');
-    var copyBtn = document.getElementById('copy-message-btn');
-    var feedbackEl = document.getElementById('copy-feedback');
+  function initQuoteForm() {
+    var form = document.getElementById('form-orcamento');
+    var feedbackEl = document.getElementById('form-aviso');
+    var copyBtn = document.getElementById('btn-copiar');
 
-    if (!form || !nameInput || !serviceSelect || !dateInput) {
+    if (!form) {
       return;
     }
 
-    function setFeedback(text) {
-      if (feedbackEl) {
-        feedbackEl.textContent = text;
+    function setFeedback(text, kind) {
+      if (!feedbackEl) {
+        return;
       }
+      feedbackEl.textContent = text;
+      feedbackEl.classList.remove('is-error', 'is-success');
+      if (kind === 'error') {
+        feedbackEl.classList.add('is-error');
+      } else if (kind === 'success') {
+        feedbackEl.classList.add('is-success');
+      }
+    }
+
+    function setPopupBlockedFeedback(waUrl) {
+      if (!feedbackEl) {
+        return;
+      }
+      feedbackEl.textContent = '';
+      feedbackEl.classList.remove('is-error', 'is-success');
+      feedbackEl.classList.add('is-success');
+      feedbackEl.appendChild(
+        document.createTextNode('O navegador bloqueou a nova aba. Clique aqui para enviar: ')
+      );
+      var link = document.createElement('a');
+      link.className = 'form-fallback-link';
+      link.href = waUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Abrir orçamento no WhatsApp';
+      feedbackEl.appendChild(link);
+    }
+
+    function collectAndValidate() {
+      var requiredIds = ['nome', 'tipo', 'cidade'];
+      var firstInvalid = null;
+
+      requiredIds.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) {
+          return;
+        }
+        var isEmpty = !String(el.value || '').trim();
+        el.setAttribute('aria-invalid', isEmpty ? 'true' : 'false');
+        if (isEmpty && !firstInvalid) {
+          firstInvalid = el;
+        }
+      });
+
+      if (firstInvalid) {
+        setFeedback('Preenche teu nome, o tipo de ensaio e a cidade para montar o orçamento.', 'error');
+        firstInvalid.focus();
+        return null;
+      }
+
+      var raw = Object.fromEntries(new FormData(form).entries());
+      return {
+        nome: String(raw.nome || '').trim(),
+        contato: String(raw.contato || '').trim(),
+        tipo: String(raw.tipo || '').trim(),
+        pacote: String(raw.pacote || '').trim(),
+        cidade: String(raw.cidade || '').trim(),
+        data: String(raw.data || '').trim(),
+        mensagem: String(raw.mensagem || '').trim()
+      };
     }
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
-      if (!form.reportValidity()) {
+      var data = collectAndValidate();
+      if (!data) {
         return;
       }
 
-      var message = buildQuoteMessage(nameInput.value, serviceSelect.value, dateInput.value);
-      var url = buildWhatsAppUrl(message);
-      window.open(url, '_blank', 'noopener,noreferrer');
-      setFeedback('Abrindo WhatsApp com sua mensagem pronta.');
+      var message = buildQuoteMessage(data);
+      var waUrl = buildWhatsAppUrl(message);
+      var popup = window.open(waUrl, '_blank');
+
+      if (popup) {
+        try {
+          popup.opener = null;
+        } catch (err) {
+          // Proteção opener já isolada pelo navegador
+        }
+        setFeedback('Abrindo o WhatsApp com tua mensagem pronta.', 'success');
+      } else {
+        setPopupBlockedFeedback(waUrl);
+      }
     });
 
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
-        if (!form.reportValidity()) {
+        var data = collectAndValidate();
+        if (!data) {
           return;
         }
-
-        var message = buildQuoteMessage(nameInput.value, serviceSelect.value, dateInput.value);
+        var message = buildQuoteMessage(data);
 
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           navigator.clipboard.writeText(message).then(
             function () {
-              setFeedback('Mensagem copiada para a área de transferência.');
+              setFeedback('Mensagem copiada. Agora é só colar no WhatsApp ou Instagram.', 'success');
             },
             function () {
-              setFeedback('Não foi possível copiar automaticamente. Use o botão Enviar pelo WhatsApp.');
+              setFeedback('Não consegui copiar automaticamente. Use o botão Enviar pelo WhatsApp.', 'error');
             }
           );
           return;
         }
 
         try {
-          var tempArea = document.createElement('textarea');
-          tempArea.value = message;
-          tempArea.setAttribute('readonly', '');
-          tempArea.style.position = 'fixed';
-          tempArea.style.opacity = '0';
-          document.body.appendChild(tempArea);
-          tempArea.select();
-          var copied = document.execCommand('copy');
-          document.body.removeChild(tempArea);
-          setFeedback(copied
-            ? 'Mensagem copiada para a área de transferência.'
-            : 'Não foi possível copiar automaticamente. Use o botão Enviar pelo WhatsApp.');
+          var temp = document.createElement('textarea');
+          temp.value = message;
+          temp.setAttribute('readonly', '');
+          temp.style.position = 'fixed';
+          temp.style.opacity = '0';
+          document.body.appendChild(temp);
+          temp.select();
+          var ok = document.execCommand('copy');
+          document.body.removeChild(temp);
+          setFeedback(
+            ok
+              ? 'Mensagem copiada. Agora é só colar no WhatsApp ou Instagram.'
+              : 'Não consegui copiar automaticamente. Use o botão Enviar pelo WhatsApp.',
+            ok ? 'success' : 'error'
+          );
         } catch (err) {
-          setFeedback('Não foi possível copiar automaticamente. Use o botão Enviar pelo WhatsApp.');
+          setFeedback('Não consegui copiar automaticamente. Use o botão Enviar pelo WhatsApp.', 'error');
         }
       });
     }
   }
 
+  /**
+   * Inicializa o modal nativo de transparência sobre IA, consentimento e atendimento humano.
+   * Initializes the native accessible dialog disclosing AI/automation, consent, contract photo policy, and human handoff.
+   *
+   * @llm-context Diálogo #modal-ia acionado por [data-open-ai-modal] no portfólio e no rodapé.
+   * @llm-invariant Usa showModal() nativo, fecha no backdrop ou Escape e restaura o foco ao gatilho original.
+   * @llm-rule Garante saída direta para conversa humana com Pedro Tenório sem barreiras.
+   */
+  function initAiModal() {
+    var dialog = document.getElementById('modal-ia');
+    var closeInitialBtn = document.getElementById('modal-ia-fechar');
+    var lastTrigger = null;
+
+    if (!dialog) {
+      return;
+    }
+
+    function openDialog(triggerEl) {
+      lastTrigger = triggerEl || document.activeElement;
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+      if (closeInitialBtn) {
+        closeInitialBtn.focus();
+      }
+    }
+
+    function closeDialog() {
+      if (typeof dialog.close === 'function') {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+        if (lastTrigger && typeof lastTrigger.focus === 'function') {
+          lastTrigger.focus();
+        }
+        lastTrigger = null;
+      }
+    }
+
+    document.querySelectorAll('[data-open-ai-modal]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openDialog(btn);
+      });
+    });
+
+    dialog.querySelectorAll('[data-close-ai-modal]').forEach(function (btn) {
+      btn.addEventListener('click', closeDialog);
+    });
+
+    dialog.addEventListener('click', function (event) {
+      if (event.target === dialog) {
+        closeDialog();
+      }
+    });
+
+    dialog.addEventListener('close', function () {
+      if (lastTrigger && typeof lastTrigger.focus === 'function') {
+        lastTrigger.focus();
+      }
+      lastTrigger = null;
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
-    initThemeToggle();
-    initMobileMenu();
-    hydratePublicContacts();
-    initModals();
-    initContactForm();
+    hydratePublicLinks();
+    initPortfolio();
+    initAiModal();
+    initFormPreselection();
+    initQuoteForm();
   });
 })();

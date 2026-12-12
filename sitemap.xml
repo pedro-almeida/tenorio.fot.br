@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+[PT-BR]: Sitemap XML canônico do site estático Tenório Fotografia (tenorio.fot.br).
+[EN-GB]: Canonical XML sitemap for the static Tenório Fotografia website (tenorio.fot.br).
+[AI-CTX]:
+@llm-context: Root sitemap.xml for search indexing of tenorio.fot.br.
+@llm-invariant: Declares canonical HTTPS root https://tenorio.fot.br/ without unauthorized routes or secrets.
+@llm-governance: Maintains trilingual Mozok header after XML prolog.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://tenorio.fot.br/</loc>
+  </url>
+</urlset>
