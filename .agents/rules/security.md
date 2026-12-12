@@ -17,10 +17,10 @@
 
 ## 2. Client-Side & Media Security
 
-1. **Safe DOM Rendering**: Populate dynamic elements (such as `#portfolio-grid`) exclusively via `document.createElement` and `.textContent`. Never pass dynamic or external strings into `innerHTML`.
+1. **Safe DOM Rendering**: Populate dynamic elements (such as `#portfolio-grid` and `#form-aviso` fallback links) exclusively via `document.createElement`, `document.createTextNode`, and `.textContent`. Never pass dynamic or external strings into `innerHTML`.
 2. **External Links**: Every `target="_blank"` anchor must include `rel="noopener noreferrer"`.
-3. **Timeout & Resilient Fallback**: Future VPS `fetch()` calls in `assets/js/main.js` must enforce an `AbortController` timeout (`quoteEndpointTimeoutMs`) and fall back gracefully to WhatsApp without leaking stack traces or technical errors to users.
-4. **Media Privacy**: Strip EXIF, GPS, camera serial numbers, and author metadata from all exported `.webp` assets before staging or committing.
+3. **Zero Server/Network Submission & No E-mail Exposure**: `#form-orcamento` operates strictly client-side via `wa.me` deep-links and clipboard copy, with zero `fetch()` requests and zero published e-mail addresses.
+4. **Media Privacy**: Strip EXIF, GPS, XMP, ICC, camera serial numbers, and author metadata from all exported `.webp` assets before staging or committing.
 
 ## 3. Branch, Domain & Deployment Protection
 

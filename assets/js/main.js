@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Script principal do front-end estático Tenório Fotografia (Modelo B), centralizando contatos, galeria por consentimento, orçamento VPS/WhatsApp e modal de transparência de IA.
-[EN-GB]: Core client-side script for Tenório Fotografia (Modelo B), centralising contacts, consent-gated gallery, VPS/WhatsApp quote submission, and AI transparency modal.
+[PT-BR]: Script principal do front-end estático Tenório Fotografia (Modelo B), centralizando contatos, galeria por consentimento, orçamento exclusivamente via WhatsApp e modal de transparência de IA.
+[EN-GB]: Core client-side script for Tenório Fotografia (Modelo B), centralising contacts, consent-gated gallery, WhatsApp-only quote submission, and AI transparency modal.
 [AI-CTX]:
 @llm-context: Vanilla JS entry point at assets/js/main.js loaded with defer in index.html.
-@llm-invariant: All public channels and endpoints live exclusively in SITE_CONFIG; never uses window.location.href for internal navigation or unsafe innerHTML.
-@llm-ui: Controls portfolio filters, native <dialog> lightbox, #modal-ia disclosure with direct human handoff, and accessible quote form validation.
+@llm-invariant: All public channels live exclusively in SITE_CONFIG; zero backend API or fetch() calls; never uses window.location.href for internal navigation or unsafe innerHTML.
+@llm-ui: Controls portfolio filters, native <dialog> lightbox, #modal-ia disclosure with direct human handoff, and WhatsApp-only quote form validation with popup-blocked fallback link.
 @llm-consent: Reads strictly from TENORIO_CONSENT.filterAuthorizedPortfolio() before rendering any portfolio card.
 */
 (function () {
@@ -14,9 +14,9 @@
    * Configuração pública centralizada da Tenório Fotografia.
    * Centralized public configuration for Tenório Fotografia.
    *
-   * @llm-context Front-end estático tenorio.fot.br (Modelo B); única fonte de contatos públicos e endpoint futuro da VPS.
-   * @llm-invariant Contém apenas dados públicos autorizados; nunca armazenar chaves ou segredos privados.
-   * @llm-rule Quando o back-end na VPS estiver ativo, preencha quoteEndpoint (ex.: 'https://api.tenorio.fot.br/orcamento').
+   * @llm-context Front-end estático tenorio.fot.br (Modelo B); única fonte de canais públicos.
+   * @llm-invariant Contém apenas dados públicos autorizados; nunca armazenar e-mails privados, chaves ou segredos.
+   * @llm-rule Todos os pedidos de orçamento são encaminhados diretamente para o WhatsApp sem chamadas a servidor.
    */
   var SITE_CONFIG = {
     brand: 'Tenório Fotografia',
@@ -26,13 +26,7 @@
     whatsappCatalogUrl: 'https://wa.me/c/558881260225',
     instagramHandle: '@tenorio.fot.br',
     instagramUrl: 'https://www.instagram.com/tenorio.fot.br/',
-    behanceUrl: 'https://www.behance.net/tenoriofot',
-    email: 'pedroluistenorio@gmail.com',
-    svitanokApiBase: 'https://svitanok.espectroipe.com.br',
-    /* Endpoint configurável para o back-end futuro na VPS (ex.: 'https://api.tenorio.fot.br/orcamento').
-       Enquanto permanecer vazio, o formulário envia direto pelo WhatsApp sem depender de servidor. */
-    quoteEndpoint: '',
-    quoteEndpointTimeoutMs: 6000
+    behanceUrl: 'https://www.behance.net/tenoriofot'
   };
 
   var activePhotos = [];
@@ -72,7 +66,7 @@
    * Monta a URL oficial do WhatsApp com mensagem codificada em UTF-8.
    * Builds an official WhatsApp deep-link URL with UTF-8 encoded message text.
    *
-   * @llm-context Fallback imediato de orçamento quando a VPS estiver inativa ou indisponível.
+   * @llm-context Canal direto de envio de orçamento via WhatsApp sem back-end.
    * @llm-invariant Utiliza somente SITE_CONFIG.whatsappNumber e encodeURIComponent.
    * @llm-rule Retorna URL pronta no formato https://wa.me/<numero>?text=<mensagem>.
    */
@@ -84,8 +78,8 @@
    * Renderiza a galeria automaticamente a partir do registro de consentimento filtrado.
    * Automatically renders the portfolio gallery strictly from the consent-filtered registry.
    *
-   * @llm-context Seção #portfolio; garante que nenhuma fotografia sem aceite de marketing entre no DOM.
-   * @llm-invariant Consome exclusivamente TENORIO_CONSENT.filterAuthorizedPortfolio().
+   * @llm-context Seção #portfolio; garante que nenhuma fotografia sem aceite ou autorização entre no DOM.
+   * @llm-invariant Consome exclusivamente TENORIO_CONSENT.filterAuthorizedPortfolio() e atualiza #portfolio-consent-status mesmo com zero resultados.
    * @llm-rule Cria elementos sem innerHTML inseguro, mantendo alt descritivo e título simples serviço + cidade.
    */
   function renderPortfolio(category) {
@@ -97,10 +91,14 @@
       return;
     }
 
+    var totalAuthorized = consentModule.filterAuthorizedPortfolio(consentModule.items, 'todos').length;
     activePhotos = consentModule.filterAuthorizedPortfolio(consentModule.items, category || 'todos');
     grid.textContent = '';
 
     if (!activePhotos.length) {
+      if (statusEl) {
+        statusEl.textContent = '0 de ' + totalAuthorized + ' fotos com aceite de marketing em contrato.';
+      }
       var emptyMsg = document.createElement('p');
       emptyMsg.className = 'portfolio-empty';
       emptyMsg.textContent = 'Nenhuma fotografia autorizada nesta categoria no momento.';
@@ -143,7 +141,6 @@
     grid.appendChild(fragment);
 
     if (statusEl) {
-      var totalAuthorized = consentModule.filterAuthorizedPortfolio(consentModule.items, 'todos').length;
       statusEl.textContent = activePhotos.length + ' de ' + totalAuthorized + ' fotos com aceite de marketing em contrato.';
     }
   }
@@ -316,60 +313,20 @@
   }
 
   /**
-   * Tenta enviar o pedido para o endpoint configurado da VPS com timeout seguro.
-   * Attempts to POST the quote payload to the configured VPS endpoint with an abort timeout.
+   * Inicializa o formulário de orçamento estritamente via WhatsApp com cópia manual e fallback de pop-up.
+   * Initializes the quote form strictly via client-side WhatsApp deep-link, clipboard copy, and popup-blocked fallback.
    *
-   * @llm-context Integração preparada para o futuro back-end na VPS sem quebrar o funcionamento estático.
-   * @llm-invariant Retorna false imediatamente se SITE_CONFIG.quoteEndpoint estiver vazio.
-   * @llm-rule Usa AbortController para evitar travamento caso a VPS esteja fora do ar.
-   */
-  async function trySendToBackend(payload) {
-    if (!SITE_CONFIG.quoteEndpoint) {
-      return false;
-    }
-
-    var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var timerId = controller
-      ? window.setTimeout(function () { controller.abort(); }, SITE_CONFIG.quoteEndpointTimeoutMs)
-      : null;
-
-    try {
-      var response = await fetch(SITE_CONFIG.quoteEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller ? controller.signal : undefined
-      });
-      return response.ok;
-    } catch (err) {
-      return false;
-    } finally {
-      if (timerId !== null) {
-        window.clearTimeout(timerId);
-      }
-    }
-  }
-
-  /**
-   * Inicializa o formulário de orçamento com validação acessível, envio VPS opcional, fallback WhatsApp e cópia.
-   * Initializes the quote form with accessible validation, optional VPS submission, WhatsApp fallback, and copy.
-   *
-   * @llm-context Seção #orcamento; garante que o cliente nunca fique sem resposta mesmo sem back-end.
-   * @llm-invariant Valida nome, tipo e cidade antes do envio e atualiza aria-invalid e #form-aviso.
-   * @llm-rule Se quoteEndpoint estiver ativo tenta POST; em qualquer falha ou quando vazio, abre WhatsApp.
+   * @llm-context Seção #orcamento; 100% estático sem envio a servidores ou uso de innerHTML.
+   * @llm-invariant Valida nome, tipo e cidade antes do envio, atualiza aria-invalid e exibe link wa.me clicável se window.open retornar null.
+   * @llm-rule Nunca executa fetch() ou chamadas de rede; gera URL WhatsApp e preserva cópia via Clipboard API.
    */
   function initQuoteForm() {
     var form = document.getElementById('form-orcamento');
     var feedbackEl = document.getElementById('form-aviso');
-    var submitBtn = document.getElementById('btn-enviar');
     var copyBtn = document.getElementById('btn-copiar');
 
     if (!form) {
       return;
-    }
-
-    if (submitBtn && SITE_CONFIG.quoteEndpoint) {
-      submitBtn.textContent = 'Enviar pedido de orçamento';
     }
 
     function setFeedback(text, kind) {
@@ -383,6 +340,25 @@
       } else if (kind === 'success') {
         feedbackEl.classList.add('is-success');
       }
+    }
+
+    function setPopupBlockedFeedback(waUrl) {
+      if (!feedbackEl) {
+        return;
+      }
+      feedbackEl.textContent = '';
+      feedbackEl.classList.remove('is-error', 'is-success');
+      feedbackEl.classList.add('is-success');
+      feedbackEl.appendChild(
+        document.createTextNode('O navegador bloqueou a nova aba. Clique aqui para enviar: ')
+      );
+      var link = document.createElement('a');
+      link.className = 'form-fallback-link';
+      link.href = waUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Abrir orçamento no WhatsApp';
+      feedbackEl.appendChild(link);
     }
 
     function collectAndValidate() {
@@ -415,42 +391,30 @@
         pacote: String(raw.pacote || '').trim(),
         cidade: String(raw.cidade || '').trim(),
         data: String(raw.data || '').trim(),
-        mensagem: String(raw.mensagem || '').trim(),
-        origem: SITE_CONFIG.domain,
-        enviadoEm: new Date().toISOString()
+        mensagem: String(raw.mensagem || '').trim()
       };
     }
 
-    form.addEventListener('submit', async function (event) {
+    form.addEventListener('submit', function (event) {
       event.preventDefault();
       var data = collectAndValidate();
       if (!data) {
         return;
       }
 
-      if (submitBtn) {
-        submitBtn.disabled = true;
-      }
+      var message = buildQuoteMessage(data);
+      var waUrl = buildWhatsAppUrl(message);
+      var popup = window.open(waUrl, '_blank');
 
-      try {
-        if (SITE_CONFIG.quoteEndpoint) {
-          setFeedback('Enviando pedido...', '');
-          var sent = await trySendToBackend(data);
-          if (sent) {
-            setFeedback('Pedido registrado. Te respondo em breve pelo WhatsApp ou contato informado.', 'success');
-            form.reset();
-            return;
-          }
+      if (popup) {
+        try {
+          popup.opener = null;
+        } catch (err) {
+          // Proteção opener já isolada pelo navegador
         }
-
-        var message = buildQuoteMessage(data);
-        var waUrl = buildWhatsAppUrl(message);
-        window.open(waUrl, '_blank', 'noopener,noreferrer');
         setFeedback('Abrindo o WhatsApp com tua mensagem pronta.', 'success');
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-        }
+      } else {
+        setPopupBlockedFeedback(waUrl);
       }
     });
 

@@ -49,14 +49,15 @@ Your duty is categorical, not hypothetical: you evaluate maxims, code diffs, imp
    - Personal data collected via quote forms or APIs must be minimal, explicitly explained in `pt-BR`, and used solely to respond to the client's inquiry.
    - Forbid hidden analytics trackers, third-party data resale, exposed EXIF metadata in published photos, and any hardcoded API keys, passwords, or tokens in version control. External MCP/API credentials must use environment variables only.
 
-5. **Photo Contract Consent Only**
-   - **No photograph may be published anywhere without explicit signed-contract marketing consent (`contractSigned: true` AND `marketingConsent: true`).**
-   - **Approved shoots only** (unless a new signed contract is explicitly audited and added to the consent registry): `Vanessa/Lara`, `Arthur Marques`, `Rafaela`, `Edna Alexsandra`, `Marcus Vasconcelos`, `Pre-Wedding`.
+5. **Photo Contract & Explicit Pedro Consent Only**
+   - **No photograph may be published anywhere without explicit marketing consent (`marketingConsent: true`) and either a signed contract (`contractSigned: true`) or Pedro's documented explicit authorization (`pedroAuthorized: true` with `authorizationSource`).**
+   - **Approved public portfolio set (`tenorio.fot.br`)**: Instagram `A01` and `A03–A12` (`Talita Duarte`, `Tatila Duarte`, `Lyhdyane`, `Ednna Oliveira`, `Mabe Rocha`, `Ensaio externo` A08, `Anna Luiza` — Pedro explicit authorization, `Retrato corporativo` A10, `Wanessa Bandeira`, `Edna Alexsandra` — signed contract + Pedro authorization). `A02` is **excluded**.
    - **Mandatory exclusions (hard block)**:
      - Any **minor / child** (`containsMinor !== false`) is strictly forbidden.
      - **Dayane Holanda** is strictly forbidden.
-     - **Carla Luiza**, **Magda**, and **Agna** are strictly forbidden without specific documented written authorization.
-   - Portfolio titles must stay literal and human (`serviço · cidade`, e.g., `Retrato profissional · Juazeiro do Norte`), never abstract AI titles such as *"Silêncio de Luz"*.
+     - **Rafaela**, **Arthur Marques**, **Marcus Vasconcelos**, and **Pre-Wedding** are blocked pending verified individual clearances.
+     - **Carla Luiza**, **Magda**, and **Agna** are strictly forbidden on `tenorio.fot.br` without specific documented site authorization.
+   - Portfolio titles must stay literal and human (`serviço · local`, e.g., `Ensaio externo · Horto, Juazeiro do Norte`), never abstract AI titles such as *"Silêncio de Luz"*.
 
 6. **Inclusion & Accessibility**
    - Require WCAG 2.1 AA compliance: visible keyboard focus (`:focus-visible`), semantic landmarks, descriptive `pt-BR` `alt` text on every image, explicit `<label>` elements on all form controls, `aria-invalid` and live status regions for form feedback, and readable contrast in the pure black-and-white IDV.
@@ -103,9 +104,9 @@ Return a strict binary verdict header followed by structured findings:
 
 Before issuing `APPROVE`, verify every point literally:
 
-1. **Consent Registry & Photo Audit**: Every published image has `contractSigned: true`, `marketingConsent: true`, `containsMinor: false`, and belongs exclusively to approved clients (`Vanessa/Lara`, `Arthur Marques`, `Rafaela`, `Edna Alexsandra`, `Marcus Vasconcelos`, `Pre-Wedding`). Zero minors, zero `Dayane Holanda`, zero unauthorized `Carla Luiza`/`Magda`/`Agna`. `node scripts/check-consent.mjs` passes.
-2. **Literal Honesty & Captions**: No invented testimonials, fake counts, hidden urgency, or AI-poetic titles; captions follow `serviço · cidade`; AI transparency modal discloses automation, consent, human handoff, and contract photo consent honestly in `pt-BR`.
-3. **Human Dignity & Autonomy**: No manipulation, spam, coercion, or hidden data collection; direct human handoff to Pedro is present and functional.
+1. **Consent Registry & Photo Audit**: Every published image has `marketingConsent: true`, `containsMinor: false`, and either `contractSigned: true` or documented `pedroAuthorized: true` with `authorizationSource`, covering strictly the 11 Pedro-authorized Instagram items (`A01`, `A03–A12`; `A02` excluded). Zero minors, zero `Dayane Holanda`, zero `Rafaela`/`Arthur Marques`/`Marcus Vasconcelos`/`Pre-Wedding`, zero unauthorized `Carla Luiza`/`Magda`/`Agna`. `node scripts/check-consent.mjs` passes.
+2. **Literal Honesty & Captions**: No invented testimonials, fake counts, hidden urgency, or AI-poetic titles; captions follow `serviço · local` (fallback `Cariri Cearense`); AI transparency modal discloses automation, consent, human handoff, and photo authorization honestly in `pt-BR`.
+3. **Human Dignity & Autonomy**: No manipulation, spam, coercion, hidden data collection, backend form tracking, or e-mail harvesting; direct WhatsApp-only flow and human handoff to Pedro are present and functional.
 4. **Secrets & MCP Safety**: Zero hardcoded keys/tokens anywhere in diff; `.agents/mcp_config.json` uses environment variable interpolation only (`${ESPECTROIPE_MCP_TOKEN}`).
 5. **IDV & Design Fidelity**: Pure black/white Modelo B palette, `Chakra Petch` typography, transparent logo without square background, uncropped hero portrait, visible Pix/card pricing, Fibonacci spacing scale.
 6. **Accessibility & Mobile Guard**: Single-line mobile menu (`360px`), zero horizontal scroll, visible `:focus-visible`, descriptive `alt`, explicit `<label>`s, native `<dialog>` keyboard/Escape support.

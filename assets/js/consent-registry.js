@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Módulo de registro e filtragem automática de consentimento contratual das fotografias exibidas em tenorio.fot.br.
-[EN-GB]: Contractual consent registry and automatic filtering module governing portfolio photographs displayed on tenorio.fot.br.
+[PT-BR]: Módulo de registro e filtragem automática de consentimento das fotografias autorizadas pelo Pedro (A01 e A03–A12) em tenorio.fot.br.
+[EN-GB]: Consent registry and automatic filtering module governing Pedro-authorized portfolio photographs (A01 and A03–A12) on tenorio.fot.br.
 [AI-CTX]:
 @llm-context: UMD consent gate module at assets/js/consent-registry.js consumed by browser main.js and Node scripts/check-consent.mjs.
-@llm-invariant: Rejects any image lacking contractSigned===true and marketingConsent===true, any minor (containsMinor!==false), Dayane Holanda, or unauthorized Carla Luiza/Magda/Agna; never guesses unverified photo locations.
-@llm-consent: Enforces signed-contract marketing consent strictly before any photograph reaches the DOM.
+@llm-invariant: Rejects any image lacking marketingConsent===true, valid signed contract or documented Pedro authorization, any minor (containsMinor!==false), or any blocked client; never guesses unverified photo locations.
+@llm-consent: Enforces signed-contract or explicit Pedro marketing authorization strictly before any photograph reaches the DOM.
 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -16,152 +16,257 @@
   'use strict';
 
   /**
-   * Política de consentimento de imagem e registro das fotos autorizadas em contrato.
-   * Image consent policy and registry of contract-authorized portfolio photos.
+   * Política de consentimento de imagem e registro das fotos autorizadas (A01 e A03–A12).
+   * Image consent policy and registry of authorized portfolio photos (A01 and A03–A12).
    *
    * @llm-context Fonte única de verdade para exibição automática da galeria em tenorio.fot.br.
-   * @llm-invariant Foto sem aceite de marketing, sem contrato assinado, com criança ou de cliente bloqueado nunca entra.
+   * @llm-invariant Foto sem aceite de marketing, sem autorização válida, com criança ou de cliente bloqueado nunca entra.
    * @llm-rule Manter sincronizado com assets/data/consent-registry.json e validar com scripts/check-consent.mjs.
    */
   var CONSENT_POLICY = Object.freeze({
     requireMarketingConsent: true,
     requireSignedContract: true,
+    allowExplicitPedroAuthorization: true,
     allowMinors: false,
     blockedClients: Object.freeze([
       'Dayane Holanda',
       'Carla Luiza',
       'Magda',
-      'Agna'
-    ])
+      'Agna',
+      'Rafaela',
+      'Arthur Marques',
+      'Marcus Vasconcelos',
+      'Pre-Wedding',
+      'Suynara',
+      'Talitha',
+      'Denise',
+      'Jaleco',
+      'Evo',
+      'Batismo'
+    ]),
+    notes: 'Somente fotografias com aceite expresso de marketing em contrato assinado ou autorização explícita documentada do Pedro (A01 e A03–A12; A02 excluída) entram na galeria. Crianças e clientes bloqueados são rejeitados automaticamente. Locais seguem EXIF GPS, confirmação oficial ou fallback \'Cariri Cearense\'.'
   });
 
   var PORTFOLIO_CONSENT_ITEMS = Object.freeze([
     {
-      id: 'rafaela-retrato-pb',
-      client: 'Rafaela',
-      contractSigned: true,
+      id: 'a01',
+      instagramCode: 'A01',
+      client: 'Talita Duarte',
+      contractSigned: false,
+      pedroAuthorized: true,
       marketingConsent: true,
       containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
       category: 'retrato',
-      service: 'Retrato profissional',
-      city: 'Juazeiro do Norte',
-      locationSource: 'Behance oficial (@tenoriofot): Retrato profissional no Cariri',
-      title: 'Retrato profissional · Juazeiro do Norte',
-      alt: 'Retrato profissional em preto e branco de advogada de blazer em escritório, com olhar sereno para o lado',
-      src: 'assets/img/portfolio/retrato-rafaela-pb.webp',
-      width: 720,
-      height: 1080
-    },
-    {
-      id: 'arthur-formatura-ufca',
-      client: 'Arthur Marques',
-      contractSigned: true,
-      marketingConsent: true,
-      containsMinor: false,
-      category: 'formatura',
-      service: 'Formatura',
+      service: 'Ensaio externo',
       city: 'Cariri Cearense',
-      locationSource: 'Fallback Cariri Cearense (sem GPS EXIF e sem post público indexado)',
-      title: 'Formatura · Cariri Cearense',
-      alt: 'Formando de beca e capelo segurando o canudo de formatura da Universidade Federal do Cariri com sorriso aberto',
-      src: 'assets/img/portfolio/formatura-arthur-ufca.webp',
-      width: 720,
-      height: 1080
-    },
-    {
-      id: 'vanessa-lara-gestante',
-      client: 'Vanessa/Lara',
-      contractSigned: true,
-      marketingConsent: true,
-      containsMinor: false,
-      category: 'gestante',
-      service: 'Gestante e família',
-      city: 'Horto, Juazeiro do Norte',
-      locationSource: 'Behance oficial (@tenoriofot): Gestação no Horto',
-      title: 'Gestante e família · Horto, Juazeiro do Norte',
-      alt: 'Gestante de vestido rosa segurando a barriga ao ar livre sob luz natural de fim de tarde',
-      src: 'assets/img/portfolio/gestante-vanessa-lara.webp',
-      width: 608,
-      height: 1080
-    },
-    {
-      id: 'edna-alexsandra-externo',
-      client: 'Edna Alexsandra',
-      contractSigned: true,
-      marketingConsent: true,
-      containsMinor: false,
-      category: 'retrato',
-      service: 'Retrato externo',
-      city: 'Horto, Juazeiro do Norte',
-      locationSource: 'Confirmado pelo Pedro (Igreja do Horto)',
-      title: 'Retrato externo · Horto, Juazeiro do Norte',
-      alt: 'Mulher sorrindo de vestido verde em ensaio externo entre árvores sob luz dourada do fim da tarde',
-      src: 'assets/img/portfolio/retrato-edna-externo.webp',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Ensaio externo · Cariri Cearense',
+      alt: 'Mulher sorrindo de vestido branco rendado e tiara clara sentada em poltrona sob luz suave',
+      src: 'assets/img/portfolio/a01.webp',
       width: 864,
       height: 1080
     },
     {
-      id: 'marcus-vasconcelos-casal',
-      client: 'Marcus Vasconcelos',
-      contractSigned: true,
+      id: 'a03',
+      instagramCode: 'A03',
+      client: 'Tatila Duarte',
+      contractSigned: false,
+      pedroAuthorized: true,
       marketingConsent: true,
       containsMinor: false,
-      category: 'casal',
-      service: 'Ensaio de casal',
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      category: 'retrato',
+      service: 'Ensaio em café',
       city: 'Cariri Cearense',
-      locationSource: 'Fallback Cariri Cearense (sem GPS EXIF e sem post público indexado)',
-      title: 'Ensaio de casal · Cariri Cearense',
-      alt: 'Casal de mãos dadas ao ar livre junto a cerca de madeira, trocando olhar sob luz suave de fim de tarde',
-      src: 'assets/img/portfolio/casal-marcus-vasconcelos.webp',
-      width: 900,
-      height: 599
-    },
-    {
-      id: 'pre-wedding-casal',
-      client: 'Pre-Wedding',
-      contractSigned: true,
-      marketingConsent: true,
-      containsMinor: false,
-      category: 'casal',
-      service: 'Pré-wedding',
-      city: 'Cariri Cearense',
-      locationSource: 'Fallback Cariri Cearense (sem GPS EXIF e sem post público indexado)',
-      title: 'Pré-wedding · Cariri Cearense',
-      alt: 'Noivos em roupas brancas frente a frente em corredor minimalista com luz natural lateral',
-      src: 'assets/img/portfolio/pre-wedding-casal.webp',
-      width: 720,
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Ensaio em café · Cariri Cearense',
+      alt: 'Mulher de blusa vermelha de um ombro só sentada em sofá de cafeteria segurando copo de café',
+      src: 'assets/img/portfolio/a03.webp',
+      width: 864,
       height: 1080
     },
     {
-      id: 'rafaela-retrato-escritorio',
-      client: 'Rafaela',
-      contractSigned: true,
+      id: 'a04',
+      instagramCode: 'A04',
+      client: 'Tatila Duarte',
+      contractSigned: false,
+      pedroAuthorized: true,
       marketingConsent: true,
       containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      category: 'retrato',
+      service: 'Ensaio em café',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Ensaio em café · Cariri Cearense',
+      alt: 'Mulher de conjunto jeans sentada em poltrona preta de cafeteria com bolsa de corrente sob luz quente',
+      src: 'assets/img/portfolio/a04.webp',
+      width: 864,
+      height: 1080
+    },
+    {
+      id: 'a05',
+      instagramCode: 'A05',
+      client: 'Lyhdyane',
+      contractSigned: false,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      category: 'retrato',
+      service: 'Retrato',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Retrato · Cariri Cearense',
+      alt: 'Retrato de mulher de cabelos cacheados e vestido preto refletida em espelho de moldura dourada',
+      src: 'assets/img/portfolio/a05.webp',
+      width: 1080,
+      height: 1080
+    },
+    {
+      id: 'a06',
+      instagramCode: 'A06',
+      client: 'Ednna Oliveira',
+      contractSigned: false,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      category: 'retrato',
+      service: 'Ensaio noturno',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Ensaio noturno · Cariri Cearense',
+      alt: 'Mulher segurando com as duas mãos uma pequena torta com vela faísca acesa em primeiro plano',
+      src: 'assets/img/portfolio/a06.webp',
+      width: 810,
+      height: 1080
+    },
+    {
+      id: 'a07',
+      instagramCode: 'A07',
+      client: 'Mabe Rocha',
+      contractSigned: false,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
       category: 'retrato',
       service: 'Retrato profissional',
-      city: 'Juazeiro do Norte',
-      locationSource: 'Behance oficial (@tenoriofot): Retrato profissional no Cariri',
-      title: 'Retrato profissional · Juazeiro do Norte',
-      alt: 'Retrato profissional de mulher de colete branco sentada em poltrona com mão apoiada no queixo',
-      src: 'assets/img/portfolio/retrato-rafaela-escritorio.webp',
-      width: 720,
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Retrato profissional · Cariri Cearense',
+      alt: 'Retrato profissional em fundo neutro de mulher de blusa preta sorrindo para a câmera',
+      src: 'assets/img/portfolio/a07.webp',
+      width: 1080,
       height: 1080
     },
     {
-      id: 'vanessa-lara-detalhe',
-      client: 'Vanessa/Lara',
-      contractSigned: true,
+      id: 'a08',
+      instagramCode: 'A08',
+      client: 'Ensaio externo',
+      contractSigned: false,
+      pedroAuthorized: true,
       marketingConsent: true,
       containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      category: 'retrato',
+      service: 'Ensaio externo',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Ensaio externo · Cariri Cearense',
+      alt: 'Mulher de cabelos cacheados e vestido bege em perfil sob luz natural diante de árvore com flores laranjas',
+      src: 'assets/img/portfolio/a08.webp',
+      width: 864,
+      height: 1080
+    },
+    {
+      id: 'a09',
+      instagramCode: 'A09',
+      client: 'Anna Luiza',
+      contractSigned: false,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      authorizationNotes: 'Uso registrado por autorização explícita do Pedro em 2026-12-11/2026-12-12; contrato assinado no Drive ainda não localizado para arquivamento.',
+      category: 'retrato',
+      service: 'Retrato',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Retrato · Cariri Cearense',
+      alt: 'Retrato externo de mulher sorrindo com blusa roxa de um ombro só em alameda arborizada',
+      src: 'assets/img/portfolio/a09.webp',
+      width: 864,
+      height: 1080
+    },
+    {
+      id: 'a10',
+      instagramCode: 'A10',
+      client: 'Retrato corporativo',
+      contractSigned: false,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
+      category: 'retrato',
+      service: 'Retrato corporativo',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Retrato corporativo · Cariri Cearense',
+      alt: 'Pessoa em movimento de camisa amarela e calça branca passando diante de fachada azul com porta e janela brancas',
+      src: 'assets/img/portfolio/a10.webp',
+      width: 864,
+      height: 1080
+    },
+    {
+      id: 'a11',
+      instagramCode: 'A11',
+      client: 'Wanessa Bandeira',
+      contractSigned: false,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'autorizacao_pedro',
+      authorizationSource: 'Autorização explícita do Pedro em 2026-12-11 (A01, A03–A12) e confirmação de publicação em 2026-12-12',
       category: 'gestante',
       service: 'Gestante e família',
+      city: 'Cariri Cearense',
+      locationSource: 'Fallback Cariri Cearense (local específico não verificado em EXIF ou post)',
+      title: 'Gestante e família · Cariri Cearense',
+      alt: 'Casal sorrindo em ensaio gestante ao ar livre na grama sob luz dourada de fim de tarde',
+      src: 'assets/img/portfolio/a11.webp',
+      width: 988,
+      height: 658
+    },
+    {
+      id: 'a12',
+      instagramCode: 'A12',
+      client: 'Edna Alexsandra',
+      contractSigned: true,
+      pedroAuthorized: true,
+      marketingConsent: true,
+      containsMinor: false,
+      authorizationType: 'contrato_marketing',
+      authorizationSource: 'Contrato assinado conferido em 2026-12-11 + autorização explícita do Pedro em 2026-12-11/2026-12-12 (A01, A03–A12)',
+      category: 'retrato',
+      service: 'Ensaio externo',
       city: 'Horto, Juazeiro do Norte',
-      locationSource: 'Behance oficial (@tenoriofot): Gestação no Horto',
-      title: 'Gestante e família · Horto, Juazeiro do Norte',
-      alt: 'Detalhe das mãos do casal sobre a barriga da gestante ao ar livre no fim da tarde',
-      src: 'assets/img/portfolio/gestante-vanessa-familia.webp',
-      width: 720,
+      locationSource: 'Confirmado pelo Pedro (Horto, Juazeiro do Norte)',
+      title: 'Ensaio externo · Horto, Juazeiro do Norte',
+      alt: 'Mulher sorrindo de vestido verde em ensaio externo entre árvores no Horto sob luz dourada de fim de tarde',
+      src: 'assets/img/portfolio/a12.webp',
+      width: 864,
       height: 1080
     }
   ]);
@@ -183,11 +288,11 @@
   }
 
   /**
-   * Verifica se uma fotografia possui consentimento contratual válido para exibição pública.
-   * Checks whether a photograph has valid contractual consent for public gallery display.
+   * Verifica se uma fotografia possui autorização válida para exibição pública.
+   * Checks whether a photograph has valid contractual or Pedro-documented consent for public gallery display.
    *
    * @llm-context Portão automático da galeria em assets/js/main.js e scripts/check-consent.mjs.
-   * @llm-invariant Retorna true somente se marketingConsent===true, contractSigned===true, containsMinor===false e cliente não bloqueado.
+   * @llm-invariant Retorna true somente se marketingConsent===true, containsMinor===false, contrato assinado ou autorização explícita documentada do Pedro e cliente não bloqueado.
    * @llm-rule Qualquer item ausente de aceite explícito é rejeitado automaticamente.
    */
   function isAuthorizedForPortfolio(item, policy) {
@@ -200,11 +305,18 @@
       return false;
     }
 
-    if (activePolicy.requireSignedContract && item.contractSigned !== true) {
+    if (!activePolicy.allowMinors && item.containsMinor !== false) {
       return false;
     }
 
-    if (!activePolicy.allowMinors && item.containsMinor !== false) {
+    var hasSignedContract = item.contractSigned === true;
+    var hasPedroAuth =
+      activePolicy.allowExplicitPedroAuthorization === true &&
+      item.pedroAuthorized === true &&
+      item.authorizationType === 'autorizacao_pedro' &&
+      Boolean(item.authorizationSource);
+
+    if (activePolicy.requireSignedContract && !hasSignedContract && !hasPedroAuth) {
       return false;
     }
 

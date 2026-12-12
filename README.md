@@ -16,6 +16,9 @@
 ```text
 tenorio.fot.br/
 ├── index.html
+├── 404.html
+├── robots.txt
+├── sitemap.xml
 ├── AGENTS.md
 ├── README.md
 ├── .gitignore
@@ -42,9 +45,10 @@ tenorio.fot.br/
     │   └── ChakraPetch-Bold.ttf
     ├── img/
     │   ├── favicon.png
+    │   ├── hero-a01.webp
     │   ├── logo-tenorio.webp
     │   └── portfolio/
-    │       └── *.webp
+    │       └── a01.webp, a03.webp–a12.webp
     └── js/
         ├── consent-registry.js
         └── main.js
@@ -70,11 +74,12 @@ node scripts/check-consent.mjs
 ```
 
 It checks:
-- 100% parity between `assets/data/consent-registry.json`, `assets/js/consent-registry.js`, and files in `assets/img/portfolio/`.
-- Explicit blocking of unconsented photos, unsigned contracts, minors, `Dayane Holanda`, and unauthorized `Carla Luiza` / `Magda` / `Agna`.
-- Simple literal `serviço · cidade` titles and descriptive `pt-BR` `alt` attributes.
+- 100% parity between `assets/data/consent-registry.json`, `assets/js/consent-registry.js`, and the exact 11 authorized files (`a01.webp` and `a03.webp–a12.webp`, with `a02` excluded) in `assets/img/portfolio/`.
+- Explicit blocking of unconsented photos, unsigned/unauthorized entries, minors, `Dayane Holanda`, `Rafaela`, `Arthur Marques`, `Marcus Vasconcelos`, `Pre-Wedding`, and unauthorized `Carla Luiza` / `Magda` / `Agna`.
+- EXIF/XMP/ICC stripping and `<= 1080px` dimensions on all `.webp` images under `assets/img/`.
+- Simple literal `serviço · local` titles and descriptive `pt-BR` `alt` attributes.
 - Trilingual Mozok headers (`[PT-BR]:`, `[EN-GB]:`, `[AI-CTX]:`) across all text system files.
-- Secret hygiene in `.agents/mcp_config.json` (`${ESPECTROIPE_MCP_TOKEN}` placeholder only) and sole-agent rule under `.agents/agents/`.
+- Secret hygiene in `.agents/mcp_config.json` (`${ESPECTROIPE_MCP_TOKEN}` placeholder only), sole-agent rule under `.agents/agents/`, canonical/OG metadata, and zero backend/e-mail references.
 
 ## MCP Configuration (Environment Variable Only)
 
@@ -86,11 +91,11 @@ export ESPECTROIPE_MCP_TOKEN="your-token-here"
 
 Never commit tokens, keys, or `.env` files to git.
 
-## Future VPS Quote Endpoint & WhatsApp Fallback
+## WhatsApp-Only Quote Flow (Zero Backend)
 
-All public channels and endpoint settings live in `SITE_CONFIG` at the top of `assets/js/main.js`:
-- While `SITE_CONFIG.quoteEndpoint` is empty (`""`), the form validates required fields (`nome`, `tipo`, `cidade`) and opens WhatsApp with a pre-filled `pt-BR` message (plus quick clipboard copy).
-- Once the VPS endpoint is live (e.g., `https://api.tenorio.fot.br/orcamento`), set `SITE_CONFIG.quoteEndpoint`. Any network failure or 6s timeout automatically falls back to WhatsApp so the client always gets a response.
+All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zero backend endpoints, zero `fetch()` calls, and zero published e-mail addresses):
+- `#form-orcamento` validates required fields (`nome`, `tipo`, `cidade`) and opens WhatsApp (`wa.me/558881260225`) with a pre-filled `pt-BR` message.
+- If the browser blocks pop-ups (`window.open` returns `null`), `#form-aviso` renders a safe clickable `wa.me` fallback link via `document.createElement`, alongside one-click clipboard copy (`#btn-copiar`).
 
 ## Review Before Merge or Deploy
 

@@ -9,20 +9,18 @@
 
 # Photo & Contractual Consent Rules
 
-## 1. Contractual Marketing Consent Only
+## 1. Contractual & Explicit Marketing Consent Only
 
-1. Publish photographs **exclusively** when the client has a signed contract (`contractSigned: true`) **and** explicit marketing authorization (`marketingConsent: true`).
-2. Currently authorized client shoots:
-   - `Vanessa/Lara`
-   - `Arthur Marques`
-   - `Rafaela`
-   - `Edna Alexsandra`
-   - `Marcus Vasconcelos`
-   - `Pre-Wedding`
+1. Publish photographs **exclusively** when `marketingConsent === true`, `containsMinor === false`, and either a signed contract exists (`contractSigned === true`) or Pedro explicitly documented authorization (`pedroAuthorized === true` with documented `authorizationSource`).
+2. Currently authorized public portfolio set (exact 11 Instagram items):
+   - `A01` (`Talita Duarte`) and `A03`–`A12` (`Tatila Duarte`, `Lyhdyane`, `Ednna Oliveira`, `Mabe Rocha`, `Ensaio externo` A08, `Anna Luiza` — Pedro explicit authorization, `Retrato corporativo` A10, `Wanessa Bandeira`, `Edna Alexsandra` — signed contract + Pedro authorization).
+   - `A02` is **explicitly excluded**.
 3. Strictly excluded subjects (must never enter `assets/img/` or the gallery):
    - **Minors / children** (`containsMinor !== false` is permanently blocked).
    - **Dayane Holanda** (permanently blocked).
-   - **Carla Luiza**, **Magda**, and **Agna** (blocked unless specific written authorization is documented and verified first).
+   - **Rafaela**, **Arthur Marques**, **Marcus Vasconcelos**, **Pre-Wedding** (blocked pending verified individual clearances).
+   - **Carla Luiza**, **Magda** (including `og-tenorio.jpg` / `magda-*`), and **Agna** (blocked unless specific written site authorization is documented and verified first).
+   - **Suynara**, **Talitha** (distinct from `Talita Duarte`), **Denise**, **Jaleco**, **Evo**, and **Batismo**.
 
 ## 2. Automatic Consent Gate
 

@@ -1,0 +1,7 @@
+# [PT-BR]: Regras para mecanismos de busca e referência ao sitemap de tenorio.fot.br.
+# [EN-GB]: Search crawler directives and sitemap reference for tenorio.fot.br.
+# [AI-CTX]: @llm-context: Root robots.txt for static GitHub Pages site tenorio.fot.br. | @llm-invariant: Permits indexing of public static pages and points to https://tenorio.fot.br/sitemap.xml. | @llm-governance: Includes trilingual Mozok header and canonical sitemap URL.
+
+User-agent: *
+Allow: /
+Sitemap: https://tenorio.fot.br/sitemap.xml

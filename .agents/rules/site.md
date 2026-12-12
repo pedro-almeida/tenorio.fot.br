@@ -25,20 +25,20 @@
 
 ## 2. Required Sections & Visible Pricing (`pt-BR`)
 
-1. **Required Sections**: Hero (uncropped photo + visible entry price), Serviços (`Retrato profissional`, `Formatura`, `Gestante e família`), Portfólio (consent-gated + category filters + accessible `<dialog>` lightbox), Como funciona (`Direção sem pose forçada`), Pacotes, Sobre Pedro, Formulário de orçamento, Rodapé (`Instagram @tenorio.fot.br`, `WhatsApp catálogo`, `Behance`, `IA e consentimento`).
+1. **Required Sections**: Hero (uncropped `assets/img/hero-a01.webp` + visible entry price), Serviços (`Retrato profissional`, `Formatura`, `Gestante e família`), Portfólio (consent-gated + category filters + accessible `<dialog>` lightbox), Como funciona (`Direção sem pose forçada`), Pacotes, Sobre Pedro, Formulário de orçamento, Rodapé (`Instagram @tenorio.fot.br`, `WhatsApp catálogo`, `Behance`, `IA e consentimento`).
 2. **Visible Pricing (Pix & Card)**:
    - **Essencial**: `R$ 301,41` no Pix / `R$ 334,90` no cartão (`20 fotos`).
    - **Completo**: `R$ 400,41` no Pix / `R$ 444,90` no cartão (`30 fotos + 5 de bônus`).
    - **Premium**: `R$ 503,91` no Pix / `R$ 559,90` no cartão (`40 fotos + 10 de bônus`).
 
-## 3. Static Architecture, Future VPS Backend & Accessibility
+## 3. Static Architecture, WhatsApp-Only Form & Accessibility
 
-1. **Zero-Build Static Output**: Pure HTML5, CSS3, and vanilla ES6+ JS compatible with GitHub Pages (`/`).
-2. **Centralized Config**: Keep all public channels and endpoints exclusively inside `SITE_CONFIG` in `assets/js/main.js`. Never hardcode contacts across HTML or scripts.
-3. **Configurable Quote Endpoint + WhatsApp Fallback**: Use `SITE_CONFIG.quoteEndpoint` for the future VPS backend. When empty, or on timeout/error, automatically open WhatsApp with the formatted quote message and provide clipboard copy so the client is never stranded.
+1. **Zero-Build Static Output**: Pure HTML5, CSS3, and vanilla ES6+ JS compatible with GitHub Pages (`/`), plus `404.html`, `robots.txt`, `sitemap.xml`, `<link rel="canonical" href="https://tenorio.fot.br/">`, and complete `og:image` tags pointing to `https://tenorio.fot.br/assets/img/portfolio/a01.webp`.
+2. **Centralized Config**: Keep all public channels exclusively inside `SITE_CONFIG` in `assets/js/main.js`. Never hardcode contacts across HTML or scripts, and never publish private e-mail addresses or server endpoints.
+3. **WhatsApp-Only Quote Form**: `#form-orcamento` operates strictly client-side via `buildWhatsAppUrl()`, renders a clickable `wa.me` link inside `#form-aviso` via `document.createElement` if `window.open()` returns `null`, and supports clipboard copy (`#btn-copiar`). Zero `fetch()` or backend API calls.
 4. **No `window.location.href` Navigation**: Never mutate `window.location.href` for internal navigation.
 5. **Accessibility (WCAG 2.1 AA)**: Visible `:focus-visible` (`3px solid #111111`), `.skip-link`, descriptive `alt`, explicit `<label>`s, `aria-invalid`, `aria-live="polite"`, and native `<dialog>` focus restoration.
-6. **AI Transparency Modal (`pt-BR`)**: Provide an accessible modal (`#modal-ia`) clearly stating in `pt-BR`: (a) automation/AI role, (b) data consent and privacy, (c) direct human handoff to Pedro, and (d) photo publication strictly under signed-contract consent.
+6. **AI Transparency Modal (`pt-BR`)**: Provide an accessible modal (`#modal-ia`) clearly stating in `pt-BR`: (a) automation/AI role, (b) data consent and privacy, (c) direct human handoff to Pedro, and (d) photo publication strictly under signed-contract consent or verified explicit authorization.
 
 ## 4. Language, Mozok Headers & Workflow Governance
 

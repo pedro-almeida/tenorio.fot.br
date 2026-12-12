@@ -398,6 +398,33 @@ h3 {
   background: var(--surface);
 }
 
+.service-thumb-landscape {
+  object-position: center center;
+}
+
+.service-thumb-placeholder {
+  background: var(--ink);
+  color: var(--bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+}
+
+.service-thumb-placeholder span {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--surface-strong);
+}
+
+.service-thumb-placeholder strong {
+  font-size: 1.4rem;
+  line-height: 1.15;
+}
+
 .service-body {
   display: flex;
   flex-direction: column;
@@ -830,6 +857,13 @@ h3 {
   min-height: 112px;
 }
 
+.form-privacy {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
 .form-feedback {
   grid-column: 1 / -1;
   min-height: 1.5em;
@@ -845,6 +879,18 @@ h3 {
 
 .form-feedback.is-success {
   color: var(--success);
+}
+
+.form-fallback-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.error-page-copy {
+  margin: 0 0 var(--sp-5);
+  color: var(--ink-muted);
+  max-width: 44ch;
 }
 
 .form-actions {
@@ -947,6 +993,7 @@ h3 {
 
 .lightbox-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-4);
@@ -954,12 +1001,15 @@ h3 {
 
 .lightbox-title {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 0.95rem;
   font-weight: 700;
 }
 
 .lightbox-controls {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--sp-3);
 }
