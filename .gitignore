@@ -16,3 +16,8 @@ Desktop.ini
 *.tmp
 patch_*.py
 temp_*
+
+# Rust backend build artifacts and local secret vaults
+backend/target/
+*.vault
+

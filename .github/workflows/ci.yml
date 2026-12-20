@@ -1,0 +1,61 @@
+# [PT-BR]: Pipeline de CI do GitHub Actions validando consentimento fotográfico, formatação, lint e testes do backend Rust + PostgreSQL.
+# [EN-GB]: GitHub Actions CI workflow verifying photo consent governance plus Rust + PostgreSQL formatting, lint, and acceptance tests.
+# [AI-CTX]:
+# @llm-context: CI workflow at .github/workflows/ci.yml (no deploy, no Pages, no spend).
+# @llm-invariant: Runs check-consent.mjs and cargo fmt/clippy/test with an ephemeral postgres:16-alpine service container.
+# @llm-workflow: Gates pull requests into main on green consent and Rust/PostgreSQL checks.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/**, main]
+
+permissions:
+  contents: read
+
+jobs:
+  consent-and-governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify consent registry, Mozok headers, and security invariants
+        run: node scripts/check-consent.mjs
+
+  rust-backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: zorya
+          POSTGRES_PASSWORD: zorya_test
+          POSTGRES_DB: zorya_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U zorya -d zorya_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgres://zorya:zorya_test@localhost:5432/zorya_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run synthetic acceptance tests (in-memory + PostgreSQL)
+        run: cargo test --all-targets -- --nocapture

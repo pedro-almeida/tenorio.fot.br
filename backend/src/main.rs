@@ -1,0 +1,40 @@
+/*
+[PT-BR]: Binário do backend mínimo em Rust + PostgreSQL configurado exclusivamente via variáveis de ambiente e cofre local.
+[EN-GB]: Binary entrypoint for the minimal Rust + PostgreSQL backend configured strictly via environment variables and local vault.
+[AI-CTX]:
+@llm-context: Executable entrypoint at backend/src/main.rs.
+@llm-invariant: Zero hardcoded secrets or database credentials; binds to 127.0.0.1:8080 by default.
+@llm-security: Reads DATABASE_URL and AI_* config exclusively from environment.
+*/
+
+use std::sync::Arc;
+
+use sqlx::postgres::PgPoolOptions;
+use tenorio_zorya_backend::ai::build_provider_from_env;
+use tenorio_zorya_backend::routes::{build_router, AppState};
+use tenorio_zorya_backend::store::postgres::PgGalleryStore;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let database_url = std::env::var("DATABASE_URL")
+        .map_err(|_| "DATABASE_URL environment variable is required")?;
+    let bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await?;
+    let store = PgGalleryStore::new(pool);
+    store.migrate().await?;
+
+    let ai = build_provider_from_env()?;
+    let app = build_router(AppState {
+        store: Arc::new(store),
+        ai,
+    });
+
+    let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
+    println!("tenorio-zorya-backend listening on {bind_addr}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}

@@ -1,0 +1,28 @@
+# [PT-BR]: Manifesto Cargo do backend mínimo em Rust + PostgreSQL compatível com o fluxo Zorya Photo (selections.json).
+# [EN-GB]: Cargo manifest for the minimal Rust + PostgreSQL backend compatible with the Zorya Photo (selections.json) flow.
+# [AI-CTX]:
+# @llm-context: Crate manifest at backend/Cargo.toml for tenorio-zorya-backend.
+# @llm-invariant: No vendor-locked AI SDKs, no secrets, zero client/personal data in code or fixtures.
+# @llm-workflow: Builds an axum + sqlx PostgreSQL API slice with synthetic acceptance tests.
+
+[package]
+name = "tenorio-zorya-backend"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+async-trait = "0.1"
+thiserror = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
