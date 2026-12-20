@@ -25,11 +25,16 @@ const {
   JOB_STATES,
   STUDY_REVIEW_OUTCOMES,
   STUDY_REVIEW_OUTCOME_LABELS,
+  FINANCE_CATEGORY_KINDS,
+  FINANCE_CATEGORY_KIND_LABELS,
   formatCentsBrl,
+  parseBrlToCents,
+  filterCategoriesByKind,
   toUtcIsoTimestamp,
   buildCreateJobPayload,
   buildCreateReservationPayload,
   buildStudyReviewPayload,
+  buildCreateTransactionPayload,
   filterJobsByState,
   groupJobsByState,
   mapReservationsWithResources,
@@ -39,6 +44,8 @@ const {
   formatBookingActionError,
   formatStudyReviewSuccess,
   formatStudyReviewError,
+  formatFinanceActionSuccess,
+  formatFinanceActionError,
   createDashboardApiClient,
   createDashboardStore
 } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
@@ -52,6 +59,7 @@ assert.ok(!/innerHTML/.test(stripHtmlComments(dashboardHtml)), 'painel.html must
 assert.ok(!/window\.location\.href/.test(stripHtmlComments(dashboardHtml)), 'painel.html must not use window.location.href');
 assert.ok(!/innerHTML/.test(stripJsComments(dashboardJs)), 'dashboard.js must not use innerHTML');
 assert.ok(!/window\.location\.href/.test(stripJsComments(dashboardJs)), 'dashboard.js must not use window.location.href');
+assert.ok(!/\bparseFloat\b/.test(stripJsComments(dashboardJs)), 'dashboard.js must not use parseFloat for money');
 assert.ok(!/assets\/img\/portfolio\//.test(dashboardHtml), 'painel.html must not reference real client portfolio photos');
 assert.ok(!/\/ai\//.test(stripJsComments(dashboardJs)), 'dashboard.js must not call any /ai/ endpoints');
 assert.ok(!/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(stripHtmlComments(dashboardHtml)), 'painel.html must not load external CDNs or frameworks');
@@ -97,6 +105,17 @@ const requiredIds = [
   'study-error',
   'study-empty',
   'study-list',
+  'finance-tx-empty',
+  'finance-tx-form',
+  'finance-tx-type',
+  'finance-tx-account-id',
+  'finance-tx-category-id',
+  'finance-tx-amount',
+  'finance-tx-date',
+  'finance-tx-description',
+  'btn-create-transaction',
+  'finance-action-success',
+  'finance-action-error',
   'finance-loading',
   'finance-error',
   'finance-empty',
@@ -306,6 +325,83 @@ assert.ok(formatStudyReviewError(Object.assign(new Error('conflict'), { status: 
 assert.ok(formatStudyReviewError(Object.assign(new Error('internal error'), { status: 500 })).includes('HTTP 500'));
 assert.strictEqual(formatStudyReviewError(new Error('Falha de rede')), 'Falha de rede');
 
+// Hedla quick transaction pure helpers (zero floating-point arithmetic)
+assert.deepStrictEqual(FINANCE_CATEGORY_KINDS, ['expense', 'income']);
+assert.strictEqual(FINANCE_CATEGORY_KIND_LABELS.expense, 'Despesa');
+assert.strictEqual(FINANCE_CATEGORY_KIND_LABELS.income, 'Receita');
+
+assert.deepStrictEqual(parseBrlToCents('125,50'), { cents: 12550 });
+assert.deepStrictEqual(parseBrlToCents('19,90'), { cents: 1990 });
+assert.deepStrictEqual(parseBrlToCents('0,01'), { cents: 1 });
+assert.deepStrictEqual(parseBrlToCents('100,5'), { cents: 10050 });
+assert.deepStrictEqual(parseBrlToCents('100'), { cents: 10000 });
+assert.deepStrictEqual(parseBrlToCents('1.250,00'), { cents: 125000 });
+assert.deepStrictEqual(parseBrlToCents('1.250'), { cents: 125000 });
+assert.deepStrictEqual(parseBrlToCents('R$ 42,99'), { cents: 4299 });
+assert.deepStrictEqual(parseBrlToCents('42.99'), { cents: 4299 });
+assert.deepStrictEqual(parseBrlToCents('0012,05'), { cents: 1205 });
+
+assert.ok(parseBrlToCents('').error);
+assert.ok(parseBrlToCents('   ').error);
+assert.ok(parseBrlToCents('R$').error);
+assert.ok(parseBrlToCents('0').error);
+assert.ok(parseBrlToCents('0,00').error);
+assert.ok(parseBrlToCents('-10,00').error);
+assert.ok(parseBrlToCents('+10,00').error);
+assert.ok(parseBrlToCents('10,123').error);
+assert.ok(parseBrlToCents('10.1234').error);
+assert.ok(parseBrlToCents('1e2').error);
+assert.ok(parseBrlToCents('abc').error);
+assert.ok(parseBrlToCents('12,34,56').error);
+assert.ok(parseBrlToCents('9999999999999999,99').error);
+
+const syntheticAccounts = [
+  { account_id: '00000000-0000-4000-8000-000000000501', name: 'Conta Sintética', account_type: 'checking', currency: 'BRL', initial_balance_cents: 0 }
+];
+const syntheticCategories = [
+  { category_id: '00000000-0000-4000-8000-000000000601', name: 'Equipamento Sintético', kind: 'expense' },
+  { category_id: '00000000-0000-4000-8000-000000000602', name: 'Ensaio Sintético', kind: 'income' }
+];
+assert.strictEqual(filterCategoriesByKind(syntheticCategories, 'expense').length, 1);
+assert.strictEqual(filterCategoriesByKind(syntheticCategories, 'income').length, 1);
+assert.strictEqual(filterCategoriesByKind(syntheticCategories, 'unknown').length, 0);
+
+const validTxPayload = buildCreateTransactionPayload({
+  account_id: ' 00000000-0000-4000-8000-000000000501 ',
+  category_id: ' 00000000-0000-4000-8000-000000000601 ',
+  amount: '1.234,56',
+  occurred_on: '2026-12-20',
+  description: ' syn-tx-01 '
+});
+assert.deepStrictEqual(validTxPayload.payload, {
+  account_id: '00000000-0000-4000-8000-000000000501',
+  category_id: '00000000-0000-4000-8000-000000000601',
+  amount_cents: 123456,
+  occurred_on: '2026-12-20',
+  description: 'syn-tx-01'
+});
+assert.ok(buildCreateTransactionPayload({ account_id: '', category_id: 'c1', amount: '10,00', occurred_on: '2026-12-20' }).error);
+assert.ok(buildCreateTransactionPayload({ account_id: 'a1', category_id: '', amount: '10,00', occurred_on: '2026-12-20' }).error);
+assert.ok(buildCreateTransactionPayload({ account_id: 'a1', category_id: 'c1', amount: '10,999', occurred_on: '2026-12-20' }).error);
+assert.ok(buildCreateTransactionPayload({ account_id: 'a1', category_id: 'c1', amount: '10,00', occurred_on: '2026-02-30' }).error);
+
+const txSuccessMsg = formatFinanceActionSuccess(
+  { category_kind: 'expense', amount_cents: 123456, occurred_on: '2026-12-20' },
+  'Conta Sintética',
+  'Equipamento Sintético'
+);
+assert.ok(txSuccessMsg.includes('Despesa'));
+assert.ok(txSuccessMsg.includes('R$ 1.234,56'));
+assert.ok(txSuccessMsg.includes('Equipamento Sintético'));
+assert.ok(txSuccessMsg.includes('Conta Sintética'));
+assert.ok(txSuccessMsg.includes('2026-12-20'));
+
+assert.ok(formatFinanceActionError(Object.assign(new Error('amount_cents must be greater than zero'), { status: 400 })).includes('HTTP 400'));
+assert.ok(formatFinanceActionError(Object.assign(new Error('account not found'), { status: 404 })).includes('HTTP 404'));
+assert.ok(formatFinanceActionError(Object.assign(new Error('conflict'), { status: 409 })).includes('HTTP 409'));
+assert.ok(formatFinanceActionError(Object.assign(new Error('internal error'), { status: 500 })).includes('HTTP 500'));
+assert.strictEqual(formatFinanceActionError(new Error('Falha de rede')), 'Falha de rede');
+
 // 3. Store state transitions (empty/loading/error/ready + 409 preserves loaded jobs and reservations)
 const store = createDashboardStore();
 assert.strictEqual(store.getState().jobs.status, 'empty');
@@ -378,6 +474,45 @@ store.setStudyQueue({ as_of: '2026-12-21', due_count: 0, cards: [] }, { preserve
 assert.strictEqual(store.getState().study.status, 'empty');
 assert.strictEqual(store.getState().study.actionSuccess, successCorrectMsg);
 
+store.setFinanceMetadata(syntheticAccounts, syntheticCategories);
+assert.strictEqual(store.getState().finance.accounts.length, 1);
+assert.strictEqual(store.getState().finance.categories.length, 2);
+store.setFinanceReport({
+  month: '2026-12',
+  total_income_cents: 50000,
+  total_expense_cents: 15000,
+  net_cents: 35000,
+  total_budget_limit_cents: 30000,
+  total_budget_spent_cents: 15000,
+  total_budget_remaining_cents: 15000,
+  by_category: [],
+  by_account: []
+});
+assert.strictEqual(store.getState().finance.status, 'ready');
+store.setFinanceTxInFlight(true);
+assert.strictEqual(store.getState().finance.txInFlight, true);
+store.setFinanceTxInFlight(false);
+assert.strictEqual(store.getState().finance.txInFlight, false);
+store.setFinanceActionError('Conta não encontrada (HTTP 404)');
+assert.strictEqual(store.getState().finance.status, 'ready', 'finance tx error must keep loaded report visible');
+assert.ok(store.getState().finance.actionError.includes('HTTP 404'));
+store.setFinanceActionSuccess(txSuccessMsg);
+store.setFinanceLoading({ preserveSuccess: true });
+assert.strictEqual(store.getState().finance.actionSuccess, txSuccessMsg);
+store.setFinanceReport({
+  month: '2026-12',
+  total_income_cents: 50000,
+  total_expense_cents: 138456,
+  net_cents: -88456,
+  total_budget_limit_cents: 30000,
+  total_budget_spent_cents: 138456,
+  total_budget_remaining_cents: -108456,
+  by_category: [],
+  by_account: []
+}, { preserveSuccess: true });
+assert.strictEqual(store.getState().finance.status, 'ready');
+assert.strictEqual(store.getState().finance.actionSuccess, txSuccessMsg);
+
 // 4. End-to-end API client test against ephemeral localhost HTTP stub
 const jobsDb = syntheticJobs.map((j) => ({ ...j }));
 const resourcesDb = [{ resource_id: 'res-1', name: 'Estúdio Sintético A', resource_kind: 'studio' }];
@@ -405,6 +540,7 @@ const studyCardsDb = [
     due_on: '2026-12-21'
   }
 ];
+const financeTxDb = [];
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -550,15 +686,55 @@ const server = http.createServer((req, res) => {
         card
       });
     }
+    if (req.method === 'GET' && url.pathname === '/api/v1/finance/accounts') {
+      return sendJson(200, syntheticAccounts);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/v1/finance/categories') {
+      return sendJson(200, syntheticCategories);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v1/finance/transactions') {
+      const body = JSON.parse(rawBody);
+      if (!Number.isInteger(body.amount_cents) || body.amount_cents <= 0) {
+        return sendJson(400, { error: 'amount_cents must be greater than zero' });
+      }
+      const acc = syntheticAccounts.find((a) => a.account_id === body.account_id);
+      if (!acc) {
+        return sendJson(404, { error: `account '${body.account_id}' not found` });
+      }
+      const cat = syntheticCategories.find((c) => c.category_id === body.category_id);
+      if (!cat) {
+        return sendJson(404, { error: `category '${body.category_id}' not found` });
+      }
+      const created = {
+        transaction_id: `00000000-0000-4000-8000-0000000007${String(financeTxDb.length + 10)}`,
+        account_id: body.account_id,
+        category_id: body.category_id,
+        category_kind: cat.kind,
+        amount_cents: body.amount_cents,
+        occurred_on: body.occurred_on,
+        description: body.description || '',
+        created_at: '2026-12-20T12:00:00Z'
+      };
+      financeTxDb.push(created);
+      return sendJson(201, created);
+    }
     if (req.method === 'GET' && url.pathname === '/api/v1/finance/reports/monthly') {
+      const extraIncome = financeTxDb
+        .filter((tx) => tx.category_kind === 'income')
+        .reduce((sum, tx) => sum + tx.amount_cents, 0);
+      const extraExpense = financeTxDb
+        .filter((tx) => tx.category_kind === 'expense')
+        .reduce((sum, tx) => sum + tx.amount_cents, 0);
+      const totalIncome = 50000 + extraIncome;
+      const totalExpense = 15000 + extraExpense;
       return sendJson(200, {
         month: url.searchParams.get('month') || '2026-12',
-        total_income_cents: 50000,
-        total_expense_cents: 15000,
-        net_cents: 35000,
+        total_income_cents: totalIncome,
+        total_expense_cents: totalExpense,
+        net_cents: totalIncome - totalExpense,
         total_budget_limit_cents: 30000,
-        total_budget_spent_cents: 15000,
-        total_budget_remaining_cents: 15000,
+        total_budget_spent_cents: totalExpense,
+        total_budget_remaining_cents: 30000 - totalExpense,
         by_category: [],
         by_account: []
       });
@@ -656,10 +832,32 @@ try {
 
   const report = await client.getMonthlyFinanceReport('2026-12');
   assert.strictEqual(report.net_cents, 35000);
+
+  const accounts = await client.listFinanceAccounts();
+  assert.strictEqual(accounts.length, 1);
+  const categories = await client.listFinanceCategories();
+  assert.strictEqual(categories.length, 2);
+
+  const createdTx = await client.createFinanceTransaction(validTxPayload.payload);
+  assert.strictEqual(createdTx.amount_cents, 123456);
+  assert.strictEqual(createdTx.category_kind, 'expense');
+
+  await assert.rejects(
+    () => client.createFinanceTransaction({ ...validTxPayload.payload, amount_cents: 0 }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => client.createFinanceTransaction({ ...validTxPayload.payload, account_id: '00000000-0000-4000-8000-000000009999' }),
+    (err) => err.status === 404
+  );
+
+  const refreshedReport = await client.getMonthlyFinanceReport('2026-12');
+  assert.strictEqual(refreshedReport.total_expense_cents, 15000 + 123456);
+  assert.strictEqual(refreshedReport.net_cents, 50000 - (15000 + 123456));
 } finally {
   await new Promise((resolve) => server.close(resolve));
 }
 
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, BRL integer-cent formatting, empty/loading/error/success states, and 400/404/409 error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, and 400/404/409 error handling verified.'
 );

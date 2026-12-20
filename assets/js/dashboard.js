@@ -4,7 +4,7 @@
 [AI-CTX]:
 @llm-context: Dashboard module at assets/js/dashboard.js with dual browser/CommonJS export for Node.js acceptance tests.
 @llm-invariant: Zero innerHTML, zero window.location.href mutation, zero AI calls, zero payments, and integer-cent formatting for Hedla monetary values.
-@llm-workflow: Connects painel.html to existing local Rust + PostgreSQL endpoints (/health, /api/v1/jobs, /api/v1/booking/*, /api/v1/study/queue, /api/v1/study/cards/{card_id}/reviews, /api/v1/finance/reports/monthly).
+@llm-workflow: Connects painel.html to existing local Rust + PostgreSQL endpoints (/health, /api/v1/jobs, /api/v1/booking/*, /api/v1/study/queue, /api/v1/study/cards/{card_id}/reviews, /api/v1/finance/accounts, /api/v1/finance/categories, /api/v1/finance/transactions, /api/v1/finance/reports/monthly).
 */
 
 (function (root, factory) {
@@ -373,6 +373,169 @@
     return detail;
   }
 
+  /*
+  [PT-BR]: Constantes e helpers puros do Hedla (conversão BRL para centavos inteiros sem ponto flutuante, filtro de categorias e validação de transações sintéticas).
+  [EN-GB]: Pure Hedla constants and helpers (BRL-to-integer-cent conversion without floating-point math, category filtering, and synthetic transaction validation).
+  [AI-CTX]:
+  @llm-context: Pure Hedla quick-transaction helpers in assets/js/dashboard.js.
+  @llm-invariant: Uses strictly string parsing and integer arithmetic for money; never uses floating-point math and never submits real payments.
+  @llm-workflow: Tested directly by scripts/test-dashboard.mjs via CommonJS export.
+  */
+  const FINANCE_CATEGORY_KINDS = ['expense', 'income'];
+
+  const FINANCE_CATEGORY_KIND_LABELS = {
+    expense: 'Despesa',
+    income: 'Receita'
+  };
+
+  function parseBrlToCents(rawValue) {
+    let text = String(rawValue === undefined || rawValue === null ? '' : rawValue).trim();
+    if (!text) {
+      return { error: 'Informe um valor em BRL (ex.: 125,50).' };
+    }
+    text = text.replace(/^R\$\s*/i, '').trim();
+    if (!text) {
+      return { error: 'Informe um valor em BRL (ex.: 125,50).' };
+    }
+    if (/^[+-]/.test(text)) {
+      return { error: 'Informe um valor positivo sem sinal (ex.: 125,50).' };
+    }
+    if (/[eE]/.test(text)) {
+      return { error: 'Valor inválido. Use formato decimal simples (ex.: 125,50).' };
+    }
+
+    let reaisDigits = '';
+    let centsDigits = '00';
+    const commaDecimalMatch = /^(?:(\d+)|(\d{1,3}(?:\.\d{3})+)),(\d{1,2})$/.exec(text);
+    const dotDecimalMatch = /^(\d+)\.(\d{1,2})$/.exec(text);
+    const thousandsIntMatch = /^(\d{1,3}(?:\.\d{3})+)$/.exec(text);
+    const plainIntMatch = /^(\d+)$/.exec(text);
+
+    if (commaDecimalMatch) {
+      reaisDigits = (commaDecimalMatch[1] || commaDecimalMatch[2]).replace(/\./g, '');
+      centsDigits = commaDecimalMatch[3].padEnd(2, '0');
+    } else if (dotDecimalMatch) {
+      reaisDigits = dotDecimalMatch[1];
+      centsDigits = dotDecimalMatch[2].padEnd(2, '0');
+    } else if (thousandsIntMatch) {
+      reaisDigits = thousandsIntMatch[1].replace(/\./g, '');
+    } else if (plainIntMatch) {
+      reaisDigits = plainIntMatch[1];
+    } else {
+      return { error: 'Valor inválido. Use até 2 casas decimais (ex.: 125,50 ou 1.250,00).' };
+    }
+
+    const normalizedReais = reaisDigits.replace(/^0+/, '') || '0';
+    const maxSafeStr = String(Number.MAX_SAFE_INTEGER);
+    const combinedStr = normalizedReais === '0'
+      ? String(parseInt(centsDigits, 10))
+      : `${normalizedReais}${centsDigits}`;
+
+    if (
+      combinedStr.length > maxSafeStr.length ||
+      (combinedStr.length === maxSafeStr.length && combinedStr > maxSafeStr)
+    ) {
+      return { error: 'Valor excede o limite máximo seguro em centavos inteiros.' };
+    }
+
+    const cents = parseInt(combinedStr, 10);
+    if (!Number.isSafeInteger(cents) || cents <= 0) {
+      return { error: 'O valor do lançamento deve ser maior que zero.' };
+    }
+    return { cents };
+  }
+
+  function isValidIsoDateString(rawDate) {
+    const text = String(rawDate || '').trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match) {
+      return false;
+    }
+    const year = parseInt(match[1], 10);
+    const month = parseInt(match[2], 10);
+    const day = parseInt(match[3], 10);
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      return false;
+    }
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    return (
+      probe.getUTCFullYear() === year &&
+      probe.getUTCMonth() === month - 1 &&
+      probe.getUTCDate() === day
+    );
+  }
+
+  function filterCategoriesByKind(categories, kind) {
+    const list = Array.isArray(categories) ? categories : [];
+    const target = String(kind || '').trim();
+    if (!target) {
+      return [];
+    }
+    return list.filter((cat) => cat && cat.kind === target);
+  }
+
+  function buildCreateTransactionPayload(fields) {
+    const src = fields && typeof fields === 'object' ? fields : {};
+    const accountId = String(src.account_id || '').trim();
+    const categoryId = String(src.category_id || '').trim();
+    const occurredOn = String(src.occurred_on || '').trim();
+    const description = String(src.description || '').trim();
+
+    if (!accountId) {
+      return { error: 'Selecione uma conta do Hedla.' };
+    }
+    if (!categoryId) {
+      return { error: 'Selecione uma categoria do Hedla.' };
+    }
+    const parsedAmount = parseBrlToCents(src.amount);
+    if (parsedAmount.error) {
+      return { error: parsedAmount.error };
+    }
+    if (!isValidIsoDateString(occurredOn)) {
+      return { error: 'Informe uma data válida no formato AAAA-MM-DD.' };
+    }
+
+    const payload = {
+      account_id: accountId,
+      category_id: categoryId,
+      amount_cents: parsedAmount.cents,
+      occurred_on: occurredOn
+    };
+    if (description) {
+      payload.description = description;
+    }
+    return { payload };
+  }
+
+  function formatFinanceActionSuccess(createdTx, accountName, categoryName) {
+    const tx = createdTx && typeof createdTx === 'object' ? createdTx : {};
+    const kind = tx.category_kind === 'income' ? 'income' : 'expense';
+    const kindLabel = FINANCE_CATEGORY_KIND_LABELS[kind];
+    const amountText = formatCentsBrl(tx.amount_cents || 0);
+    const catPart = categoryName ? ` em "${categoryName}"` : '';
+    const accPart = accountName ? ` (${accountName})` : '';
+    const datePart = tx.occurred_on ? ` em ${tx.occurred_on}` : '';
+    return `${kindLabel} de ${amountText} registrada${catPart}${accPart}${datePart}.`;
+  }
+
+  function formatFinanceActionError(err) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    const detail = err && err.message ? err.message : 'Erro desconhecido ao registrar lançamento.';
+    if (status === 400) {
+      return `Dados do lançamento inválidos (HTTP 400): ${detail}`;
+    }
+    if (status === 404) {
+      return `Conta ou categoria não encontrada (HTTP 404): ${detail}`;
+    }
+    if (status === 409) {
+      return `Conflito ao registrar lançamento (HTTP 409): ${detail}`;
+    }
+    if (status !== null) {
+      return `Erro ao registrar lançamento (HTTP ${status}): ${detail}`;
+    }
+    return detail;
+  }
+
   function createDashboardApiClient(baseUrl, fetchImpl) {
     const cleanBase = normalizeBaseUrl(baseUrl);
     const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
@@ -476,6 +639,18 @@
           body: JSON.stringify(payload)
         });
       },
+      listFinanceAccounts() {
+        return requestJson('/api/v1/finance/accounts', { method: 'GET' });
+      },
+      listFinanceCategories() {
+        return requestJson('/api/v1/finance/categories', { method: 'GET' });
+      },
+      createFinanceTransaction(payload) {
+        return requestJson('/api/v1/finance/transactions', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
       getMonthlyFinanceReport(month) {
         return requestJson(`/api/v1/finance/reports/monthly${buildQueryString({ month })}`, { method: 'GET' });
       }
@@ -515,6 +690,11 @@
       finance: {
         status: 'empty',
         errorMessage: '',
+        actionError: '',
+        actionSuccess: '',
+        txInFlight: false,
+        accounts: [],
+        categories: [],
         month: '',
         report: null
       }
@@ -676,19 +856,48 @@
           delete state.study.inFlightCardIds[key];
         }
       },
-      setFinanceLoading() {
+      setFinanceLoading(options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         state.finance.status = 'loading';
         state.finance.errorMessage = '';
+        state.finance.actionError = '';
+        if (!preserveSuccess) {
+          state.finance.actionSuccess = '';
+        }
       },
       setFinanceError(message) {
         state.finance.status = 'error';
         state.finance.errorMessage = String(message || 'Erro ao carregar resumo mensal.');
       },
-      setFinanceReport(report) {
+      setFinanceMetadata(accounts, categories) {
+        state.finance.accounts = Array.isArray(accounts) ? accounts : [];
+        state.finance.categories = Array.isArray(categories) ? categories : [];
+      },
+      setFinanceReport(report, options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         state.finance.report = report || null;
         state.finance.month = report && report.month ? String(report.month) : '';
         state.finance.errorMessage = '';
+        state.finance.actionError = '';
+        if (!preserveSuccess) {
+          state.finance.actionSuccess = '';
+        }
         state.finance.status = isFinanceReportEmpty(report) ? 'empty' : 'ready';
+      },
+      setFinanceActionError(message) {
+        state.finance.actionError = String(message || '');
+        if (state.finance.actionError) {
+          state.finance.actionSuccess = '';
+        }
+      },
+      setFinanceActionSuccess(message) {
+        state.finance.actionSuccess = String(message || '');
+        if (state.finance.actionSuccess) {
+          state.finance.actionError = '';
+        }
+      },
+      setFinanceTxInFlight(isInFlight) {
+        state.finance.txInFlight = Boolean(isInFlight);
       }
     };
   }
@@ -781,6 +990,19 @@
     const btnRefreshStudy = doc.getElementById('btn-refresh-study');
 
     const financeMeta = doc.getElementById('finance-meta');
+    const financeTxEmpty = doc.getElementById('finance-tx-empty');
+    const financeTxForm = doc.getElementById('finance-tx-form');
+    const financeTxType = doc.getElementById('finance-tx-type');
+    const financeTxAccountId = doc.getElementById('finance-tx-account-id');
+    const financeTxCategoryId = doc.getElementById('finance-tx-category-id');
+    const financeTxAmount = doc.getElementById('finance-tx-amount');
+    const financeTxDate = doc.getElementById('finance-tx-date');
+    const financeTxDescription = doc.getElementById('finance-tx-description');
+    const btnCreateTransaction = doc.getElementById('btn-create-transaction');
+    const financeActionSuccess = doc.getElementById('finance-action-success');
+    const financeActionSuccessText = doc.getElementById('finance-action-success-text');
+    const financeActionError = doc.getElementById('finance-action-error');
+    const financeActionErrorText = doc.getElementById('finance-action-error-text');
     const financeLoading = doc.getElementById('finance-loading');
     const financeError = doc.getElementById('finance-error');
     const financeErrorText = doc.getElementById('finance-error-text');
@@ -793,6 +1015,9 @@
     }
     if (!monthInput.value) {
       monthInput.value = currentIsoMonth();
+    }
+    if (financeTxDate && !financeTxDate.value) {
+      financeTxDate.value = dateInput.value;
     }
     if (jobCreateScheduledAt && !jobCreateScheduledAt.value) {
       jobCreateScheduledAt.value = `${dateInput.value}T10:00`;
@@ -856,6 +1081,76 @@
           opt.selected = true;
         }
         jobCreateReservationId.appendChild(opt);
+      }
+    }
+
+    function syncFinanceFormOptions(options) {
+      if (!financeTxForm || !financeTxEmpty || !financeTxAccountId || !financeTxCategoryId || !financeTxType) {
+        return;
+      }
+      const userChangedType = Boolean(options && options.userChangedType);
+      const finance = store.getState().finance;
+      const accounts = Array.isArray(finance.accounts) ? finance.accounts : [];
+      const categories = Array.isArray(finance.categories) ? finance.categories : [];
+      const hasOptions = accounts.length > 0 && categories.length > 0;
+
+      financeTxEmpty.hidden = hasOptions;
+      financeTxForm.hidden = !hasOptions;
+
+      if (btnCreateTransaction) {
+        btnCreateTransaction.disabled = Boolean(finance.txInFlight) || !hasOptions;
+      }
+
+      if (!hasOptions) {
+        return;
+      }
+
+      const prevAccount = financeTxAccountId.value;
+      clearElement(financeTxAccountId);
+      const accPlaceholder = doc.createElement('option');
+      accPlaceholder.value = '';
+      accPlaceholder.textContent = 'Selecione uma conta';
+      financeTxAccountId.appendChild(accPlaceholder);
+      for (const acc of accounts) {
+        if (!acc || !acc.account_id) continue;
+        const opt = doc.createElement('option');
+        opt.value = acc.account_id;
+        opt.textContent = `${acc.name} (${acc.account_type})`;
+        if (acc.account_id === prevAccount) {
+          opt.selected = true;
+        }
+        financeTxAccountId.appendChild(opt);
+      }
+
+      let selectedKind = financeTxType.value || 'expense';
+      let matchingCategories = filterCategoriesByKind(categories, selectedKind);
+      if (!userChangedType && matchingCategories.length === 0) {
+        const altKind = selectedKind === 'expense' ? 'income' : 'expense';
+        const altCategories = filterCategoriesByKind(categories, altKind);
+        if (altCategories.length > 0) {
+          selectedKind = altKind;
+          financeTxType.value = altKind;
+          matchingCategories = altCategories;
+        }
+      }
+
+      const prevCategory = financeTxCategoryId.value;
+      clearElement(financeTxCategoryId);
+      const catPlaceholder = doc.createElement('option');
+      catPlaceholder.value = '';
+      catPlaceholder.textContent = matchingCategories.length > 0
+        ? 'Selecione uma categoria'
+        : `Nenhuma categoria de ${FINANCE_CATEGORY_KIND_LABELS[selectedKind] || selectedKind}`;
+      financeTxCategoryId.appendChild(catPlaceholder);
+      for (const cat of matchingCategories) {
+        if (!cat || !cat.category_id) continue;
+        const opt = doc.createElement('option');
+        opt.value = cat.category_id;
+        opt.textContent = cat.name;
+        if (cat.category_id === prevCategory) {
+          opt.selected = true;
+        }
+        financeTxCategoryId.appendChild(opt);
       }
     }
 
@@ -1300,6 +1595,26 @@
       financeEmpty.hidden = finance.status !== 'empty';
       financeContent.hidden = finance.status !== 'ready';
 
+      if (financeActionSuccess && financeActionSuccessText) {
+        if (finance.actionSuccess) {
+          financeActionSuccess.hidden = false;
+          financeActionSuccessText.textContent = finance.actionSuccess;
+        } else {
+          financeActionSuccess.hidden = true;
+          financeActionSuccessText.textContent = '';
+        }
+      }
+
+      if (financeActionError && financeActionErrorText) {
+        if (finance.actionError) {
+          financeActionError.hidden = false;
+          financeActionErrorText.textContent = finance.actionError;
+        } else {
+          financeActionError.hidden = true;
+          financeActionErrorText.textContent = '';
+        }
+      }
+
       if (finance.status === 'error') {
         financeErrorText.textContent = finance.errorMessage;
       }
@@ -1307,6 +1622,8 @@
       if (finance.month) {
         financeMeta.textContent = `Mês de referência: ${finance.month}. Valores em centavos inteiros (BRL).`;
       }
+
+      syncFinanceFormOptions();
 
       if (finance.status !== 'ready' || !finance.report) {
         return;
@@ -1505,13 +1822,19 @@
       renderStudy();
     }
 
-    async function loadFinance() {
+    async function loadFinance(options) {
       const selectedMonth = monthInput.value || currentIsoMonth();
-      store.setFinanceLoading();
+      store.setFinanceLoading(options);
       renderFinance();
       try {
-        const report = await getClient().getMonthlyFinanceReport(selectedMonth);
-        store.setFinanceReport(report);
+        const client = getClient();
+        const [report, accounts, categories] = await Promise.all([
+          client.getMonthlyFinanceReport(selectedMonth),
+          client.listFinanceAccounts().catch(() => []),
+          client.listFinanceCategories().catch(() => [])
+        ]);
+        store.setFinanceMetadata(accounts, categories);
+        store.setFinanceReport(report, options);
       } catch (err) {
         store.setFinanceError(err.message);
       }
@@ -1602,6 +1925,65 @@
       });
     }
 
+    if (financeTxType) {
+      financeTxType.addEventListener('change', () => {
+        syncFinanceFormOptions({ userChangedType: true });
+      });
+    }
+
+    if (financeTxForm) {
+      financeTxForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (store.getState().finance.txInFlight) {
+          return;
+        }
+        const finance = store.getState().finance;
+        const selectedKind = financeTxType ? financeTxType.value : 'expense';
+        const accountId = financeTxAccountId ? financeTxAccountId.value : '';
+        const categoryId = financeTxCategoryId ? financeTxCategoryId.value : '';
+        const { payload, error } = buildCreateTransactionPayload({
+          account_id: accountId,
+          category_id: categoryId,
+          amount: financeTxAmount ? financeTxAmount.value : '',
+          occurred_on: financeTxDate ? financeTxDate.value : '',
+          description: financeTxDescription ? financeTxDescription.value : ''
+        });
+        if (error) {
+          store.setFinanceActionError(error);
+          renderFinance();
+          return;
+        }
+        const matchedAccount = (finance.accounts || []).find((a) => a && a.account_id === payload.account_id);
+        const matchedCategory = (finance.categories || []).find((c) => c && c.category_id === payload.category_id);
+        if (matchedCategory && matchedCategory.kind !== selectedKind) {
+          store.setFinanceActionError('A categoria selecionada não corresponde ao tipo informado.');
+          renderFinance();
+          return;
+        }
+
+        store.setFinanceTxInFlight(true);
+        renderFinance();
+        try {
+          const created = await getClient().createFinanceTransaction(payload);
+          store.setFinanceTxInFlight(false);
+          store.setFinanceActionSuccess(
+            formatFinanceActionSuccess(
+              created || { ...payload, category_kind: selectedKind },
+              matchedAccount ? matchedAccount.name : '',
+              matchedCategory ? matchedCategory.name : ''
+            )
+          );
+          if (financeTxAmount) financeTxAmount.value = '';
+          if (financeTxDescription) financeTxDescription.value = '';
+          await loadFinance({ preserveSuccess: true });
+        } catch (err) {
+          store.setFinanceTxInFlight(false);
+          store.setFinanceActionError(formatFinanceActionError(err));
+          renderFinance();
+        }
+      });
+    }
+
     jobsStateFilter.addEventListener('change', () => {
       store.setJobsFilter(jobsStateFilter.value);
       renderJobs();
@@ -1611,7 +1993,7 @@
     btnRefreshBooking.addEventListener('click', () => loadBooking());
     bookingIncludeCancelled.addEventListener('change', () => loadBooking());
     btnRefreshStudy.addEventListener('click', () => loadStudy());
-    btnRefreshFinance.addEventListener('click', loadFinance);
+    btnRefreshFinance.addEventListener('click', () => loadFinance());
 
     renderJobs();
     renderBooking();
@@ -1625,11 +2007,16 @@
     NEXT_LINEAR_STATE,
     STUDY_REVIEW_OUTCOMES,
     STUDY_REVIEW_OUTCOME_LABELS,
+    FINANCE_CATEGORY_KINDS,
+    FINANCE_CATEGORY_KIND_LABELS,
     formatCentsBrl,
+    parseBrlToCents,
+    filterCategoriesByKind,
     toUtcIsoTimestamp,
     buildCreateJobPayload,
     buildCreateReservationPayload,
     buildStudyReviewPayload,
+    buildCreateTransactionPayload,
     filterJobsByState,
     groupJobsByState,
     mapReservationsWithResources,
@@ -1639,6 +2026,8 @@
     formatBookingActionError,
     formatStudyReviewSuccess,
     formatStudyReviewError,
+    formatFinanceActionSuccess,
+    formatFinanceActionError,
     createDashboardApiClient,
     createDashboardStore,
     initDashboardPage

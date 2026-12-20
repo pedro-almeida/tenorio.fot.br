@@ -1,10 +1,10 @@
 <!--
-[PT-BR]: Guia de uso local do painel operacional painel.html (leitura e ações de escrita sintéticas para Svitanok, Mistse e revisões Svitlo, sem backend novo e sem IA).
-[EN-GB]: Local usage guide for the operational dashboard painel.html (read views plus synthetic write actions for Svitanok, Mistse, and Svitlo reviews, with no new backend scope and zero AI calls).
+[PT-BR]: Guia de uso local do painel operacional painel.html (leitura e ações de escrita sintéticas para Svitanok, Mistse, revisões Svitlo e lançamentos rápidos Hedla, sem backend novo e sem IA).
+[EN-GB]: Local usage guide for the operational dashboard painel.html (read views plus synthetic write actions for Svitanok, Mistse, Svitlo reviews, and Hedla quick transactions, with no new backend scope and zero AI calls).
 [AI-CTX]:
 @llm-context: Operational documentation at docs/painel-local.md for painel.html and assets/js/dashboard.js.
 @llm-invariant: Documents synthetic-only identifiers, zero payments, zero innerHTML, zero AI calls, and existing localhost API endpoints only.
-@llm-workflow: Explains local startup, Svitanok/Mistse/Svitlo review actions, HTTP 400/404/409 inline error handling, deferred Hedla/extra note-card forms, and Node.js verification scripts.
+@llm-workflow: Explains local startup, Svitanok/Mistse/Svitlo/Hedla quick-write actions, HTTP 400/404/409 inline error handling, deferred forms, and Node.js verification scripts.
 -->
 
 # Local Dashboard Usage (`painel.html`)
@@ -19,7 +19,9 @@
 - `GET /api/v1/booking/resources` — Mistse bookable resources.
 - `GET /api/v1/booking/reservations` — Mistse reservations for the selected date.
 - `GET /api/v1/study/queue` — Svitlo due review queue.
-- `GET /api/v1/finance/reports/monthly` — Hedla monthly summary in integer cents (read-only in this slice).
+- `GET /api/v1/finance/accounts` — Hedla accounts (used to populate the quick transaction form).
+- `GET /api/v1/finance/categories` — Hedla categories (filtered by `expense` / `income` in the quick transaction form).
+- `GET /api/v1/finance/reports/monthly` — Hedla monthly summary in integer cents.
 
 ### Supported Writes
 1. **Create Svitanok job** (`POST /api/v1/jobs`):
@@ -41,9 +43,15 @@
    - Both buttons on that card are disabled while its review request is in flight to prevent double submission.
    - On success (`201`): shows an inline confirmation (`#study-action-success`) with the returned next interval (days) and next due date, then refreshes the study queue while keeping the banner visible.
    - On error (`400` / `404` / `409` / network): displays an inline alert (`#study-action-error`) **without hiding loaded cards**.
+6. **Create Hedla quick transaction** (`POST /api/v1/finance/transactions`):
+   - If accounts or categories are empty/unavailable, displays an explicit empty state (`#finance-tx-empty`) instead of a broken form.
+   - Fields: type (`expense` / `income`, filtering categories by matching `CategoryKind`), `account_id`, `category_id`, BRL text amount (converted to integer cents via pure string parsing with **no floating-point arithmetic**, rejecting invalid/zero/negative/>2-decimal values), `occurred_on` (`YYYY-MM-DD`), and optional synthetic `description`.
+   - Disables the submit button (`#btn-create-transaction`) while the request is in flight.
+   - On success (`201`): clears amount and description, shows inline confirmation (`#finance-action-success`), and refreshes the Hedla monthly summary while keeping the banner visible.
+   - On error (`400` / `404` / `409` / network): displays an inline alert (`#finance-action-error`) **without hiding the loaded summary**.
 
 ### Deferred to a Later Slice
-- Hedla quick transaction / budget write forms.
+- Hedla monthly budget write forms.
 - Svitlo note and study-card creation forms.
 
 ## Running Locally
