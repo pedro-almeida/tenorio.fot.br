@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila e revisões Svitlo e resumo mensal Hedla), com dados sintéticos e zero chamadas de IA.
-[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue and reviews, and Hedla monthly report), using synthetic data and zero AI calls.
+[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila e revisões Svitlo, resumo mensal e lançamento rápido Hedla), com dados sintéticos e zero chamadas de IA.
+[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue and reviews, Hedla monthly report and quick transaction entry), using synthetic data and zero AI calls.
 [AI-CTX]:
 @llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
-@llm-invariant: Consumes only existing localhost API reads plus Svitanok, Mistse, and Svitlo review writes; uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
+@llm-invariant: Consumes only existing localhost API reads plus Svitanok, Mistse, Svitlo review, and Hedla quick transaction writes; uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
 @llm-ui: Follows Modelo B pure black/white IDV, Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks and live regions.
 -->
 <html lang="pt-BR">
@@ -382,6 +382,81 @@
           <div class="panel-controls">
             <button class="btn" id="btn-refresh-finance" type="button">Atualizar resumo</button>
           </div>
+        </div>
+
+        <div class="state-box state-empty" id="finance-tx-empty" aria-live="polite">
+          <p><strong>Contas ou categorias indisponíveis para lançamento rápido.</strong></p>
+          <p>Clique em <em>Carregar painel</em> ou <em>Atualizar resumo</em> com contas e categorias sintéticas cadastradas no backend local.</p>
+        </div>
+
+        <form class="panel-write-form" id="finance-tx-form" novalidate hidden>
+          <p class="panel-write-form-title">Novo lançamento rápido sintético (Hedla)</p>
+
+          <div class="form-field">
+            <label for="finance-tx-type">Tipo</label>
+            <select id="finance-tx-type" name="categoryKind" required>
+              <option value="expense">Despesa</option>
+              <option value="income">Receita</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="finance-tx-account-id">Conta</label>
+            <select id="finance-tx-account-id" name="accountId" required>
+              <option value="">Carregue as contas locais</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="finance-tx-category-id">Categoria</label>
+            <select id="finance-tx-category-id" name="categoryId" required>
+              <option value="">Carregue as categorias locais</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="finance-tx-amount">Valor (BRL)</label>
+            <input
+              id="finance-tx-amount"
+              name="amount"
+              type="text"
+              inputmode="decimal"
+              placeholder="125,50"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="finance-tx-date">Data</label>
+            <input
+              id="finance-tx-date"
+              name="occurredOn"
+              type="date"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="finance-tx-description">Descrição sintética (opcional)</label>
+            <input
+              id="finance-tx-description"
+              name="description"
+              type="text"
+              placeholder="Lançamento sintético (ex.: syn-tx-01)"
+            >
+          </div>
+
+          <div class="panel-form-actions">
+            <button class="btn btn-primary" id="btn-create-transaction" type="submit">Registrar lançamento</button>
+          </div>
+        </form>
+
+        <div class="state-box state-success" id="finance-action-success" role="status" aria-live="polite" hidden>
+          <p id="finance-action-success-text"></p>
+        </div>
+
+        <div class="state-box state-error" id="finance-action-error" role="alert" aria-live="assertive" hidden>
+          <p id="finance-action-error-text"></p>
         </div>
 
         <div class="state-box state-loading" id="finance-loading" role="status" aria-live="polite" hidden>
