@@ -26,11 +26,14 @@ use crate::models::{
     UpsertGalleryRequest,
 };
 use crate::store::GalleryStore;
+use crate::study::routes::study_routes;
+use crate::study::store::StudyStore;
 
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
     pub finance: Arc<dyn FinanceStore>,
+    pub study: Arc<dyn StudyStore>,
     pub ai: Arc<dyn AiProvider>,
     pub ai_enabled: bool,
 }
@@ -56,6 +59,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/ai/assist", post(ai_assist))
         .merge(finance_routes())
+        .merge(study_routes())
         .with_state(state)
         .layer(middleware::from_fn(cors_layer))
 }

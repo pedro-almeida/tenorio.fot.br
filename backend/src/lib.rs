@@ -13,3 +13,4 @@ pub mod finance;
 pub mod models;
 pub mod routes;
 pub mod store;
+pub mod study;
