@@ -307,6 +307,30 @@
   margin-top: auto;
 }
 
+.dash-card-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.study-card-answer {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: 0.9rem;
+}
+
+.study-card-answer summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+
+.study-card-answer p {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink);
+  word-break: break-word;
+}
+
 .btn-danger-outline {
   border-color: var(--danger);
   color: var(--danger);

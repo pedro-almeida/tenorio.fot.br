@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila de estudo Svitlo e resumo mensal Hedla), com dados sintéticos e zero chamadas de IA.
-[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue, and Hedla monthly report), using synthetic data and zero AI calls.
+[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila e revisões Svitlo e resumo mensal Hedla), com dados sintéticos e zero chamadas de IA.
+[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue and reviews, and Hedla monthly report), using synthetic data and zero AI calls.
 [AI-CTX]:
 @llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
-@llm-invariant: Consumes only existing localhost API reads and job transitions, uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
+@llm-invariant: Consumes only existing localhost API reads plus Svitanok, Mistse, and Svitlo review writes; uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
 @llm-ui: Follows Modelo B pure black/white IDV, Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks and live regions.
 -->
 <html lang="pt-BR">
@@ -343,6 +343,14 @@
           <div class="panel-controls">
             <button class="btn" id="btn-refresh-study" type="button">Atualizar fila</button>
           </div>
+        </div>
+
+        <div class="state-box state-success" id="study-action-success" role="status" aria-live="polite" hidden>
+          <p id="study-action-success-text"></p>
+        </div>
+
+        <div class="state-box state-error" id="study-action-error" role="alert" aria-live="assertive" hidden>
+          <p id="study-action-error-text"></p>
         </div>
 
         <div class="state-box state-loading" id="study-loading" role="status" aria-live="polite" hidden>
