@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use tenorio_zorya_backend::ai::local_noop::LocalDeterministicProvider;
 use tenorio_zorya_backend::ai::{AiError, AiProvider, AiRequest, AiResponse};
+use tenorio_zorya_backend::booking::store::InMemoryBookingStore;
 use tenorio_zorya_backend::finance::store::InMemoryFinanceStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
@@ -345,6 +346,7 @@ async fn run_svitlo_study_assertions(app: &axum::Router) {
 async fn in_memory_svitlo_study_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -357,6 +359,7 @@ async fn in_memory_svitlo_study_flow() {
 async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
     let disabled_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -377,6 +380,7 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
 
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -394,6 +398,7 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
 
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockStudyAiProvider),
@@ -435,6 +440,7 @@ async fn postgres_svitlo_study_flow() {
 
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(PgStudyStore::new(pool)),
         ai: Arc::new(LocalDeterministicProvider),

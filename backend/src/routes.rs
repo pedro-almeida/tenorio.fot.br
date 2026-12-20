@@ -18,6 +18,8 @@ use axum::{Json, Router};
 use serde::Serialize;
 
 use crate::ai::{AiProvider, AiRequest, AiResponse};
+use crate::booking::routes::booking_routes;
+use crate::booking::store::BookingStore;
 use crate::error::ApiError;
 use crate::finance::routes::finance_routes;
 use crate::finance::store::FinanceStore;
@@ -32,6 +34,7 @@ use crate::study::store::StudyStore;
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
+    pub booking: Arc<dyn BookingStore>,
     pub finance: Arc<dyn FinanceStore>,
     pub study: Arc<dyn StudyStore>,
     pub ai: Arc<dyn AiProvider>,
@@ -58,6 +61,7 @@ pub fn build_router(state: AppState) -> Router {
             post(submit_selection),
         )
         .route("/api/v1/ai/assist", post(ai_assist))
+        .merge(booking_routes())
         .merge(finance_routes())
         .merge(study_routes())
         .with_state(state)
