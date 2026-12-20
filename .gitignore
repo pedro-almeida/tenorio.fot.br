@@ -21,3 +21,8 @@ temp_*
 backend/target/
 *.vault
 
+# Graphify local CLI artefacts (never commit generated graphs or local venvs)
+graphify-out/
+.graphify/
+.graphify-venv/
+GRAPH_REPORT.md
