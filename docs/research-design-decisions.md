@@ -63,6 +63,15 @@ Pedro shows the **Instagram save** (screenshot or link) before any implementatio
 
 Pedro confirms the **exact term** he saw before any evaluation or adoption.
 
+### Evaluated Candidate: Graphify (`Graphify-Labs/graphify`, `graphifyy==0.9.132`)
+
+- **Audit (Phase 0):** **PASS (conditional on isolated pinned CLI-only execution)** — `Apache-2.0`, zero telemetry in core AST CLI, zero credentials required; global installers/hooks and unpinned `SKILL.md` auto-install are disallowed.
+- **Benchmark (Phase 1, 5-question synthetic codebase task, no Obsidian/MCP/hooks):** **DISCARD** — see [graphify-audit-benchmark.md](graphify-audit-benchmark.md) for full measurements.
+  - Correctness: `3/5` (Graphify AST-only) vs `5/5` (baseline `rg`).
+  - Output token proxy (`ceil(chars/4)`): `3,088` vs `2,638` (`+17.1%` larger, failing the `>= 30%` reduction criterion).
+  - Query wall-clock time: `2,656.76 ms` vs `85.43 ms` (`31.1x` slower, failing the `<= 2x` criterion).
+- **Verdict:** **DISCARD** — no dependency installed, no graph artefacts committed, continue using targeted `rg` and direct file slices.
+
 ---
 
 ## 4. Colab Monthly-Credit Model Summary
