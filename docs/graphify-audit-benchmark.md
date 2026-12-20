@@ -117,4 +117,5 @@ Otherwise **DISCARD**, remove `/tmp/graphify-large-bench-*`, leave zero installe
   - `7 .sql` files were skipped because optional `tree_sitter_sql` is not installed.
   - Baseline compares against reading full source files required to verify cross-module chains; a human/agent using smart `rg` slices alone could read less than full files.
   - Live LLM token/quota counters are not exposed by the tooling, so only byte/char proxies (`ceil(chars/4)`) were measured.
-- **Final Verdict: KEEP (minimal documented pinned CLI-only integration).** Added `scripts/graphify-local.sh` (pinned `graphifyy==0.9.132`, `/tmp` venv/output, `GRAPHIFY_NO_AUTO_REFRESH=1`, no Obsidian, no MCP, no hooks, no committed graph artefacts).
+- **Final Verdict: KEEP (minimal documented pinned CLI-only integration).** Added `scripts/graphify-local.sh` (pinned `graphifyy==0.9.132`, `/tmp` venv/output, `GRAPHIFY_NO_AUTO_REFRESH=1`, no Obsidian, no MCP, no hooks, no committed graph artefacts). See [graphify-local.md](graphify-local.md) for daily usage, the graph-first + literal fallback search workflow, artefact hygiene, and keep criteria for future re-tests.
+

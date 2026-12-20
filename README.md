@@ -89,6 +89,7 @@ Run the verification and synthetic front-end test scripts with Node.js:
 node scripts/check-consent.mjs
 node scripts/test-client-gallery.mjs
 node scripts/test-dashboard.mjs
+node scripts/test-graphify-local.mjs
 ```
 
 It checks:
@@ -119,6 +120,8 @@ All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zer
 
 - [`docs/research-design-decisions.md`](docs/research-design-decisions.md) — Settled research & design decisions, unconfirmed items, and exact next steps (documentation only; no invented balances, prices, or quality claims).
 - [`docs/painel-local.md`](docs/painel-local.md) — Local operational dashboard usage guide (`painel.html`).
+- [`docs/graphify-local.md`](docs/graphify-local.md) — Isolated local Graphify CLI guide (`scripts/graphify-local.sh`), fallback literal search workflow, and artefact hygiene.
+- [`docs/graphify-audit-benchmark.md`](docs/graphify-audit-benchmark.md) — Graphify provenance/security audit and small vs large-context benchmarks.
 - [`docs/reversa-audit.md`](docs/reversa-audit.md) — Read-only Reversa audit (not installed, not executed).
 
 ## Credits
