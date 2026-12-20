@@ -388,6 +388,95 @@
     income: 'Receita'
   };
 
+  /*
+  [PT-BR]: Auxiliares puros para criação mínima de contas e categorias sintéticas do Hedla (sem valores monetários e sem chamadas de IA).
+  [EN-GB]: Pure helpers for minimal Hedla synthetic account and category creation (no monetary fields and zero AI calls).
+  [AI-CTX]:
+  @llm-context: Pure Hedla setup helpers in assets/js/dashboard.js matching backend AccountType and CategoryKind contracts.
+  @llm-invariant: Synthetic local identifiers only; zero innerHTML, zero floating-point math, zero AI calls.
+  @llm-workflow: Tested directly by scripts/test-dashboard.mjs via CommonJS export.
+  */
+  const FINANCE_ACCOUNT_TYPES = ['checking', 'savings', 'cash', 'credit', 'other'];
+
+  const FINANCE_ACCOUNT_TYPE_LABELS = {
+    checking: 'Conta corrente',
+    savings: 'Poupança',
+    cash: 'Dinheiro',
+    credit: 'Crédito',
+    other: 'Outra'
+  };
+
+  function buildCreateAccountPayload(fields) {
+    const src = fields && typeof fields === 'object' ? fields : {};
+    const name = String(src.name || '').trim();
+    const accountType = String(src.account_type || '').trim();
+
+    if (!name) {
+      return { error: 'Informe o nome sintético da conta.' };
+    }
+    if (!FINANCE_ACCOUNT_TYPES.includes(accountType)) {
+      return { error: 'Selecione um tipo de conta válido.' };
+    }
+    return {
+      payload: {
+        name,
+        account_type: accountType
+      }
+    };
+  }
+
+  function buildCreateCategoryPayload(fields) {
+    const src = fields && typeof fields === 'object' ? fields : {};
+    const name = String(src.name || '').trim();
+    const kind = String(src.kind || '').trim();
+
+    if (!name) {
+      return { error: 'Informe o nome sintético da categoria.' };
+    }
+    if (!FINANCE_CATEGORY_KINDS.includes(kind)) {
+      return { error: 'Selecione um tipo de categoria válido (despesa ou receita).' };
+    }
+    return {
+      payload: {
+        name,
+        kind
+      }
+    };
+  }
+
+  function formatFinanceAccountSuccess(createdAccount) {
+    const acc = createdAccount && typeof createdAccount === 'object' ? createdAccount : {};
+    const name = acc.name ? `"${acc.name}"` : 'sintética';
+    const typeLabel = FINANCE_ACCOUNT_TYPE_LABELS[acc.account_type] || acc.account_type || '';
+    const typePart = typeLabel ? ` (${typeLabel})` : '';
+    return `Conta ${name}${typePart} criada com sucesso.`;
+  }
+
+  function formatFinanceCategorySuccess(createdCategory) {
+    const cat = createdCategory && typeof createdCategory === 'object' ? createdCategory : {};
+    const name = cat.name ? `"${cat.name}"` : 'sintética';
+    const kindLabel = FINANCE_CATEGORY_KIND_LABELS[cat.kind] || cat.kind || '';
+    const kindPart = kindLabel ? ` (${kindLabel})` : '';
+    return `Categoria ${name}${kindPart} criada com sucesso.`;
+  }
+
+  function formatFinanceSetupError(err, entity) {
+    const isCategory = entity === 'category';
+    const label = isCategory ? 'categoria' : 'conta';
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    const detail = err && err.message ? err.message : `Erro desconhecido ao criar ${label}.`;
+    if (status === 400) {
+      return `Dados da ${label} inválidos (HTTP 400): ${detail}`;
+    }
+    if (status === 409) {
+      return `Conflito ao criar ${label} (HTTP 409): ${detail}`;
+    }
+    if (status !== null) {
+      return `Erro ao criar ${label} (HTTP ${status}): ${detail}`;
+    }
+    return detail;
+  }
+
   function parseBrlToCents(rawValue) {
     let text = String(rawValue === undefined || rawValue === null ? '' : rawValue).trim();
     if (!text) {
@@ -642,8 +731,20 @@
       listFinanceAccounts() {
         return requestJson('/api/v1/finance/accounts', { method: 'GET' });
       },
+      createFinanceAccount(payload) {
+        return requestJson('/api/v1/finance/accounts', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
       listFinanceCategories() {
         return requestJson('/api/v1/finance/categories', { method: 'GET' });
+      },
+      createFinanceCategory(payload) {
+        return requestJson('/api/v1/finance/categories', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
       },
       createFinanceTransaction(payload) {
         return requestJson('/api/v1/finance/transactions', {
@@ -693,6 +794,8 @@
         actionError: '',
         actionSuccess: '',
         txInFlight: false,
+        accountInFlight: false,
+        categoryInFlight: false,
         accounts: [],
         categories: [],
         month: '',
@@ -898,6 +1001,12 @@
       },
       setFinanceTxInFlight(isInFlight) {
         state.finance.txInFlight = Boolean(isInFlight);
+      },
+      setFinanceAccountInFlight(isInFlight) {
+        state.finance.accountInFlight = Boolean(isInFlight);
+      },
+      setFinanceCategoryInFlight(isInFlight) {
+        state.finance.categoryInFlight = Boolean(isInFlight);
       }
     };
   }
@@ -990,6 +1099,14 @@
     const btnRefreshStudy = doc.getElementById('btn-refresh-study');
 
     const financeMeta = doc.getElementById('finance-meta');
+    const financeAccountForm = doc.getElementById('finance-account-form');
+    const financeAccountName = doc.getElementById('finance-account-name');
+    const financeAccountType = doc.getElementById('finance-account-type');
+    const btnCreateAccount = doc.getElementById('btn-create-account');
+    const financeCategoryForm = doc.getElementById('finance-category-form');
+    const financeCategoryName = doc.getElementById('finance-category-name');
+    const financeCategoryKind = doc.getElementById('finance-category-kind');
+    const btnCreateCategory = doc.getElementById('btn-create-category');
     const financeTxEmpty = doc.getElementById('finance-tx-empty');
     const financeTxForm = doc.getElementById('finance-tx-form');
     const financeTxType = doc.getElementById('finance-tx-type');
@@ -1097,6 +1214,12 @@
       financeTxEmpty.hidden = hasOptions;
       financeTxForm.hidden = !hasOptions;
 
+      if (btnCreateAccount) {
+        btnCreateAccount.disabled = Boolean(finance.accountInFlight);
+      }
+      if (btnCreateCategory) {
+        btnCreateCategory.disabled = Boolean(finance.categoryInFlight);
+      }
       if (btnCreateTransaction) {
         btnCreateTransaction.disabled = Boolean(finance.txInFlight) || !hasOptions;
       }
@@ -1925,6 +2048,101 @@
       });
     }
 
+    async function refreshFinanceMetadata(fallbackAccount, fallbackCategory) {
+      const finance = store.getState().finance;
+      try {
+        const client = getClient();
+        const [accounts, categories] = await Promise.all([
+          client.listFinanceAccounts(),
+          client.listFinanceCategories()
+        ]);
+        store.setFinanceMetadata(accounts, categories);
+      } catch (_err) {
+        const nextAccounts = Array.isArray(finance.accounts) ? finance.accounts.slice() : [];
+        const nextCategories = Array.isArray(finance.categories) ? finance.categories.slice() : [];
+        if (fallbackAccount && fallbackAccount.account_id && !nextAccounts.some((a) => a && a.account_id === fallbackAccount.account_id)) {
+          nextAccounts.push(fallbackAccount);
+        }
+        if (fallbackCategory && fallbackCategory.category_id && !nextCategories.some((c) => c && c.category_id === fallbackCategory.category_id)) {
+          nextCategories.push(fallbackCategory);
+        }
+        store.setFinanceMetadata(nextAccounts, nextCategories);
+      }
+    }
+
+    if (financeAccountForm) {
+      financeAccountForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (store.getState().finance.accountInFlight) {
+          return;
+        }
+        const { payload, error } = buildCreateAccountPayload({
+          name: financeAccountName ? financeAccountName.value : '',
+          account_type: financeAccountType ? financeAccountType.value : ''
+        });
+        if (error) {
+          store.setFinanceActionError(error);
+          renderFinance();
+          return;
+        }
+        store.setFinanceAccountInFlight(true);
+        renderFinance();
+        try {
+          const created = await getClient().createFinanceAccount(payload);
+          if (financeAccountName) financeAccountName.value = '';
+          await refreshFinanceMetadata(created, null);
+          store.setFinanceActionSuccess(formatFinanceAccountSuccess(created || payload));
+          store.setFinanceAccountInFlight(false);
+          renderFinance();
+          if (created && created.account_id && financeTxAccountId) {
+            financeTxAccountId.value = created.account_id;
+          }
+        } catch (err) {
+          store.setFinanceAccountInFlight(false);
+          store.setFinanceActionError(formatFinanceSetupError(err, 'account'));
+          renderFinance();
+        }
+      });
+    }
+
+    if (financeCategoryForm) {
+      financeCategoryForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (store.getState().finance.categoryInFlight) {
+          return;
+        }
+        const { payload, error } = buildCreateCategoryPayload({
+          name: financeCategoryName ? financeCategoryName.value : '',
+          kind: financeCategoryKind ? financeCategoryKind.value : ''
+        });
+        if (error) {
+          store.setFinanceActionError(error);
+          renderFinance();
+          return;
+        }
+        store.setFinanceCategoryInFlight(true);
+        renderFinance();
+        try {
+          const created = await getClient().createFinanceCategory(payload);
+          if (financeCategoryName) financeCategoryName.value = '';
+          await refreshFinanceMetadata(null, created);
+          store.setFinanceActionSuccess(formatFinanceCategorySuccess(created || payload));
+          store.setFinanceCategoryInFlight(false);
+          if (created && created.kind && financeTxType) {
+            financeTxType.value = created.kind;
+          }
+          renderFinance();
+          if (created && created.category_id && financeTxCategoryId) {
+            financeTxCategoryId.value = created.category_id;
+          }
+        } catch (err) {
+          store.setFinanceCategoryInFlight(false);
+          store.setFinanceActionError(formatFinanceSetupError(err, 'category'));
+          renderFinance();
+        }
+      });
+    }
+
     if (financeTxType) {
       financeTxType.addEventListener('change', () => {
         syncFinanceFormOptions({ userChangedType: true });
@@ -2009,6 +2227,8 @@
     STUDY_REVIEW_OUTCOME_LABELS,
     FINANCE_CATEGORY_KINDS,
     FINANCE_CATEGORY_KIND_LABELS,
+    FINANCE_ACCOUNT_TYPES,
+    FINANCE_ACCOUNT_TYPE_LABELS,
     formatCentsBrl,
     parseBrlToCents,
     filterCategoriesByKind,
@@ -2016,6 +2236,8 @@
     buildCreateJobPayload,
     buildCreateReservationPayload,
     buildStudyReviewPayload,
+    buildCreateAccountPayload,
+    buildCreateCategoryPayload,
     buildCreateTransactionPayload,
     filterJobsByState,
     groupJobsByState,
@@ -2026,6 +2248,9 @@
     formatBookingActionError,
     formatStudyReviewSuccess,
     formatStudyReviewError,
+    formatFinanceAccountSuccess,
+    formatFinanceCategorySuccess,
+    formatFinanceSetupError,
     formatFinanceActionSuccess,
     formatFinanceActionError,
     createDashboardApiClient,

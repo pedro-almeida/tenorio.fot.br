@@ -27,6 +27,8 @@ const {
   STUDY_REVIEW_OUTCOME_LABELS,
   FINANCE_CATEGORY_KINDS,
   FINANCE_CATEGORY_KIND_LABELS,
+  FINANCE_ACCOUNT_TYPES,
+  FINANCE_ACCOUNT_TYPE_LABELS,
   formatCentsBrl,
   parseBrlToCents,
   filterCategoriesByKind,
@@ -34,6 +36,8 @@ const {
   buildCreateJobPayload,
   buildCreateReservationPayload,
   buildStudyReviewPayload,
+  buildCreateAccountPayload,
+  buildCreateCategoryPayload,
   buildCreateTransactionPayload,
   filterJobsByState,
   groupJobsByState,
@@ -44,6 +48,9 @@ const {
   formatBookingActionError,
   formatStudyReviewSuccess,
   formatStudyReviewError,
+  formatFinanceAccountSuccess,
+  formatFinanceCategorySuccess,
+  formatFinanceSetupError,
   formatFinanceActionSuccess,
   formatFinanceActionError,
   createDashboardApiClient,
@@ -105,6 +112,14 @@ const requiredIds = [
   'study-error',
   'study-empty',
   'study-list',
+  'finance-account-form',
+  'finance-account-name',
+  'finance-account-type',
+  'btn-create-account',
+  'finance-category-form',
+  'finance-category-name',
+  'finance-category-kind',
+  'btn-create-category',
   'finance-tx-empty',
   'finance-tx-form',
   'finance-tx-type',
@@ -402,6 +417,28 @@ assert.ok(formatFinanceActionError(Object.assign(new Error('conflict'), { status
 assert.ok(formatFinanceActionError(Object.assign(new Error('internal error'), { status: 500 })).includes('HTTP 500'));
 assert.strictEqual(formatFinanceActionError(new Error('Falha de rede')), 'Falha de rede');
 
+// Hedla account/category setup pure helpers
+assert.deepStrictEqual(FINANCE_ACCOUNT_TYPES, ['checking', 'savings', 'cash', 'credit', 'other']);
+assert.strictEqual(FINANCE_ACCOUNT_TYPE_LABELS.checking, 'Conta corrente');
+assert.strictEqual(FINANCE_ACCOUNT_TYPE_LABELS.other, 'Outra');
+
+const validAccountPayload = buildCreateAccountPayload({ name: ' syn-acc-01 ', account_type: 'checking' });
+assert.deepStrictEqual(validAccountPayload.payload, { name: 'syn-acc-01', account_type: 'checking' });
+assert.ok(buildCreateAccountPayload({ name: '   ', account_type: 'checking' }).error);
+assert.ok(buildCreateAccountPayload({ name: 'syn-acc-01', account_type: 'crypto' }).error);
+
+const validCategoryPayload = buildCreateCategoryPayload({ name: ' syn-cat-01 ', kind: 'expense' });
+assert.deepStrictEqual(validCategoryPayload.payload, { name: 'syn-cat-01', kind: 'expense' });
+assert.ok(buildCreateCategoryPayload({ name: '', kind: 'expense' }).error);
+assert.ok(buildCreateCategoryPayload({ name: 'syn-cat-01', kind: 'transfer' }).error);
+
+assert.ok(formatFinanceAccountSuccess({ name: 'syn-acc-01', account_type: 'checking' }).includes('Conta corrente'));
+assert.ok(formatFinanceCategorySuccess({ name: 'syn-cat-01', kind: 'income' }).includes('Receita'));
+assert.ok(formatFinanceSetupError(Object.assign(new Error('account name must not be empty'), { status: 400 }), 'account').includes('HTTP 400'));
+assert.ok(formatFinanceSetupError(Object.assign(new Error('category already exists'), { status: 409 }), 'category').includes('HTTP 409'));
+assert.ok(formatFinanceSetupError(Object.assign(new Error('internal error'), { status: 500 }), 'account').includes('HTTP 500'));
+assert.strictEqual(formatFinanceSetupError(new Error('Falha de rede'), 'category'), 'Falha de rede');
+
 // 3. Store state transitions (empty/loading/error/ready + 409 preserves loaded jobs and reservations)
 const store = createDashboardStore();
 assert.strictEqual(store.getState().jobs.status, 'empty');
@@ -493,6 +530,14 @@ store.setFinanceTxInFlight(true);
 assert.strictEqual(store.getState().finance.txInFlight, true);
 store.setFinanceTxInFlight(false);
 assert.strictEqual(store.getState().finance.txInFlight, false);
+store.setFinanceAccountInFlight(true);
+assert.strictEqual(store.getState().finance.accountInFlight, true);
+store.setFinanceAccountInFlight(false);
+assert.strictEqual(store.getState().finance.accountInFlight, false);
+store.setFinanceCategoryInFlight(true);
+assert.strictEqual(store.getState().finance.categoryInFlight, true);
+store.setFinanceCategoryInFlight(false);
+assert.strictEqual(store.getState().finance.categoryInFlight, false);
 store.setFinanceActionError('Conta não encontrada (HTTP 404)');
 assert.strictEqual(store.getState().finance.status, 'ready', 'finance tx error must keep loaded report visible');
 assert.ok(store.getState().finance.actionError.includes('HTTP 404'));
@@ -540,6 +585,8 @@ const studyCardsDb = [
     due_on: '2026-12-21'
   }
 ];
+const financeAccountsDb = syntheticAccounts.map((a) => ({ ...a }));
+const financeCategoriesDb = syntheticCategories.map((c) => ({ ...c }));
 const financeTxDb = [];
 
 const server = http.createServer((req, res) => {
@@ -687,21 +734,62 @@ const server = http.createServer((req, res) => {
       });
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/finance/accounts') {
-      return sendJson(200, syntheticAccounts);
+      return sendJson(200, financeAccountsDb);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v1/finance/accounts') {
+      const body = JSON.parse(rawBody);
+      const name = String(body.name || '').trim();
+      if (!name) {
+        return sendJson(400, { error: 'account name must not be empty' });
+      }
+      if (!FINANCE_ACCOUNT_TYPES.includes(body.account_type)) {
+        return sendJson(400, { error: `unsupported account_type: ${body.account_type}` });
+      }
+      const created = {
+        account_id: `00000000-0000-4000-8000-0000000005${String(financeAccountsDb.length + 10)}`,
+        name,
+        account_type: body.account_type,
+        currency: 'BRL',
+        initial_balance_cents: 0,
+        created_at: '2026-12-20T12:00:00Z'
+      };
+      financeAccountsDb.push(created);
+      return sendJson(201, created);
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/finance/categories') {
-      return sendJson(200, syntheticCategories);
+      return sendJson(200, financeCategoriesDb);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v1/finance/categories') {
+      const body = JSON.parse(rawBody);
+      const name = String(body.name || '').trim();
+      if (!name) {
+        return sendJson(400, { error: 'category name must not be empty' });
+      }
+      if (!FINANCE_CATEGORY_KINDS.includes(body.kind)) {
+        return sendJson(400, { error: `unsupported category kind: ${body.kind}` });
+      }
+      if (financeCategoriesDb.some((c) => c.name === name && c.kind === body.kind)) {
+        return sendJson(409, { error: `category '${name}' (${body.kind}) already exists` });
+      }
+      const created = {
+        category_id: `00000000-0000-4000-8000-0000000006${String(financeCategoriesDb.length + 10)}`,
+        name,
+        kind: body.kind,
+        created_at: '2026-12-20T12:00:00Z'
+      };
+      financeCategoriesDb.push(created);
+      return sendJson(201, created);
     }
     if (req.method === 'POST' && url.pathname === '/api/v1/finance/transactions') {
       const body = JSON.parse(rawBody);
       if (!Number.isInteger(body.amount_cents) || body.amount_cents <= 0) {
         return sendJson(400, { error: 'amount_cents must be greater than zero' });
       }
-      const acc = syntheticAccounts.find((a) => a.account_id === body.account_id);
+      const acc = financeAccountsDb.find((a) => a.account_id === body.account_id);
       if (!acc) {
         return sendJson(404, { error: `account '${body.account_id}' not found` });
       }
-      const cat = syntheticCategories.find((c) => c.category_id === body.category_id);
+      const cat = financeCategoriesDb.find((c) => c.category_id === body.category_id);
       if (!cat) {
         return sendJson(404, { error: `category '${body.category_id}' not found` });
       }
@@ -837,6 +925,28 @@ try {
   assert.strictEqual(accounts.length, 1);
   const categories = await client.listFinanceCategories();
   assert.strictEqual(categories.length, 2);
+
+  const createdAcc = await client.createFinanceAccount(validAccountPayload.payload);
+  assert.strictEqual(createdAcc.name, 'syn-acc-01');
+  assert.strictEqual(createdAcc.account_type, 'checking');
+  assert.strictEqual((await client.listFinanceAccounts()).length, 2);
+  await assert.rejects(
+    () => client.createFinanceAccount({ name: '   ', account_type: 'checking' }),
+    (err) => err.status === 400
+  );
+
+  const createdCat = await client.createFinanceCategory(validCategoryPayload.payload);
+  assert.strictEqual(createdCat.name, 'syn-cat-01');
+  assert.strictEqual(createdCat.kind, 'expense');
+  assert.strictEqual((await client.listFinanceCategories()).length, 3);
+  await assert.rejects(
+    () => client.createFinanceCategory({ name: '', kind: 'expense' }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => client.createFinanceCategory({ ...validCategoryPayload.payload }),
+    (err) => err.status === 409
+  );
 
   const createdTx = await client.createFinanceTransaction(validTxPayload.payload);
   assert.strictEqual(createdTx.amount_cents, 123456);

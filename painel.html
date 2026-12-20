@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila e revisões Svitlo, resumo mensal e lançamento rápido Hedla), com dados sintéticos e zero chamadas de IA.
-[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue and reviews, Hedla monthly report and quick transaction entry), using synthetic data and zero AI calls.
+[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila e revisões Svitlo, contas/categorias, resumo mensal e lançamento rápido Hedla), com dados sintéticos e zero chamadas de IA.
+[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue and reviews, Hedla accounts/categories, monthly report and quick transaction entry), using synthetic data and zero AI calls.
 [AI-CTX]:
 @llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
-@llm-invariant: Consumes only existing localhost API reads plus Svitanok, Mistse, Svitlo review, and Hedla quick transaction writes; uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
+@llm-invariant: Consumes only existing localhost API reads plus Svitanok, Mistse, Svitlo review, and Hedla account/category/quick-transaction writes; uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
 @llm-ui: Follows Modelo B pure black/white IDV, Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks and live regions.
 -->
 <html lang="pt-BR">
@@ -384,9 +384,68 @@
           </div>
         </div>
 
+        <div class="finance-setup-grid">
+          <form class="panel-write-form" id="finance-account-form" novalidate>
+            <p class="panel-write-form-title">Nova conta sintética (Hedla)</p>
+
+            <div class="form-field">
+              <label for="finance-account-name">Nome da conta</label>
+              <input
+                id="finance-account-name"
+                name="name"
+                type="text"
+                placeholder="Conta sintética (ex.: syn-acc-01)"
+                required
+              >
+            </div>
+
+            <div class="form-field">
+              <label for="finance-account-type">Tipo de conta</label>
+              <select id="finance-account-type" name="accountType" required>
+                <option value="checking">Conta corrente</option>
+                <option value="savings">Poupança</option>
+                <option value="cash">Dinheiro</option>
+                <option value="credit">Crédito</option>
+                <option value="other">Outra</option>
+              </select>
+            </div>
+
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="btn-create-account" type="submit">Criar conta</button>
+            </div>
+          </form>
+
+          <form class="panel-write-form" id="finance-category-form" novalidate>
+            <p class="panel-write-form-title">Nova categoria sintética (Hedla)</p>
+
+            <div class="form-field">
+              <label for="finance-category-name">Nome da categoria</label>
+              <input
+                id="finance-category-name"
+                name="name"
+                type="text"
+                placeholder="Categoria sintética (ex.: syn-cat-01)"
+                required
+              >
+            </div>
+
+            <div class="form-field">
+              <label for="finance-category-kind">Tipo de categoria</label>
+              <select id="finance-category-kind" name="kind" required>
+                <option value="expense">Despesa</option>
+                <option value="income">Receita</option>
+              </select>
+            </div>
+
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="btn-create-category" type="submit">Criar categoria</button>
+            </div>
+          </form>
+        </div>
+
         <div class="state-box state-empty" id="finance-tx-empty" aria-live="polite">
           <p><strong>Contas ou categorias indisponíveis para lançamento rápido.</strong></p>
-          <p>Clique em <em>Carregar painel</em> ou <em>Atualizar resumo</em> com contas e categorias sintéticas cadastradas no backend local.</p>
+          <p>Crie uma conta e uma categoria sintéticas acima (ou clique em <em>Carregar painel</em> / <em>Atualizar resumo</em>) para liberar o lançamento rápido.</p>
         </div>
 
         <form class="panel-write-form" id="finance-tx-form" novalidate hidden>

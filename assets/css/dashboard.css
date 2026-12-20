@@ -298,6 +298,22 @@
   gap: var(--sp-3);
 }
 
+.panel-form-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.finance-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.finance-setup-grid .panel-write-form {
+  margin-bottom: 0;
+}
+
 .dash-card-actions {
   display: flex;
   flex-wrap: wrap;
