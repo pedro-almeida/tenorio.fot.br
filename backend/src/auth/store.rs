@@ -15,7 +15,10 @@ use chrono::{DateTime, Utc};
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use crate::auth::models::{Role, SessionRecord, UserPublic, UserRecord};
+use crate::auth::models::{
+    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SessionRecord, UserPublic,
+    UserRecord,
+};
 use crate::auth::password::{validate_argon2id_hash, validate_username};
 use crate::error::ApiError;
 
@@ -51,12 +54,39 @@ pub trait AuthStore: Send + Sync {
         -> Result<(), ApiError>;
     async fn revoke_session(&self, session_id: Uuid) -> Result<(), ApiError>;
     async fn revoke_user_sessions(&self, user_id: Uuid) -> Result<(), ApiError>;
+    async fn create_gallery_token(
+        &self,
+        gallery_id: &str,
+        token_hash: &str,
+        label: Option<&str>,
+        expires_at: DateTime<Utc>,
+        created_by: Uuid,
+    ) -> Result<GalleryAccessTokenRecord, ApiError>;
+    async fn find_gallery_token_by_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<GalleryAccessTokenRecord>, ApiError>;
+    async fn list_gallery_tokens(
+        &self,
+        gallery_id: &str,
+    ) -> Result<Vec<GalleryAccessTokenMetadata>, ApiError>;
+    async fn revoke_gallery_token(
+        &self,
+        gallery_id: &str,
+        token_id: Uuid,
+    ) -> Result<GalleryAccessTokenMetadata, ApiError>;
+    async fn touch_gallery_token(
+        &self,
+        token_id: Uuid,
+        used_at: DateTime<Utc>,
+    ) -> Result<(), ApiError>;
 }
 
 #[derive(Default)]
 struct InMemoryState {
     users: HashMap<Uuid, UserRecord>,
     sessions: HashMap<Uuid, SessionRecord>,
+    gallery_tokens: HashMap<Uuid, GalleryAccessTokenRecord>,
 }
 
 #[derive(Clone, Default)]
@@ -248,6 +278,87 @@ impl AuthStore for InMemoryAuthStore {
             if session.user_id == user_id && session.revoked_at.is_none() {
                 session.revoked_at = Some(now);
             }
+        }
+        Ok(())
+    }
+
+    async fn create_gallery_token(
+        &self,
+        gallery_id: &str,
+        token_hash: &str,
+        label: Option<&str>,
+        expires_at: DateTime<Utc>,
+        created_by: Uuid,
+    ) -> Result<GalleryAccessTokenRecord, ApiError> {
+        let mut state = self.inner.write().await;
+        let now = Utc::now();
+        let record = GalleryAccessTokenRecord {
+            token_id: Uuid::new_v4(),
+            gallery_id: gallery_id.to_string(),
+            token_hash: token_hash.to_string(),
+            label: label.map(str::to_string),
+            expires_at,
+            revoked_at: None,
+            created_by,
+            created_at: now,
+            last_used_at: None,
+        };
+        state.gallery_tokens.insert(record.token_id, record.clone());
+        Ok(record)
+    }
+
+    async fn find_gallery_token_by_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<GalleryAccessTokenRecord>, ApiError> {
+        let state = self.inner.read().await;
+        Ok(state
+            .gallery_tokens
+            .values()
+            .find(|t| t.token_hash == token_hash)
+            .cloned())
+    }
+
+    async fn list_gallery_tokens(
+        &self,
+        gallery_id: &str,
+    ) -> Result<Vec<GalleryAccessTokenMetadata>, ApiError> {
+        let state = self.inner.read().await;
+        let mut list: Vec<GalleryAccessTokenMetadata> = state
+            .gallery_tokens
+            .values()
+            .filter(|t| t.gallery_id == gallery_id)
+            .map(GalleryAccessTokenRecord::to_metadata)
+            .collect();
+        list.sort_by_key(|a| std::cmp::Reverse(a.created_at));
+        Ok(list)
+    }
+
+    async fn revoke_gallery_token(
+        &self,
+        gallery_id: &str,
+        token_id: Uuid,
+    ) -> Result<GalleryAccessTokenMetadata, ApiError> {
+        let mut state = self.inner.write().await;
+        let record = state
+            .gallery_tokens
+            .get_mut(&token_id)
+            .filter(|t| t.gallery_id == gallery_id)
+            .ok_or_else(|| ApiError::NotFound("gallery token not found".to_string()))?;
+        if record.revoked_at.is_none() {
+            record.revoked_at = Some(Utc::now());
+        }
+        Ok(record.to_metadata())
+    }
+
+    async fn touch_gallery_token(
+        &self,
+        token_id: Uuid,
+        used_at: DateTime<Utc>,
+    ) -> Result<(), ApiError> {
+        let mut state = self.inner.write().await;
+        if let Some(record) = state.gallery_tokens.get_mut(&token_id) {
+            record.last_used_at = Some(used_at);
         }
         Ok(())
     }

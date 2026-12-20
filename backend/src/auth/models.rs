@@ -129,6 +129,86 @@ pub struct UsersListResponse {
     pub users: Vec<UserPublic>,
 }
 
+pub const DEFAULT_GALLERY_TOKEN_TTL_HOURS: i64 = 168; // 7 days
+pub const MIN_GALLERY_TOKEN_TTL_HOURS: i64 = 1;
+pub const MAX_GALLERY_TOKEN_TTL_HOURS: i64 = 720; // 30 days
+pub const MAX_GALLERY_TOKEN_LABEL_LEN: usize = 120;
+
+#[derive(Debug, Clone)]
+pub struct GalleryAccessTokenRecord {
+    pub token_id: Uuid,
+    pub gallery_id: String,
+    pub token_hash: String,
+    pub label: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    pub revoked_at: Option<DateTime<Utc>>,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub last_used_at: Option<DateTime<Utc>>,
+}
+
+impl GalleryAccessTokenRecord {
+    pub fn to_metadata(&self) -> GalleryAccessTokenMetadata {
+        GalleryAccessTokenMetadata {
+            token_id: self.token_id,
+            gallery_id: self.gallery_id.clone(),
+            label: self.label.clone(),
+            expires_at: self.expires_at,
+            revoked_at: self.revoked_at,
+            created_by: self.created_by,
+            created_at: self.created_at,
+            last_used_at: self.last_used_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GalleryAccessTokenMetadata {
+    pub token_id: Uuid,
+    pub gallery_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_at: Option<DateTime<Utc>>,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct IssueGalleryTokenRequest {
+    #[serde(default)]
+    pub expires_in_hours: Option<i64>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IssueGalleryTokenResponse {
+    pub token: String,
+    pub header_name: &'static str,
+    pub token_id: Uuid,
+    pub gallery_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub expires_at: DateTime<Utc>,
+    pub created_by: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GalleryTokensListResponse {
+    pub tokens: Vec<GalleryAccessTokenMetadata>,
+}
+
+#[derive(Debug, Clone)]
+pub struct GalleryTokenScope {
+    pub token_id: Uuid,
+    pub gallery_id: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
     pub cookie_secure: bool,

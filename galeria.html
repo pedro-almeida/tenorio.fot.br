@@ -96,7 +96,7 @@
         </form>
         <div class="auth-section" id="auth-section" aria-labelledby="auth-titulo">
           <h2 id="auth-titulo" class="auth-title">Autenticação local</h2>
-          <p class="gallery-meta">Faça login para acessar a galeria local. (Token por cliente para compartilhamento externo está planejado como próximo slice de segurança.)</p>
+          <p class="gallery-meta">Faça login como equipe para gerenciar galerias ou use um token de acesso exclusivo de cliente para visualizar e enviar a seleção de uma única galeria.</p>
           <form class="gallery-config-form auth-login-form" id="login-form" novalidate>
             <div class="form-field">
               <label for="login-username">Usuário</label>
@@ -112,6 +112,21 @@
           </form>
           <div class="state-box state-error" id="login-error" role="alert" aria-live="assertive" hidden>
             <p id="login-error-text"></p>
+          </div>
+
+          <h3 class="auth-title" id="client-token-titulo">Acesso do cliente por token</h3>
+          <p class="gallery-meta">Cole o token temporário enviado para esta galeria. O token é mantido apenas em memória nesta página e enviado no cabeçalho <code>X-Gallery-Token</code>.</p>
+          <form class="gallery-config-form auth-token-form" id="client-token-form" novalidate>
+            <div class="form-field">
+              <label for="client-token-input">Token de acesso da galeria</label>
+              <input id="client-token-input" name="galleryToken" type="password" autocomplete="off" placeholder="cole-o-token-aqui" required>
+            </div>
+            <div class="gallery-config-actions">
+              <button class="btn btn-primary" id="btn-use-token" type="submit">Acessar com token</button>
+            </div>
+          </form>
+          <div class="state-box state-error" id="token-error" role="alert" aria-live="assertive" hidden>
+            <p id="token-error-text"></p>
           </div>
         </div>
 

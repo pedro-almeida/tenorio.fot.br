@@ -22,6 +22,7 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const CONSERVATIVE_RETOUCH_NOTE = 'Retoque conservador: preservar textura natural e luz original.';
+  const GALLERY_TOKEN_HEADER = 'X-Gallery-Token';
 
   const SYNTHETIC_GALLERY_FIXTURE = {
     gallery_id: 'syn-gallery-demo',
@@ -39,29 +40,54 @@
     return String(baseUrl || '').trim().replace(/\/+$/, '');
   }
 
-  function createApiClient(baseUrl, fetchImpl) {
+  function parseGalleryLinkParams(search) {
+    const params = new URLSearchParams(String(search || ''));
+    const galleryId = String(params.get('gallery') || '').trim();
+    const token = String(params.get('token') || '').trim();
+    return { galleryId, token };
+  }
+
+  function formatGalleryAuthError(err, isTokenMode) {
+    const status = err && typeof err.status === 'number' ? err.status : 0;
+    if (isTokenMode && status === 401) {
+      return 'Token inválido, expirado ou revogado. Solicite um novo link de acesso.';
+    }
+    if (isTokenMode && status === 403) {
+      return 'Este token não autoriza o acesso a esta galeria.';
+    }
+    if (!isTokenMode && status === 401) {
+      return 'Sessão expirada ou ausente. Faça login novamente.';
+    }
+    return err && err.message ? err.message : 'Não foi possível concluir a operação.';
+  }
+
+  function createApiClient(baseUrl, fetchImpl, options) {
     const cleanBase = normalizeBaseUrl(baseUrl);
     const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+    const galleryToken = options && options.galleryToken ? String(options.galleryToken).trim() : '';
 
-    async function requestJson(path, options) {
+    async function requestJson(path, reqOptions) {
       if (!doFetch) {
         throw new Error('Cliente HTTP indisponível neste ambiente.');
       }
       if (!cleanBase) {
         throw new Error('Informe a URL da API local (ex.: http://127.0.0.1:8080).');
       }
-      const method = String((options && options.method) || 'GET').toUpperCase();
+      const method = String((reqOptions && reqOptions.method) || 'GET').toUpperCase();
+      const useToken = Boolean(galleryToken && reqOptions && reqOptions.allowGalleryToken);
       const baseHeaders = { 'content-type': 'application/json' };
-      if (method !== 'GET' && method !== 'HEAD') {
+      if (useToken) {
+        baseHeaders[GALLERY_TOKEN_HEADER] = galleryToken;
+      } else if (method !== 'GET' && method !== 'HEAD') {
         baseHeaders['X-Requested-With'] = 'tenorio-ui';
       }
-      const headers = { ...baseHeaders, ...((options && options.headers) || {}) };
+      const headers = { ...baseHeaders, ...((reqOptions && reqOptions.headers) || {}) };
 
       let response;
       try {
         response = await doFetch(`${cleanBase}${path}`, {
-          credentials: 'include',
-          ...options,
+          credentials: useToken ? 'omit' : 'include',
+          ...reqOptions,
           headers
         });
       } catch (_err) {
@@ -113,18 +139,19 @@
       },
       getGallery(galleryId) {
         const encoded = encodeURIComponent(String(galleryId || '').trim());
-        return requestJson(`/api/v1/galleries/${encoded}`, { method: 'GET' });
+        return requestJson(`/api/v1/galleries/${encoded}`, { method: 'GET', allowGalleryToken: true });
       },
       submitSelection(galleryId, selectionPayload) {
         const encoded = encodeURIComponent(String(galleryId || '').trim());
         return requestJson(`/api/v1/galleries/${encoded}/selections`, {
           method: 'POST',
+          allowGalleryToken: true,
           body: JSON.stringify(selectionPayload)
         });
       },
       getSelectionsDocument(galleryId) {
         const encoded = encodeURIComponent(String(galleryId || '').trim());
-        return requestJson(`/api/v1/galleries/${encoded}/selections.json`, { method: 'GET' });
+        return requestJson(`/api/v1/galleries/${encoded}/selections.json`, { method: 'GET', allowGalleryToken: true });
       },
       requestAiAssist(prompt) {
         return requestJson('/api/v1/ai/assist', {
@@ -259,16 +286,61 @@
     const sessionUserLabel = doc.getElementById('session-user-label');
     const btnLogout = doc.getElementById('btn-logout');
     const galleryWorkspace = doc.getElementById('gallery-workspace');
+    const clientTokenForm = doc.getElementById('client-token-form');
+    const clientTokenInput = doc.getElementById('client-token-input');
+    const tokenError = doc.getElementById('token-error');
+    const tokenErrorText = doc.getElementById('token-error-text');
+    const btnSeed = doc.getElementById('btn-seed-gallery');
+    const aiGateSection = doc.getElementById('ai-gate-section');
+    const galleryIdInput = doc.getElementById('gallery-id-input');
+    let activeClientToken = '';
 
-    function setAuthUiState(user, message) {
-      if (user) {
+    function setTokenError(message) {
+      if (!tokenError || !tokenErrorText) return;
+      if (message) {
+        tokenErrorText.textContent = message;
+        tokenError.hidden = false;
+      } else {
+        tokenErrorText.textContent = '';
+        tokenError.hidden = true;
+      }
+    }
+
+    function setClientTokenUiState(enabled, message) {
+      if (enabled) {
         if (authSection) authSection.hidden = true;
         if (sessionBar) sessionBar.hidden = false;
         if (galleryWorkspace) galleryWorkspace.hidden = false;
+        if (btnSeed) btnSeed.hidden = true;
+        if (aiGateSection) aiGateSection.hidden = true;
+        if (sessionUserLabel) {
+          sessionUserLabel.textContent = 'Acesso do cliente ativo (escopo de galeria única)';
+        }
+        if (btnLogout) btnLogout.textContent = 'Encerrar acesso';
+        setTokenError('');
+      } else {
+        activeClientToken = '';
+        if (btnSeed) btnSeed.hidden = false;
+        if (aiGateSection) aiGateSection.hidden = false;
+        if (btnLogout) btnLogout.textContent = 'Sair';
+        setTokenError(message || '');
+      }
+    }
+
+    function setAuthUiState(user, message) {
+      if (user) {
+        activeClientToken = '';
+        if (authSection) authSection.hidden = true;
+        if (sessionBar) sessionBar.hidden = false;
+        if (galleryWorkspace) galleryWorkspace.hidden = false;
+        if (btnSeed) btnSeed.hidden = false;
+        if (aiGateSection) aiGateSection.hidden = false;
+        if (btnLogout) btnLogout.textContent = 'Sair';
         if (sessionUserLabel) {
           sessionUserLabel.textContent = `Sessão ativa: ${user.username} (${user.role})`;
         }
         if (loginError) loginError.hidden = true;
+        setTokenError('');
       } else {
         if (authSection) authSection.hidden = false;
         if (sessionBar) sessionBar.hidden = true;
@@ -299,8 +371,28 @@
       });
     }
 
+    if (clientTokenForm) {
+      clientTokenForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const token = clientTokenInput ? clientTokenInput.value.trim() : '';
+        if (!token) {
+          setTokenError('Informe um token de acesso válido para a galeria.');
+          return;
+        }
+        activeClientToken = token;
+        if (clientTokenInput) clientTokenInput.value = '';
+        setClientTokenUiState(true, '');
+        await loadGalleryById(galleryIdInput ? galleryIdInput.value : '');
+      });
+    }
+
     if (btnLogout) {
       btnLogout.addEventListener('click', async () => {
+        if (activeClientToken) {
+          setClientTokenUiState(false, '');
+          setAuthUiState(null, '');
+          return;
+        }
         const api = createApiClient(apiBaseInput ? apiBaseInput.value : '');
         try {
           await api.logout();
@@ -311,20 +403,7 @@
       });
     }
 
-    (async () => {
-      if (!authSection || !galleryWorkspace) return;
-      const api = createApiClient(apiBaseInput ? apiBaseInput.value : '');
-      try {
-        const data = await api.getMe();
-        setAuthUiState(data && data.user ? data.user : null, '');
-      } catch (_err) {
-        setAuthUiState(null, '');
-      }
-    })();
-
-    const galleryIdInput = doc.getElementById('gallery-id-input');
     const clientRefInput = doc.getElementById('client-ref-input');
-    const btnSeed = doc.getElementById('btn-seed-gallery');
     const titleMeta = doc.getElementById('gallery-title-meta');
     const countSelected = doc.getElementById('count-selected');
     const countLimit = doc.getElementById('count-limit');
@@ -353,7 +432,7 @@
     const aiResponseOutput = doc.getElementById('ai-response-output');
 
     function getClient() {
-      return createApiClient(apiBaseInput.value);
+      return createApiClient(apiBaseInput.value, undefined, { galleryToken: activeClientToken });
     }
 
     function renderCounts() {
@@ -490,7 +569,13 @@
         }
         render();
       } catch (err) {
-        store.setError(err.message);
+        const isTokenMode = Boolean(activeClientToken);
+        const msg = formatGalleryAuthError(err, isTokenMode);
+        if (isTokenMode && err && err.status === 401) {
+          setClientTokenUiState(false, msg);
+          setAuthUiState(null, '');
+        }
+        store.setError(msg);
         render();
       }
     }
@@ -611,12 +696,41 @@
       }
     });
 
+    (async () => {
+      if (!authSection || !galleryWorkspace) return;
+      const search = typeof window !== 'undefined' && window.location ? window.location.search : '';
+      const linkParams = parseGalleryLinkParams(search);
+      if (linkParams.galleryId && galleryIdInput) {
+        galleryIdInput.value = linkParams.galleryId;
+      }
+      if (linkParams.token) {
+        activeClientToken = linkParams.token;
+        if (typeof window !== 'undefined' && window.history && typeof window.history.replaceState === 'function') {
+          const cleanUrl = window.location.pathname + (linkParams.galleryId ? `?gallery=${encodeURIComponent(linkParams.galleryId)}` : '');
+          window.history.replaceState(null, '', cleanUrl);
+        }
+        setClientTokenUiState(true, '');
+        await loadGalleryById(linkParams.galleryId || (galleryIdInput ? galleryIdInput.value : ''));
+        return;
+      }
+      const api = createApiClient(apiBaseInput ? apiBaseInput.value : '');
+      try {
+        const data = await api.getMe();
+        setAuthUiState(data && data.user ? data.user : null, '');
+      } catch (_err) {
+        setAuthUiState(null, '');
+      }
+    })();
+
     render();
   }
 
   return {
     CONSERVATIVE_RETOUCH_NOTE,
+    GALLERY_TOKEN_HEADER,
     SYNTHETIC_GALLERY_FIXTURE,
+    parseGalleryLinkParams,
+    formatGalleryAuthError,
     createApiClient,
     createGalleryStore,
     initClientGalleryPage

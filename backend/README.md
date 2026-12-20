@@ -45,7 +45,25 @@ Minimal Rust (`axum` + `sqlx`) backend housing five independent, synthetic-teste
   - `viewer`: read-only (`GET`/`HEAD`); all writes return `403 Forbidden`.
 - **CSRF & CORS:** State-changing cookie-authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) must include a non-empty `X-Requested-With` header (sent automatically as `tenorio-ui` by `painel.html` and `galeria.html`). CORS allows localhost/127.0.0.1 origins with `Access-Control-Allow-Credentials: true` and never permits `*`.
 - **Passwords & Sessions:** Argon2id hashing only (minimum 12 characters); opaque 256-bit random session tokens stored only as SHA-256 hashes in PostgreSQL; logout, deactivation, and password reset revoke sessions server-side; login returns a generic `"invalid credentials"` error with basic rate limiting.
-- **Pending Security Follow-Up (Client Gallery Token):** In this slice, all `/api/v1/galleries*` endpoints require an authenticated session. A **per-gallery client access token (hashed, expiring, scoped to a single gallery)** is planned as the next security slice before sharing any gallery URL externally with clients.
+- **Per-Gallery Client Access Tokens (`X-Gallery-Token`):**
+  - Staff `owner`/`member` can issue a scoped, expiring token for one gallery (`POST /api/v1/galleries/{gallery_id}/tokens` with optional `expires_in_hours` in `1..=720`, default `168`, and optional `label`), list metadata (`GET /api/v1/galleries/{gallery_id}/tokens`), and revoke (`POST /api/v1/galleries/{gallery_id}/tokens/{token_id}/revoke`). `viewer` gets `403 Forbidden`; unauthenticated gets `401 Unauthorized`.
+  - The plaintext token is returned **once** on issuance and stored only as a SHA-256 hash in PostgreSQL (`gallery_access_tokens`).
+  - Clients pass the token in the `X-Gallery-Token` header (never query string to the API) to access **only** `GET /api/v1/galleries/{gallery_id}`, `GET /api/v1/galleries/{gallery_id}/selections.json`, and `POST /api/v1/galleries/{gallery_id}/selections`. No cookie session is created.
+  - Cross-gallery tokens return `403 Forbidden`. Expired, revoked, malformed, or unknown tokens return `401 Unauthorized`. All non-gallery routes reject gallery tokens with `401 Unauthorized`.
+  - Local workflow (placeholders only):
+    ```bash
+    # Issue (owner/member cookie required)
+    curl -sS -X POST http://127.0.0.1:8080/api/v1/galleries/<GALLERY_ID>/tokens \
+      -b "<COOKIE_FILE>" -H 'x-requested-with: tenorio-ui' -H 'content-type: application/json' \
+      -d '{"expires_in_hours":168,"label":"<CLIENT_LABEL>"}'
+
+    # Share link (galeria.html reads ?gallery=...&token=..., strips token from URL, and sends X-Gallery-Token)
+    # http://127.0.0.1:8000/galeria.html?gallery=<GALLERY_ID>&token=<ONE_TIME_TOKEN>
+
+    # Revoke
+    curl -sS -X POST http://127.0.0.1:8080/api/v1/galleries/<GALLERY_ID>/tokens/<TOKEN_ID>/revoke \
+      -b "<COOKIE_FILE>" -H 'x-requested-with: tenorio-ui'
+    ```
 
 ### Bootstrapping the First Owner Locally
 

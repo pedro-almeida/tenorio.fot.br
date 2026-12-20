@@ -9,17 +9,27 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Path, Request, State};
+use axum::extract::{Extension, Path, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::{Duration, Utc};
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::ai::{AiProvider, AiRequest, AiResponse};
-use crate::auth::middleware::{require_auth_and_rbac, LoginRateLimiter};
-use crate::auth::models::AuthConfig;
+use crate::auth::middleware::{
+    require_auth_and_rbac, require_staff_or_gallery_token, LoginRateLimiter,
+    GALLERY_TOKEN_HEADER_DISPLAY,
+};
+use crate::auth::models::{
+    AuthConfig, AuthenticatedSession, GalleryTokenScope, GalleryTokensListResponse,
+    IssueGalleryTokenRequest, IssueGalleryTokenResponse, DEFAULT_GALLERY_TOKEN_TTL_HOURS,
+    MAX_GALLERY_TOKEN_LABEL_LEN, MAX_GALLERY_TOKEN_TTL_HOURS, MIN_GALLERY_TOKEN_TTL_HOURS,
+};
+use crate::auth::password::generate_session_token;
 use crate::auth::routes::{protected_auth_routes, public_auth_routes};
 use crate::auth::store::AuthStore;
 use crate::booking::routes::booking_routes;
@@ -62,8 +72,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health))
         .merge(public_auth_routes());
 
-    let protected_routes = Router::new()
-        .route("/api/v1/galleries", post(upsert_gallery))
+    let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
         .route(
             "/api/v1/galleries/{gallery_id}/selections.json",
@@ -72,6 +81,21 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/galleries/{gallery_id}/selections",
             post(submit_selection),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_staff_or_gallery_token,
+        ));
+
+    let protected_routes = Router::new()
+        .route("/api/v1/galleries", post(upsert_gallery))
+        .route(
+            "/api/v1/galleries/{gallery_id}/tokens",
+            get(list_gallery_tokens).post(issue_gallery_token),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/tokens/{token_id}/revoke",
+            post(revoke_gallery_token),
         )
         .route("/api/v1/ai/assist", post(ai_assist))
         .merge(protected_auth_routes())
@@ -85,6 +109,7 @@ pub fn build_router(state: AppState) -> Router {
         ));
 
     public_routes
+        .merge(client_gallery_routes)
         .merge(protected_routes)
         .with_state(state)
         .layer(middleware::from_fn(cors_layer))
@@ -119,7 +144,7 @@ fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &Header
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("content-type, x-requested-with"),
+        HeaderValue::from_static("content-type, x-requested-with, x-gallery-token"),
     );
 }
 
@@ -160,10 +185,26 @@ async fn upsert_gallery(
     Ok((StatusCode::CREATED, Json(saved)))
 }
 
+fn ensure_gallery_scope(
+    scope: Option<&GalleryTokenScope>,
+    gallery_id: &str,
+) -> Result<(), ApiError> {
+    if let Some(token_scope) = scope {
+        if token_scope.gallery_id != gallery_id {
+            return Err(ApiError::Forbidden(
+                "gallery token is not authorized for this gallery".to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 async fn get_gallery(
     State(state): State<AppState>,
     Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
 ) -> Result<Json<GalleryMetadata>, ApiError> {
+    ensure_gallery_scope(scope.as_ref().map(|e| &e.0), &gallery_id)?;
     let gallery = state
         .store
         .get_gallery(&gallery_id)
@@ -175,7 +216,9 @@ async fn get_gallery(
 async fn get_selections_json(
     State(state): State<AppState>,
     Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
 ) -> Result<Json<SelectionsDocument>, ApiError> {
+    ensure_gallery_scope(scope.as_ref().map(|e| &e.0), &gallery_id)?;
     let doc = state
         .store
         .get_selections_document(&gallery_id)
@@ -187,10 +230,97 @@ async fn get_selections_json(
 async fn submit_selection(
     State(state): State<AppState>,
     Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
     Json(req): Json<SubmitSelectionRequest>,
 ) -> Result<(StatusCode, Json<SelectionRecord>), ApiError> {
+    ensure_gallery_scope(scope.as_ref().map(|e| &e.0), &gallery_id)?;
     let saved = state.store.submit_selection(&gallery_id, req).await?;
     Ok((StatusCode::CREATED, Json(saved)))
+}
+
+async fn issue_gallery_token(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    Extension(session): Extension<AuthenticatedSession>,
+    Json(req): Json<IssueGalleryTokenRequest>,
+) -> Result<(StatusCode, Json<IssueGalleryTokenResponse>), ApiError> {
+    if state.store.get_gallery(&gallery_id).await?.is_none() {
+        return Err(ApiError::NotFound(format!(
+            "gallery '{gallery_id}' not found"
+        )));
+    }
+    let ttl_hours = req
+        .expires_in_hours
+        .unwrap_or(DEFAULT_GALLERY_TOKEN_TTL_HOURS);
+    if !(MIN_GALLERY_TOKEN_TTL_HOURS..=MAX_GALLERY_TOKEN_TTL_HOURS).contains(&ttl_hours) {
+        return Err(ApiError::BadRequest(format!(
+            "expires_in_hours must be between {MIN_GALLERY_TOKEN_TTL_HOURS} and {MAX_GALLERY_TOKEN_TTL_HOURS}"
+        )));
+    }
+    let label = req
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if let Some(ref l) = label {
+        if l.chars().count() > MAX_GALLERY_TOKEN_LABEL_LEN {
+            return Err(ApiError::BadRequest(format!(
+                "label must be at most {MAX_GALLERY_TOKEN_LABEL_LEN} characters"
+            )));
+        }
+    }
+
+    let (raw_token, token_hash) = generate_session_token();
+    let expires_at = Utc::now() + Duration::hours(ttl_hours);
+    let record = state
+        .auth
+        .create_gallery_token(
+            &gallery_id,
+            &token_hash,
+            label.as_deref(),
+            expires_at,
+            session.user.user_id,
+        )
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(IssueGalleryTokenResponse {
+            token: raw_token,
+            header_name: GALLERY_TOKEN_HEADER_DISPLAY,
+            token_id: record.token_id,
+            gallery_id: record.gallery_id,
+            label: record.label,
+            expires_at: record.expires_at,
+            created_by: record.created_by,
+            created_at: record.created_at,
+        }),
+    ))
+}
+
+async fn list_gallery_tokens(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+) -> Result<Json<GalleryTokensListResponse>, ApiError> {
+    if state.store.get_gallery(&gallery_id).await?.is_none() {
+        return Err(ApiError::NotFound(format!(
+            "gallery '{gallery_id}' not found"
+        )));
+    }
+    let tokens = state.auth.list_gallery_tokens(&gallery_id).await?;
+    Ok(Json(GalleryTokensListResponse { tokens }))
+}
+
+async fn revoke_gallery_token(
+    State(state): State<AppState>,
+    Path((gallery_id, token_id)): Path<(String, Uuid)>,
+) -> Result<Json<crate::auth::models::GalleryAccessTokenMetadata>, ApiError> {
+    let updated = state
+        .auth
+        .revoke_gallery_token(&gallery_id, token_id)
+        .await?;
+    Ok(Json(updated))
 }
 
 async fn ai_assist(
