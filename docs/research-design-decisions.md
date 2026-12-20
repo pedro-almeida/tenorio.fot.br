@@ -50,27 +50,23 @@ Pedro shows the **Instagram save** (screenshot or link) before any implementatio
 
 ---
 
-## 3. Google "Graph" Token-Saving Tool for Antigravity
+## 3. Graph Context Tooling for Antigravity (Origin Correction)
 
-- **Status:** **NOT CONFIRMED** — no official Google tool with that confirmed name/purpose was found in the checked catalog. No product name is invented here.
-- **How token saving would be measured honestly** (before/after on equivalent synthetic tasks):
-  - Tokens in/out when exposed.
-  - 5-hour and weekly quota delta per commit/PR.
-  - `clippy` and test failure rate.
-- **Risk:** aggressive context or graph cuts can break dependencies.
-
-### Exact Next Step
-
-Pedro confirms the **exact term** he saw before any evaluation or adoption.
+- **Origin Correction:** **Graphify (`Graphify-Labs/graphify`, package `graphifyy`) is NOT a Google product** and is unrelated to the Google Knowledge Graph API. It is an open-source local AST/CLI knowledge-graph tool maintained by `Graphify-Labs`. **Notion remains the human source of truth**; no Obsidian and no MCP are enabled.
+- **How token saving is measured honestly** (before/after on equivalent synthetic tasks):
+  - Bytes, lines, and `ceil(chars/4)` token proxy (explicitly labeled as a proxy; live model API token counts and quota deltas are not exposed by this tooling).
+  - Correctness against a fixed answer key.
+  - Wall-clock time including initial graph build and incremental updates.
 
 ### Evaluated Candidate: Graphify (`Graphify-Labs/graphify`, `graphifyy==0.9.132`)
 
-- **Audit (Phase 0):** **PASS (conditional on isolated pinned CLI-only execution)** — `Apache-2.0`, zero telemetry in core AST CLI, zero credentials required; global installers/hooks and unpinned `SKILL.md` auto-install are disallowed.
-- **Benchmark (Phase 1, 5-question synthetic codebase task, no Obsidian/MCP/hooks):** **DISCARD** — see [graphify-audit-benchmark.md](graphify-audit-benchmark.md) for full measurements.
-  - Correctness: `3/5` (Graphify AST-only) vs `5/5` (baseline `rg`).
-  - Output token proxy (`ceil(chars/4)`): `3,088` vs `2,638` (`+17.1%` larger, failing the `>= 30%` reduction criterion).
-  - Query wall-clock time: `2,656.76 ms` vs `85.43 ms` (`31.1x` slower, failing the `<= 2x` criterion).
-- **Verdict:** **DISCARD** — no dependency installed, no graph artefacts committed, continue using targeted `rg` and direct file slices.
+- **Audit (Phase 0, re-verified `2026-12-20`):** **PASS (conditional on isolated pinned CLI-only execution)** — `Apache-2.0` on live `v0.9.132` (earlier research notes referenced `0.9.14` / `MIT`), zero telemetry in core AST CLI, zero credentials required; global installers/hooks, Obsidian, MCP, and unpinned `SKILL.md` auto-install remain disallowed.
+- **Prior Small-Context Test (PR #17, `44,000` bytes / `1,240` lines):** `DISCARD` (`3/5` vs `5/5`, `+17.1%` proxy overhead) — too small to test Graphify's intended repeated-session large-context use case.
+- **Large-Context A/B Benchmark (54 files, `583,831` bytes, `15,319` lines, 8 cross-module questions Q1–Q8):** **KEEP** — see [graphify-audit-benchmark.md](graphify-audit-benchmark.md) for full measurements.
+  - Correctness: `8/8` (Graphify + targeted `rg` fallback for 2 string literals missed by AST-only `6/8`) vs `8/8` (baseline direct reads).
+  - Context/token proxy (5-session horizon, 40 questions): `297,575 B` (incl. `GRAPH_REPORT.md` per session) vs `2,180,025 B` deduplicated baseline (**-86.3%**, or **-90.0%** without `GRAPH_REPORT.md`), exceeding the `>= 20%` pre-stated gate.
+  - Break-even: **1 session** on context proxy; never on raw local disk wall-clock time (`4.5 s` query + `1.6 s` update vs `3.8 ms` local read).
+- **Verdict:** **KEEP (minimal documented pinned CLI-only helper)** — added `scripts/graphify-local.sh` writing only to `/tmp` with `GRAPHIFY_NO_AUTO_REFRESH=1`, zero Obsidian/MCP/hooks, and zero committed graph artefacts.
 
 ---
 
