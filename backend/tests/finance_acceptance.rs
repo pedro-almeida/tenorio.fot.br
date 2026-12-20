@@ -26,6 +26,7 @@ use tenorio_zorya_backend::finance::models::{
 };
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
 use tenorio_zorya_backend::finance::store::InMemoryFinanceStore;
+use tenorio_zorya_backend::jobs::store::InMemoryJobStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
 use tenorio_zorya_backend::store::InMemoryGalleryStore;
@@ -374,6 +375,7 @@ async fn in_memory_hedla_finance_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -387,6 +389,7 @@ async fn hedla_finance_ai_suggestions_gate_and_pluggability() {
     let disabled_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -408,6 +411,7 @@ async fn hedla_finance_ai_suggestions_gate_and_pluggability() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -427,6 +431,7 @@ async fn hedla_finance_ai_suggestions_gate_and_pluggability() {
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockFinanceAiProvider),
@@ -471,6 +476,7 @@ async fn postgres_hedla_finance_flow() {
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(PgFinanceStore::new(pool)),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),

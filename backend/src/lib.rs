@@ -11,6 +11,7 @@ pub mod ai;
 pub mod booking;
 pub mod error;
 pub mod finance;
+pub mod jobs;
 pub mod models;
 pub mod routes;
 pub mod store;

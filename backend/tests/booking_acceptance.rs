@@ -26,6 +26,7 @@ use tenorio_zorya_backend::booking::models::{
 use tenorio_zorya_backend::booking::postgres::PgBookingStore;
 use tenorio_zorya_backend::booking::store::InMemoryBookingStore;
 use tenorio_zorya_backend::finance::store::InMemoryFinanceStore;
+use tenorio_zorya_backend::jobs::store::InMemoryJobStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
 use tenorio_zorya_backend::store::InMemoryGalleryStore;
@@ -497,6 +498,7 @@ async fn in_memory_mistse_booking_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -510,6 +512,7 @@ async fn mistse_booking_ai_suggestions_gate_and_pluggability() {
     let disabled_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -531,6 +534,7 @@ async fn mistse_booking_ai_suggestions_gate_and_pluggability() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -549,6 +553,7 @@ async fn mistse_booking_ai_suggestions_gate_and_pluggability() {
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockBookingAiProvider),
@@ -584,7 +589,7 @@ async fn postgres_mistse_booking_flow() {
     gallery_store.migrate().await.expect("run migrations");
 
     sqlx::query(
-        "TRUNCATE TABLE booking_reservations, booking_availability_windows, booking_resources",
+        "TRUNCATE TABLE booking_reservations, booking_availability_windows, booking_resources CASCADE",
     )
     .execute(&pool)
     .await
@@ -593,6 +598,7 @@ async fn postgres_mistse_booking_flow() {
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
         booking: Arc::new(PgBookingStore::new(pool)),
+        jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),

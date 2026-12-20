@@ -23,6 +23,8 @@ use crate::booking::store::BookingStore;
 use crate::error::ApiError;
 use crate::finance::routes::finance_routes;
 use crate::finance::store::FinanceStore;
+use crate::jobs::routes::job_routes;
+use crate::jobs::store::JobStore;
 use crate::models::{
     GalleryMetadata, SelectionRecord, SelectionsDocument, SubmitSelectionRequest,
     UpsertGalleryRequest,
@@ -36,6 +38,7 @@ pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
     pub booking: Arc<dyn BookingStore>,
     pub finance: Arc<dyn FinanceStore>,
+    pub jobs: Arc<dyn JobStore>,
     pub study: Arc<dyn StudyStore>,
     pub ai: Arc<dyn AiProvider>,
     pub ai_enabled: bool,
@@ -63,6 +66,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/ai/assist", post(ai_assist))
         .merge(booking_routes())
         .merge(finance_routes())
+        .merge(job_routes())
         .merge(study_routes())
         .with_state(state)
         .layer(middleware::from_fn(cors_layer))
