@@ -28,6 +28,7 @@ use tenorio_zorya_backend::finance::store::InMemoryFinanceStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
 use tenorio_zorya_backend::store::InMemoryGalleryStore;
+use tenorio_zorya_backend::study::store::InMemoryStudyStore;
 
 struct MockFinanceAiProvider;
 
@@ -372,6 +373,7 @@ async fn in_memory_hedla_finance_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
         ai_enabled: false,
     });
@@ -383,6 +385,7 @@ async fn hedla_finance_ai_suggestions_gate_and_pluggability() {
     let disabled_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
         ai_enabled: false,
     });
@@ -402,6 +405,7 @@ async fn hedla_finance_ai_suggestions_gate_and_pluggability() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
         ai_enabled: true,
     });
@@ -419,6 +423,7 @@ async fn hedla_finance_ai_suggestions_gate_and_pluggability() {
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockFinanceAiProvider),
         ai_enabled: true,
     });
@@ -461,6 +466,7 @@ async fn postgres_hedla_finance_flow() {
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
         finance: Arc::new(PgFinanceStore::new(pool)),
+        study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
         ai_enabled: false,
     });

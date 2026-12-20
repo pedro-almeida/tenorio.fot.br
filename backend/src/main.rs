@@ -14,6 +14,7 @@ use tenorio_zorya_backend::ai::build_provider_from_env;
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
+use tenorio_zorya_backend::study::postgres::PgStudyStore;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -27,13 +28,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     let store = PgGalleryStore::new(pool.clone());
     store.migrate().await?;
-    let finance = PgFinanceStore::new(pool);
+    let finance = PgFinanceStore::new(pool.clone());
+    let study = PgStudyStore::new(pool);
 
     let ai = build_provider_from_env()?;
     let ai_enabled = tenorio_zorya_backend::ai::ai_enabled_from_env();
     let app = build_router(AppState {
         store: Arc::new(store),
         finance: Arc::new(finance),
+        study: Arc::new(study),
         ai,
         ai_enabled,
     });
