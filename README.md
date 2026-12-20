@@ -115,6 +115,23 @@ All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zer
 - `#form-orcamento` validates required fields (`nome`, `tipo`, `cidade`) and opens WhatsApp (`wa.me/558881260225`) with a pre-filled `pt-BR` message.
 - If the browser blocks pop-ups (`window.open` returns `null`), `#form-aviso` renders a safe clickable `wa.me` fallback link via `document.createElement`, alongside one-click clipboard copy (`#btn-copiar`).
 
+## Documentation
+
+- [`docs/research-design-decisions.md`](docs/research-design-decisions.md) — Settled research & design decisions, unconfirmed items, and exact next steps (documentation only; no invented balances, prices, or quality claims).
+- [`docs/painel-local.md`](docs/painel-local.md) — Local operational dashboard usage guide (`painel.html`).
+- [`docs/reversa-audit.md`](docs/reversa-audit.md) — Read-only Reversa audit (not installed, not executed).
+
+## Credits
+
+Visible credit follows Pedro's approved honest-credit rule:
+
+- **Pedro Tenório** — Direction and approval.
+- **Antigravity** — Already appears in commits.
+- **Gemini** — Needs no separate credit because Gemini and Antigravity are the same Google house.
+- **Obi-Two** (coordination/review) and **Groq** (second opinion) — Credited only where there was real participation in that slice.
+
+Integrity rules: no fake accounts, no invented e-mails, no rewriting old history, and no `Co-Authored-By` trailers with invented identities. Any future commit credit follows this rule without fabricating identities.
+
 ## Review Before Merge or Deploy
 
 All diffs, plans, and external sends must pass [`.agents/agents/immanuel-kant.md`](.agents/agents/immanuel-kant.md) and Pedro's explicit approval before merging to `main`, altering `CNAME`/DNS, or deploying.
