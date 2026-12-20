@@ -7,6 +7,38 @@
 @llm-design: Provides accessible selection states, clear empty/loading/error panels, and monospace selections.json inspector.
 */
 
+.auth-section {
+  margin-top: 21px;
+  padding: 21px;
+  border: 1px solid #111111;
+  background: #f5f5f5;
+}
+
+.auth-title {
+  margin: 0 0 8px 0;
+}
+
+.auth-login-form {
+  margin-top: 13px;
+}
+
+.session-bar {
+  margin-top: 13px;
+  padding: 13px;
+  border: 1px solid #111111;
+  background: #ffffff;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+}
+
+.session-user-label {
+  margin: 0;
+  font-weight: 700;
+}
+
 .gallery-intro {
   border-bottom: 1px solid var(--line);
 }

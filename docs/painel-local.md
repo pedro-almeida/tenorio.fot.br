@@ -65,12 +65,16 @@
 - Svitlo note and study-card creation forms.
 - Mistse resource creation forms.
 
-## Running Locally
+## Running Locally (Authenticated)
 
-1. Start the existing local backend (e.g. listening on `http://127.0.0.1:8080`). Keep `AI_ASSIST_ENABLED` disabled (default).
-2. Serve the repository root over HTTP (e.g. `python3 -m http.server 8000`) and open `http://127.0.0.1:8000/painel.html`.
-3. Click **Carregar painel** to load health, jobs, resources, reservations, study queue, and finance summary.
-4. Use synthetic identifiers only (e.g. `syn-job-004`, `syn-holder-01`, `syn-gallery-demo`). Never enter personal, client, or work data.
+1. Start the local backend (`http://127.0.0.1:8080`). Keep `AI_ASSIST_ENABLED` disabled (default).
+2. On first run, bootstrap the first `owner` account using `AUTH_BOOTSTRAP_TOKEN` (via `POST /api/v1/auth/bootstrap`) or `AUTH_BOOTSTRAP_USERNAME` + `AUTH_BOOTSTRAP_PASSWORD_HASH` (see `backend/README.md` for placeholder examples). Bootstrap is disabled once an owner exists.
+3. Serve the repository root over HTTP (e.g. `python3 -m http.server 8000`) and open `http://127.0.0.1:8000/painel.html` (or `galeria.html`).
+4. Sign in with your local account via the **Autenticação local** form. Operational panels remain hidden until authenticated. The browser sends `credentials: 'include'` and `X-Requested-With: tenorio-ui` on all writes.
+5. Click **Carregar painel** to load health, jobs, resources, reservations, study queue, and finance summary.
+6. Use synthetic identifiers only (e.g. `syn-job-004`, `syn-holder-01`, `syn-gallery-demo`). Never enter personal, client, or work data.
+
+> **Pending security follow-up:** External client access to `galeria.html` is currently closed behind staff authentication. A **per-gallery client token (hashed, expiring)** is planned as the next security slice before sharing any gallery link with clients.
 
 ## Verification Commands
 

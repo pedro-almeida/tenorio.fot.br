@@ -1,0 +1,192 @@
+/*
+[PT-BR]: Middleware de autenticação por cookie HttpOnly, proteção CSRF, RBAC e limitador de taxa de login.
+[EN-GB]: HttpOnly cookie authentication middleware, CSRF protection, RBAC enforcement, and login rate limiter.
+[AI-CTX]:
+@llm-context: Auth middleware and rate limiter at backend/src/auth/middleware.rs.
+@llm-invariant: Denies unauthenticated requests with 401, missing CSRF header on writes with 403, and insufficient role with 403.
+@llm-security: Enforces SameSite=Lax HttpOnly cookies (Secure when configured), expiry, revocation, and active user flag.
+*/
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method};
+use axum::middleware::Next;
+use axum::response::Response;
+use chrono::{DateTime, Duration, Utc};
+
+use crate::auth::models::{AuthenticatedSession, Role};
+use crate::auth::password::hash_session_token;
+use crate::error::ApiError;
+use crate::routes::AppState;
+
+pub const SESSION_COOKIE_NAME: &str = "tenorio_session";
+pub const CSRF_HEADER_NAME: &str = "x-requested-with";
+
+#[derive(Debug, Clone)]
+struct FailedAttemptWindow {
+    count: u32,
+    window_start: DateTime<Utc>,
+    locked_until: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Default)]
+pub struct LoginRateLimiter {
+    inner: Arc<Mutex<HashMap<String, FailedAttemptWindow>>>,
+}
+
+impl LoginRateLimiter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn check_locked(&self, username: &str, now: DateTime<Utc>) -> Result<(), ApiError> {
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|_| ApiError::Internal("rate limiter lock poisoned".to_string()))?;
+        if let Some(entry) = map.get(username) {
+            if let Some(locked_until) = entry.locked_until {
+                if now < locked_until {
+                    return Err(ApiError::TooManyRequests(
+                        "too many failed login attempts; try again later".to_string(),
+                    ));
+                }
+                map.remove(username);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn record_failure(
+        &self,
+        username: &str,
+        now: DateTime<Utc>,
+        max_attempts: u32,
+        lockout_seconds: i64,
+    ) {
+        if let Ok(mut map) = self.inner.lock() {
+            let window = Duration::seconds(lockout_seconds);
+            let entry = map
+                .entry(username.to_string())
+                .or_insert(FailedAttemptWindow {
+                    count: 0,
+                    window_start: now,
+                    locked_until: None,
+                });
+            if now.signed_duration_since(entry.window_start) > window {
+                entry.count = 0;
+                entry.window_start = now;
+                entry.locked_until = None;
+            }
+            entry.count = entry.count.saturating_add(1);
+            if entry.count >= max_attempts {
+                entry.locked_until = Some(now + window);
+            }
+        }
+    }
+
+    pub fn clear(&self, username: &str) {
+        if let Ok(mut map) = self.inner.lock() {
+            map.remove(username);
+        }
+    }
+}
+
+pub fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
+    let cookie_header = headers.get(header::COOKIE)?.to_str().ok()?;
+    for part in cookie_header.split(';') {
+        let trimmed = part.trim();
+        if let Some((name, value)) = trimmed.split_once('=') {
+            if name.trim() == SESSION_COOKIE_NAME {
+                let token = value.trim();
+                if !token.is_empty() {
+                    return Some(token.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn build_session_cookie(token: &str, max_age_secs: i64, secure: bool) -> HeaderValue {
+    let secure_attr = if secure { "; Secure" } else { "" };
+    let value = format!(
+        "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}{secure_attr}"
+    );
+    HeaderValue::from_str(&value).unwrap_or_else(|_| {
+        HeaderValue::from_static("tenorio_session=; HttpOnly; Path=/; Max-Age=0")
+    })
+}
+
+pub fn build_clear_cookie(secure: bool) -> HeaderValue {
+    let secure_attr = if secure { "; Secure" } else { "" };
+    let value =
+        format!("{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure_attr}");
+    HeaderValue::from_str(&value).unwrap_or_else(|_| {
+        HeaderValue::from_static("tenorio_session=; HttpOnly; Path=/; Max-Age=0")
+    })
+}
+
+pub async fn require_auth_and_rbac(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let raw_token = extract_session_cookie(req.headers())
+        .ok_or_else(|| ApiError::Unauthorized("authentication required".to_string()))?;
+    let token_hash = hash_session_token(&raw_token);
+    let (session, user) = state
+        .auth
+        .get_session_with_user(&token_hash)
+        .await?
+        .ok_or_else(|| ApiError::Unauthorized("authentication required".to_string()))?;
+
+    let now = Utc::now();
+    if session.revoked_at.is_some() || session.expires_at <= now || !user.active {
+        return Err(ApiError::Unauthorized(
+            "authentication required".to_string(),
+        ));
+    }
+
+    state.auth.touch_session(session.session_id, now).await?;
+
+    let method = req.method().clone();
+    let is_safe_method = matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
+
+    // CSRF protection: state-changing cookie-authenticated requests must include X-Requested-With.
+    if !is_safe_method {
+        let has_csrf_header = req
+            .headers()
+            .get(CSRF_HEADER_NAME)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+        if !has_csrf_header {
+            return Err(ApiError::Forbidden(
+                "missing required X-Requested-With header".to_string(),
+            ));
+        }
+    }
+
+    let path = req.uri().path().to_string();
+    let is_auth_self_route = path == "/api/v1/auth/me" || path == "/api/v1/auth/logout";
+
+    if path.starts_with("/api/v1/users") {
+        if user.role != Role::Owner {
+            return Err(ApiError::Forbidden(
+                "owner role required for user management".to_string(),
+            ));
+        }
+    } else if !is_auth_self_route && !is_safe_method && user.role == Role::Viewer {
+        return Err(ApiError::Forbidden("viewer role is read-only".to_string()));
+    }
+
+    req.extensions_mut().insert(AuthenticatedSession {
+        session_id: session.session_id,
+        user,
+    });
+
+    Ok(next.run(req).await)
+}

@@ -1,0 +1,195 @@
+/*
+[PT-BR]: Modelos de dados de autenticação, papéis RBAC (owner/member/viewer), sessões e configuração via ambiente.
+[EN-GB]: Authentication data models, RBAC roles (owner/member/viewer), sessions, and environment-based configuration.
+[AI-CTX]:
+@llm-context: Auth models at backend/src/auth/models.rs.
+@llm-invariant: UserPublic never includes password_hash; Role is strictly owner, member, or viewer.
+@llm-security: Reads AuthConfig exclusively from environment variables with safe defaults and zero hardcoded secrets.
+*/
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Owner,
+    Member,
+    Viewer,
+}
+
+impl Role {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Role::Owner => "owner",
+            Role::Member => "member",
+            Role::Viewer => "viewer",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "owner" => Some(Role::Owner),
+            "member" => Some(Role::Member),
+            "viewer" => Some(Role::Viewer),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct UserRecord {
+    pub user_id: Uuid,
+    pub username: String,
+    pub password_hash: String,
+    pub role: Role,
+    pub active: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl UserRecord {
+    pub fn to_public(&self) -> UserPublic {
+        UserPublic {
+            user_id: self.user_id,
+            username: self.username.clone(),
+            role: self.role,
+            active: self.active,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UserPublic {
+    pub user_id: Uuid,
+    pub username: String,
+    pub role: Role,
+    pub active: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionRecord {
+    pub session_id: Uuid,
+    pub user_id: Uuid,
+    pub token_hash: String,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+    pub revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuthenticatedSession {
+    pub session_id: Uuid,
+    pub user: UserPublic,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BootstrapRequest {
+    pub setup_token: String,
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LoginResponse {
+    pub user: UserPublic,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MeResponse {
+    pub user: UserPublic,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateUserRequest {
+    pub username: String,
+    pub password: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ResetPasswordRequest {
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UsersListResponse {
+    pub users: Vec<UserPublic>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuthConfig {
+    pub cookie_secure: bool,
+    pub session_ttl_seconds: i64,
+    pub bootstrap_token: Option<String>,
+    pub max_login_attempts: u32,
+    pub lockout_seconds: i64,
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            cookie_secure: false,
+            session_ttl_seconds: 28_800, // 8 hours
+            bootstrap_token: None,
+            max_login_attempts: 5,
+            lockout_seconds: 300, // 5 minutes
+        }
+    }
+}
+
+impl AuthConfig {
+    pub fn from_env() -> Self {
+        let cookie_secure = std::env::var("AUTH_COOKIE_SECURE")
+            .ok()
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false)
+            || std::env::var("APP_ENV")
+                .ok()
+                .map(|v| v.trim().eq_ignore_ascii_case("production"))
+                .unwrap_or(false);
+
+        let session_ttl_seconds = std::env::var("AUTH_SESSION_TTL_SECONDS")
+            .ok()
+            .and_then(|v| v.trim().parse::<i64>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(28_800);
+
+        let bootstrap_token = std::env::var("AUTH_BOOTSTRAP_TOKEN")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let max_login_attempts = std::env::var("AUTH_MAX_LOGIN_ATTEMPTS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(5);
+
+        let lockout_seconds = std::env::var("AUTH_LOCKOUT_SECONDS")
+            .ok()
+            .and_then(|v| v.trim().parse::<i64>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(300);
+
+        Self {
+            cookie_secure,
+            session_ttl_seconds,
+            bootstrap_token,
+            max_login_attempts,
+            lockout_seconds,
+        }
+    }
+}

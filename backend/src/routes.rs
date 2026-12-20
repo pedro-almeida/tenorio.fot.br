@@ -18,6 +18,10 @@ use axum::{Json, Router};
 use serde::Serialize;
 
 use crate::ai::{AiProvider, AiRequest, AiResponse};
+use crate::auth::middleware::{require_auth_and_rbac, LoginRateLimiter};
+use crate::auth::models::AuthConfig;
+use crate::auth::routes::{protected_auth_routes, public_auth_routes};
+use crate::auth::store::AuthStore;
 use crate::booking::routes::booking_routes;
 use crate::booking::store::BookingStore;
 use crate::error::ApiError;
@@ -40,6 +44,9 @@ pub struct AppState {
     pub finance: Arc<dyn FinanceStore>,
     pub jobs: Arc<dyn JobStore>,
     pub study: Arc<dyn StudyStore>,
+    pub auth: Arc<dyn AuthStore>,
+    pub auth_config: AuthConfig,
+    pub login_limiter: LoginRateLimiter,
     pub ai: Arc<dyn AiProvider>,
     pub ai_enabled: bool,
 }
@@ -51,8 +58,11 @@ struct HealthResponse {
 }
 
 pub fn build_router(state: AppState) -> Router {
-    Router::new()
+    let public_routes = Router::new()
         .route("/health", get(health))
+        .merge(public_auth_routes());
+
+    let protected_routes = Router::new()
         .route("/api/v1/galleries", post(upsert_gallery))
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
         .route(
@@ -64,18 +74,29 @@ pub fn build_router(state: AppState) -> Router {
             post(submit_selection),
         )
         .route("/api/v1/ai/assist", post(ai_assist))
+        .merge(protected_auth_routes())
         .merge(booking_routes())
         .merge(finance_routes())
         .merge(job_routes())
         .merge(study_routes())
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_auth_and_rbac,
+        ));
+
+    public_routes
+        .merge(protected_routes)
         .with_state(state)
         .layer(middleware::from_fn(cors_layer))
 }
 
 fn is_allowed_origin(origin: &str) -> bool {
+    if origin == "*" {
+        return false;
+    }
     if let Ok(configured) = std::env::var("CORS_ALLOW_ORIGIN") {
         let trimmed = configured.trim();
-        if !trimmed.is_empty() && origin == trimmed {
+        if !trimmed.is_empty() && trimmed != "*" && origin == trimmed {
             return true;
         }
     }
@@ -87,14 +108,18 @@ fn is_allowed_origin(origin: &str) -> bool {
 
 fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &HeaderValue) {
     headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin_value.clone());
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_CREDENTIALS,
+        HeaderValue::from_static("true"),
+    );
     headers.insert(header::VARY, HeaderValue::from_static("Origin"));
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static("GET, POST, PUT, OPTIONS"),
+        HeaderValue::from_static("GET, POST, PUT, PATCH, DELETE, OPTIONS"),
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("content-type"),
+        HeaderValue::from_static("content-type, x-requested-with"),
     );
 }
 

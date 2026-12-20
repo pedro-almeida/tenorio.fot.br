@@ -636,11 +636,19 @@
       if (!cleanBase) {
         throw new Error('Informe a URL da API local (ex.: http://127.0.0.1:8080).');
       }
+      const method = String((options && options.method) || 'GET').toUpperCase();
+      const baseHeaders = { 'content-type': 'application/json' };
+      if (method !== 'GET' && method !== 'HEAD') {
+        baseHeaders['X-Requested-With'] = 'tenorio-ui';
+      }
+      const headers = { ...baseHeaders, ...((options && options.headers) || {}) };
+
       let response;
       try {
         response = await doFetch(`${cleanBase}${path}`, {
-          headers: { 'content-type': 'application/json' },
-          ...options
+          credentials: 'include',
+          ...options,
+          headers
         });
       } catch (_err) {
         throw new Error('Falha de conexão com o backend local. Verifique se a API está em execução e tente novamente.');
@@ -683,6 +691,18 @@
       baseUrl: cleanBase,
       checkHealth() {
         return requestJson('/health', { method: 'GET' });
+      },
+      getMe() {
+        return requestJson('/api/v1/auth/me', { method: 'GET' });
+      },
+      login(username, password) {
+        return requestJson('/api/v1/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: String(username || ''), password: String(password || '') })
+        });
+      },
+      logout() {
+        return requestJson('/api/v1/auth/logout', { method: 'POST' });
       },
       listJobs(params) {
         return requestJson(`/api/v1/jobs${buildQueryString(params)}`, { method: 'GET' });
@@ -1040,6 +1060,80 @@
     const dateInput = doc.getElementById('dashboard-date');
     const monthInput = doc.getElementById('dashboard-month');
     const healthStatus = doc.getElementById('health-status');
+
+    const authSection = doc.getElementById('auth-section');
+    const loginForm = doc.getElementById('login-form');
+    const loginUsername = doc.getElementById('login-username');
+    const loginPassword = doc.getElementById('login-password');
+    const loginError = doc.getElementById('login-error');
+    const loginErrorText = doc.getElementById('login-error-text');
+    const sessionBar = doc.getElementById('session-bar');
+    const sessionUserLabel = doc.getElementById('session-user-label');
+    const btnLogout = doc.getElementById('btn-logout');
+    const dashboardWorkspace = doc.getElementById('dashboard-workspace');
+
+    function setAuthUiState(user, message) {
+      if (user) {
+        if (authSection) authSection.hidden = true;
+        if (sessionBar) sessionBar.hidden = false;
+        if (dashboardWorkspace) dashboardWorkspace.hidden = false;
+        if (sessionUserLabel) {
+          sessionUserLabel.textContent = `Sessão ativa: ${user.username} (${user.role})`;
+        }
+        if (loginError) loginError.hidden = true;
+      } else {
+        if (authSection) authSection.hidden = false;
+        if (sessionBar) sessionBar.hidden = true;
+        if (dashboardWorkspace) dashboardWorkspace.hidden = true;
+        if (sessionUserLabel) sessionUserLabel.textContent = '';
+        if (message && loginError && loginErrorText) {
+          loginErrorText.textContent = message;
+          loginError.hidden = false;
+        } else if (loginError) {
+          loginError.hidden = true;
+        }
+      }
+    }
+
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const api = createDashboardApiClient(apiBaseInput ? apiBaseInput.value : '');
+        const username = loginUsername ? loginUsername.value.trim() : '';
+        const password = loginPassword ? loginPassword.value : '';
+        try {
+          const data = await api.login(username, password);
+          if (loginPassword) loginPassword.value = '';
+          setAuthUiState(data && data.user ? data.user : null, '');
+        } catch (err) {
+          setAuthUiState(null, err && err.message ? err.message : 'Falha ao autenticar.');
+        }
+      });
+    }
+
+    if (btnLogout) {
+      btnLogout.addEventListener('click', async () => {
+        const api = createDashboardApiClient(apiBaseInput ? apiBaseInput.value : '');
+        try {
+          await api.logout();
+        } catch (_err) {
+          // Always return UI to logged-out state even if session already expired.
+        }
+        setAuthUiState(null, '');
+      });
+    }
+
+    // Check existing session on load without exposing operational panels while unauthenticated.
+    (async () => {
+      if (!authSection || !dashboardWorkspace) return;
+      const api = createDashboardApiClient(apiBaseInput ? apiBaseInput.value : '');
+      try {
+        const data = await api.getMe();
+        setAuthUiState(data && data.user ? data.user : null, '');
+      } catch (_err) {
+        setAuthUiState(null, '');
+      }
+    })();
 
     const jobsMeta = doc.getElementById('jobs-meta');
     const jobsStateFilter = doc.getElementById('jobs-state-filter');

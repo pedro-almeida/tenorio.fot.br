@@ -8,6 +8,7 @@
 */
 
 pub mod ai;
+pub mod auth;
 pub mod booking;
 pub mod error;
 pub mod finance;

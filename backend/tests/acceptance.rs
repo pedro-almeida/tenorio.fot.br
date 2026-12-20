@@ -49,13 +49,42 @@ impl AiProvider for MockCustomProvider {
     }
 }
 
+const TEST_SESSION_TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+async fn test_auth_store() -> Arc<dyn tenorio_zorya_backend::auth::store::AuthStore> {
+    let store = tenorio_zorya_backend::auth::store::InMemoryAuthStore::new();
+    let user = <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_user(
+        &store,
+        "syn-test-member",
+        "$argon2id$v=19$m=19456,t=2,p=1$YWFhYWFhYWFhYWFhYWFhYQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        tenorio_zorya_backend::auth::models::Role::Member,
+    )
+    .await
+    .expect("seed synthetic test user");
+    let token_hash = tenorio_zorya_backend::auth::password::hash_session_token(TEST_SESSION_TOKEN);
+    let expires_at = chrono::Utc::now() + chrono::Duration::hours(1);
+    <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_session(
+        &store,
+        user.user_id,
+        &token_hash,
+        expires_at,
+    )
+    .await
+    .expect("seed synthetic test session");
+    Arc::new(store)
+}
+
 async fn send_json(
     app: &axum::Router,
     method: &str,
     uri: &str,
     payload: Option<Value>,
 ) -> (StatusCode, Value) {
-    let builder = Request::builder().method(method).uri(uri);
+    let builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("cookie", format!("tenorio_session={TEST_SESSION_TOKEN}"))
+        .header("x-requested-with", "tenorio-test");
     let request = match payload {
         Some(body) => builder
             .header("content-type", "application/json")
@@ -196,6 +225,9 @@ async fn in_memory_zorya_selections_flow() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
     run_zorya_flow_assertions(&app, "syn-gallery-001").await;
@@ -213,6 +245,9 @@ async fn ai_assist_is_disabled_by_default() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
 
@@ -243,6 +278,9 @@ async fn cors_allows_localhost_preflight_and_headers() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
 
@@ -272,6 +310,9 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: true,
     });
     let (status, body) = send_json(
@@ -291,6 +332,9 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockCustomProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: true,
     });
     let (status, body) = send_json(
@@ -352,6 +396,9 @@ async fn postgres_zorya_selections_flow() {
         finance: Arc::new(PgFinanceStore::new(pool)),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
     run_zorya_flow_assertions(&app, &gallery_id).await;
