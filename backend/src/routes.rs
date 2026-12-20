@@ -9,8 +9,10 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Request, State};
+use axum::http::{header, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
@@ -27,17 +29,20 @@ use crate::store::GalleryStore;
 pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
     pub ai: Arc<dyn AiProvider>,
+    pub ai_enabled: bool,
 }
 
 #[derive(Serialize)]
 struct HealthResponse {
     status: &'static str,
+    ai_enabled: bool,
 }
 
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api/v1/galleries", post(upsert_gallery))
+        .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
         .route(
             "/api/v1/galleries/{gallery_id}/selections.json",
             get(get_selections_json),
@@ -48,10 +53,62 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/ai/assist", post(ai_assist))
         .with_state(state)
+        .layer(middleware::from_fn(cors_layer))
 }
 
-async fn health() -> Json<HealthResponse> {
-    Json(HealthResponse { status: "ok" })
+fn is_allowed_origin(origin: &str) -> bool {
+    if let Ok(configured) = std::env::var("CORS_ALLOW_ORIGIN") {
+        let trimmed = configured.trim();
+        if !trimmed.is_empty() && origin == trimmed {
+            return true;
+        }
+    }
+    origin.starts_with("http://127.0.0.1:")
+        || origin == "http://127.0.0.1"
+        || origin.starts_with("http://localhost:")
+        || origin == "http://localhost"
+}
+
+fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &HeaderValue) {
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin_value.clone());
+    headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("content-type"),
+    );
+}
+
+async fn cors_layer(req: Request, next: Next) -> Response {
+    let allowed_origin = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok().map(|s| (s.to_string(), value.clone())))
+        .and_then(|(s, value)| is_allowed_origin(&s).then_some(value));
+
+    if req.method() == Method::OPTIONS {
+        let mut response = StatusCode::NO_CONTENT.into_response();
+        if let Some(origin_value) = allowed_origin {
+            apply_cors_headers(response.headers_mut(), &origin_value);
+        }
+        return response;
+    }
+
+    let mut response = next.run(req).await;
+    if let Some(origin_value) = allowed_origin {
+        apply_cors_headers(response.headers_mut(), &origin_value);
+    }
+    response
+}
+
+async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok",
+        ai_enabled: state.ai_enabled,
+    })
 }
 
 async fn upsert_gallery(
@@ -60,6 +117,18 @@ async fn upsert_gallery(
 ) -> Result<(StatusCode, Json<GalleryMetadata>), ApiError> {
     let saved = state.store.upsert_gallery(req).await?;
     Ok((StatusCode::CREATED, Json(saved)))
+}
+
+async fn get_gallery(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+) -> Result<Json<GalleryMetadata>, ApiError> {
+    let gallery = state
+        .store
+        .get_gallery(&gallery_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("gallery '{gallery_id}' not found")))?;
+    Ok(Json(gallery))
 }
 
 async fn get_selections_json(
@@ -87,6 +156,11 @@ async fn ai_assist(
     State(state): State<AppState>,
     Json(req): Json<AiRequest>,
 ) -> Result<Json<AiResponse>, ApiError> {
+    if !state.ai_enabled {
+        return Err(ApiError::Forbidden(
+            "AI assistant is disabled by default; set AI_ASSIST_ENABLED=true to enable".to_string(),
+        ));
+    }
     let resp = state
         .ai
         .complete(req)

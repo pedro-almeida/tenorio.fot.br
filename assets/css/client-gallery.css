@@ -1,0 +1,264 @@
+/*
+[PT-BR]: Estilos Modelo B preto e branco para a página galeria.html (seleção do cliente, estados explícitos e gate de IA).
+[EN-GB]: Modelo B black-and-white styles for galeria.html (client selection grid, explicit states, and AI gate).
+[AI-CTX]:
+@llm-context: Page-specific stylesheet at assets/css/client-gallery.css loaded after assets/css/style.css.
+@llm-invariant: Reuses pure black/white palette tokens and Fibonacci spacing (--sp-1..--sp-8) with zero border-radius bloat and zero horizontal overflow.
+@llm-design: Provides accessible selection states, clear empty/loading/error panels, and monospace selections.json inspector.
+*/
+
+.gallery-intro {
+  border-bottom: 1px solid var(--line);
+}
+
+.gallery-config-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-5);
+  padding: var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.gallery-config-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.gallery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.gallery-meta {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-muted);
+}
+
+.selection-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  font-size: 0.95rem;
+}
+
+.state-box {
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  margin-bottom: var(--sp-5);
+}
+
+.state-box p {
+  margin: 0 0 var(--sp-2);
+}
+
+.state-box p:last-child {
+  margin-bottom: 0;
+}
+
+.state-error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: #ffffff;
+}
+
+.state-loading {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.client-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.gallery-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: var(--sp-3);
+  gap: var(--sp-3);
+}
+
+.gallery-card.is-selected {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+}
+
+.synthetic-frame {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--surface),
+    var(--surface) 8px,
+    var(--surface-strong) 8px,
+    var(--surface-strong) 16px
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  color: var(--ink);
+  text-align: center;
+  padding: var(--sp-3);
+}
+
+.synthetic-frame-id {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+
+.synthetic-frame-tag {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.gallery-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.gallery-card-filename {
+  font-weight: 700;
+  font-size: 0.95rem;
+  word-break: break-word;
+}
+
+.gallery-card-label {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.gallery-select-btn {
+  width: 100%;
+}
+
+.selection-form {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  max-width: none;
+  min-width: 18px;
+  min-height: 18px;
+  margin-top: 2px;
+  accent-color: var(--ink);
+}
+
+.result-panel {
+  border: 1px solid var(--line-strong);
+  padding: var(--sp-5);
+  background: var(--bg);
+}
+
+.result-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-5);
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.result-meta dt {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.result-meta dd {
+  margin: var(--sp-1) 0 0;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.result-json-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.result-json-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.json-viewer {
+  margin: 0;
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  max-width: 100%;
+}
+
+.ai-gate-toggle {
+  margin-bottom: var(--sp-4);
+}
+
+.ai-gate-panel {
+  padding: var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.ai-gate-status {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ai-gate-form {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.footer-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}

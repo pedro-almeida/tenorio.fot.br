@@ -184,3 +184,10 @@ pub fn build_provider_from_env() -> Result<Arc<dyn AiProvider>, AiError> {
         other => Err(AiError::Config(format!("unsupported AI_PROVIDER: {other}"))),
     }
 }
+
+pub fn ai_enabled_from_env() -> bool {
+    match std::env::var("AI_ASSIST_ENABLED") {
+        Ok(value) => matches!(value.trim().to_ascii_lowercase().as_str(), "true" | "1"),
+        Err(_) => false,
+    }
+}
