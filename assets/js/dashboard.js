@@ -155,6 +155,149 @@
     return detail;
   }
 
+  /*
+  [PT-BR]: Helpers puros de conversão de data/hora, montagem de payloads e formatação de erros 404/409 para escrita no Svitanok e Mistse.
+  [EN-GB]: Pure helpers for timestamp conversion, payload building, and 404/409 error formatting for Svitanok and Mistse writes.
+  [AI-CTX]:
+  @llm-context: Pure validation and error-formatting helpers in assets/js/dashboard.js.
+  @llm-invariant: Uses synthetic identifiers only, validates start_at < end_at, and surfaces HTTP 404/409 clearly without hiding loaded data.
+  @llm-workflow: Tested directly by scripts/test-dashboard.mjs via CommonJS export.
+  */
+  function toUtcIsoTimestamp(rawValue) {
+    const text = String(rawValue || '').trim();
+    if (!text) {
+      return '';
+    }
+    const localMatch = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/.exec(text);
+    const normalized = localMatch
+      ? `${localMatch[1]}T${localMatch[2]}:${localMatch[3] || '00'}Z`
+      : text;
+    const parsed = new Date(normalized);
+    if (Number.isNaN(parsed.getTime())) {
+      return '';
+    }
+    return parsed.toISOString();
+  }
+
+  function buildCreateJobPayload(fields) {
+    const src = fields && typeof fields === 'object' ? fields : {};
+    const jobCode = String(src.job_code || '').trim();
+    const title = String(src.title || '').trim();
+    const scheduledAt = toUtcIsoTimestamp(src.scheduled_at);
+
+    if (!jobCode) {
+      return { error: 'Informe o código sintético do trabalho (ex.: syn-job-004).' };
+    }
+    if (!title) {
+      return { error: 'Informe o título do trabalho sintético.' };
+    }
+    if (!scheduledAt) {
+      return { error: 'Informe uma data e hora válidas para o agendamento.' };
+    }
+
+    const payload = {
+      job_code: jobCode,
+      title,
+      scheduled_at: scheduledAt
+    };
+    const reservationId = String(src.reservation_id || '').trim();
+    if (reservationId) {
+      payload.reservation_id = reservationId;
+    }
+    const galleryId = String(src.gallery_id || '').trim();
+    if (galleryId) {
+      payload.gallery_id = galleryId;
+    }
+    const notes = String(src.notes || '').trim();
+    if (notes) {
+      payload.notes = notes;
+    }
+    return { payload };
+  }
+
+  function buildCreateReservationPayload(fields) {
+    const src = fields && typeof fields === 'object' ? fields : {};
+    const resourceId = String(src.resource_id || '').trim();
+    const holderId = String(src.holder_id || '').trim();
+    const title = String(src.title || '').trim();
+    const startAt = toUtcIsoTimestamp(src.start_at);
+    const endAt = toUtcIsoTimestamp(src.end_at);
+
+    if (!resourceId) {
+      return { error: 'Selecione um recurso disponível no Mistse.' };
+    }
+    if (!holderId) {
+      return { error: 'Informe um identificador sintético (ex.: syn-holder-01).' };
+    }
+    if (!title) {
+      return { error: 'Informe o título da reserva sintética.' };
+    }
+    if (!startAt || !endAt) {
+      return { error: 'Informe datas e horas válidas para início e fim.' };
+    }
+    if (Date.parse(startAt) >= Date.parse(endAt)) {
+      return { error: 'O horário de início deve ser anterior ao horário de fim.' };
+    }
+
+    const payload = {
+      resource_id: resourceId,
+      holder_id: holderId,
+      title,
+      start_at: startAt,
+      end_at: endAt
+    };
+    const notes = String(src.notes || '').trim();
+    if (notes) {
+      payload.notes = notes;
+    }
+    return { payload };
+  }
+
+  function formatJobActionError(err) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    const detail = err && err.message ? err.message : 'Erro desconhecido ao criar trabalho.';
+    if (status === 404) {
+      return `Referência não encontrada (HTTP 404): ${detail}`;
+    }
+    if (status === 409) {
+      return `Conflito ao criar trabalho (HTTP 409): ${detail}`;
+    }
+    if (status === 400) {
+      return `Dados inválidos (HTTP 400): ${detail}`;
+    }
+    if (status !== null) {
+      return `Erro ao criar trabalho (HTTP ${status}): ${detail}`;
+    }
+    return detail;
+  }
+
+  function formatBookingActionError(err, action) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    const isCancel = action === 'cancel';
+    const fallback = isCancel
+      ? 'Erro desconhecido ao cancelar reserva.'
+      : 'Erro desconhecido ao criar reserva.';
+    const detail = err && err.message ? err.message : fallback;
+
+    if (status === 409) {
+      return isCancel
+        ? `Reserva já cancelada ou conflito de estado (HTTP 409): ${detail}`
+        : `Conflito de horário na reserva (HTTP 409): ${detail}`;
+    }
+    if (status === 404) {
+      return `Recurso ou reserva não encontrado (HTTP 404): ${detail}`;
+    }
+    if (status === 400) {
+      return `Dados inválidos (HTTP 400): ${detail}`;
+    }
+    if (status !== null) {
+      return isCancel
+        ? `Erro ao cancelar reserva (HTTP ${status}): ${detail}`
+        : `Erro ao criar reserva (HTTP ${status}): ${detail}`;
+    }
+    return detail;
+  }
+
   function createDashboardApiClient(baseUrl, fetchImpl) {
     const cleanBase = normalizeBaseUrl(baseUrl);
     const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
@@ -217,6 +360,12 @@
       listJobs(params) {
         return requestJson(`/api/v1/jobs${buildQueryString(params)}`, { method: 'GET' });
       },
+      createJob(payload) {
+        return requestJson('/api/v1/jobs', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
       transitionJob(jobId, payload) {
         const encoded = encodeURIComponent(String(jobId || '').trim());
         return requestJson(`/api/v1/jobs/${encoded}/transition`, {
@@ -229,6 +378,18 @@
       },
       listReservations(params) {
         return requestJson(`/api/v1/booking/reservations${buildQueryString(params)}`, { method: 'GET' });
+      },
+      createReservation(payload) {
+        return requestJson('/api/v1/booking/reservations', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
+      cancelReservation(reservationId) {
+        const encoded = encodeURIComponent(String(reservationId || '').trim());
+        return requestJson(`/api/v1/booking/reservations/${encoded}/cancel`, {
+          method: 'POST'
+        });
       },
       getStudyQueue(params) {
         return requestJson(`/api/v1/study/queue${buildQueryString(params)}`, { method: 'GET' });
@@ -245,13 +406,18 @@
         status: 'empty',
         errorMessage: '',
         transitionError: '',
+        createError: '',
+        actionSuccess: '',
         filterState: 'all',
         items: []
       },
       booking: {
         status: 'empty',
         errorMessage: '',
+        actionError: '',
+        actionSuccess: '',
         date: '',
+        resources: [],
         items: []
       },
       study: {
@@ -273,20 +439,30 @@
       getState() {
         return state;
       },
-      setJobsLoading() {
+      setJobsLoading(options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         state.jobs.status = 'loading';
         state.jobs.errorMessage = '';
         state.jobs.transitionError = '';
+        state.jobs.createError = '';
+        if (!preserveSuccess) {
+          state.jobs.actionSuccess = '';
+        }
       },
       setJobsError(message) {
         state.jobs.status = 'error';
         state.jobs.errorMessage = String(message || 'Erro ao carregar trabalhos.');
       },
-      setJobs(items) {
+      setJobs(items, options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         const list = Array.isArray(items) ? items : [];
         state.jobs.items = list;
         state.jobs.errorMessage = '';
         state.jobs.transitionError = '';
+        state.jobs.createError = '';
+        if (!preserveSuccess) {
+          state.jobs.actionSuccess = '';
+        }
         state.jobs.status = list.length === 0 ? 'empty' : 'ready';
       },
       setJobsFilter(filterState) {
@@ -294,6 +470,22 @@
       },
       setJobTransitionError(message) {
         state.jobs.transitionError = String(message || '');
+        if (state.jobs.transitionError) {
+          state.jobs.actionSuccess = '';
+        }
+      },
+      setJobCreateError(message) {
+        state.jobs.createError = String(message || '');
+        if (state.jobs.createError) {
+          state.jobs.actionSuccess = '';
+        }
+      },
+      setJobActionSuccess(message) {
+        state.jobs.actionSuccess = String(message || '');
+        if (state.jobs.actionSuccess) {
+          state.jobs.createError = '';
+          state.jobs.transitionError = '';
+        }
       },
       applyUpdatedJob(updatedJob) {
         if (!updatedJob || !updatedJob.job_id) {
@@ -307,20 +499,48 @@
           state.jobs.status = 'ready';
         }
       },
-      setBookingLoading() {
+      setBookingLoading(options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         state.booking.status = 'loading';
         state.booking.errorMessage = '';
+        state.booking.actionError = '';
+        if (!preserveSuccess) {
+          state.booking.actionSuccess = '';
+        }
       },
       setBookingError(message) {
         state.booking.status = 'error';
         state.booking.errorMessage = String(message || 'Erro ao carregar reservas.');
       },
-      setBooking(items, date) {
+      setBookingResources(resources) {
+        state.booking.resources = Array.isArray(resources) ? resources : [];
+      },
+      setBooking(items, date, resources, options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         const list = Array.isArray(items) ? items : [];
         state.booking.items = list;
         state.booking.date = String(date || '');
+        if (Array.isArray(resources)) {
+          state.booking.resources = resources;
+        }
         state.booking.errorMessage = '';
+        state.booking.actionError = '';
+        if (!preserveSuccess) {
+          state.booking.actionSuccess = '';
+        }
         state.booking.status = list.length === 0 ? 'empty' : 'ready';
+      },
+      setBookingActionError(message) {
+        state.booking.actionError = String(message || '');
+        if (state.booking.actionError) {
+          state.booking.actionSuccess = '';
+        }
+      },
+      setBookingActionSuccess(message) {
+        state.booking.actionSuccess = String(message || '');
+        if (state.booking.actionSuccess) {
+          state.booking.actionError = '';
+        }
       },
       setStudyLoading() {
         state.study.status = 'loading';
@@ -388,6 +608,18 @@
     const jobsMeta = doc.getElementById('jobs-meta');
     const jobsStateFilter = doc.getElementById('jobs-state-filter');
     const jobsStateCounts = doc.getElementById('jobs-state-counts');
+    const jobCreateForm = doc.getElementById('job-create-form');
+    const jobCreateCode = doc.getElementById('job-create-code');
+    const jobCreateTitle = doc.getElementById('job-create-title');
+    const jobCreateScheduledAt = doc.getElementById('job-create-scheduled-at');
+    const jobCreateReservationId = doc.getElementById('job-create-reservation-id');
+    const jobCreateGalleryId = doc.getElementById('job-create-gallery-id');
+    const jobCreateNotes = doc.getElementById('job-create-notes');
+    const btnCreateJob = doc.getElementById('btn-create-job');
+    const jobsActionSuccess = doc.getElementById('jobs-action-success');
+    const jobsActionSuccessText = doc.getElementById('jobs-action-success-text');
+    const jobsCreateError = doc.getElementById('jobs-create-error');
+    const jobsCreateErrorText = doc.getElementById('jobs-create-error-text');
     const jobsTransitionError = doc.getElementById('jobs-transition-error');
     const jobsTransitionErrorText = doc.getElementById('jobs-transition-error-text');
     const jobsLoading = doc.getElementById('jobs-loading');
@@ -399,6 +631,18 @@
 
     const bookingMeta = doc.getElementById('booking-meta');
     const bookingIncludeCancelled = doc.getElementById('booking-include-cancelled');
+    const bookingCreateForm = doc.getElementById('booking-create-form');
+    const bookingCreateResourceId = doc.getElementById('booking-create-resource-id');
+    const bookingCreateHolderId = doc.getElementById('booking-create-holder-id');
+    const bookingCreateTitle = doc.getElementById('booking-create-title');
+    const bookingCreateStartAt = doc.getElementById('booking-create-start-at');
+    const bookingCreateEndAt = doc.getElementById('booking-create-end-at');
+    const bookingCreateNotes = doc.getElementById('booking-create-notes');
+    const btnCreateReservation = doc.getElementById('btn-create-reservation');
+    const bookingActionSuccess = doc.getElementById('booking-action-success');
+    const bookingActionSuccessText = doc.getElementById('booking-action-success-text');
+    const bookingActionError = doc.getElementById('booking-action-error');
+    const bookingActionErrorText = doc.getElementById('booking-action-error-text');
     const bookingLoading = doc.getElementById('booking-loading');
     const bookingError = doc.getElementById('booking-error');
     const bookingErrorText = doc.getElementById('booking-error-text');
@@ -428,9 +672,69 @@
     if (!monthInput.value) {
       monthInput.value = currentIsoMonth();
     }
+    if (jobCreateScheduledAt && !jobCreateScheduledAt.value) {
+      jobCreateScheduledAt.value = `${dateInput.value}T10:00`;
+    }
+    if (bookingCreateStartAt && !bookingCreateStartAt.value) {
+      bookingCreateStartAt.value = `${dateInput.value}T10:00`;
+    }
+    if (bookingCreateEndAt && !bookingCreateEndAt.value) {
+      bookingCreateEndAt.value = `${dateInput.value}T12:00`;
+    }
 
     function getClient() {
       return createDashboardApiClient(apiBaseInput.value);
+    }
+
+    function syncResourceSelect() {
+      if (!bookingCreateResourceId) {
+        return;
+      }
+      const previous = bookingCreateResourceId.value;
+      const resources = store.getState().booking.resources || [];
+      clearElement(bookingCreateResourceId);
+
+      const placeholder = doc.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = resources.length > 0
+        ? 'Selecione um recurso'
+        : 'Carregue os recursos locais';
+      bookingCreateResourceId.appendChild(placeholder);
+
+      for (const res of resources) {
+        const opt = doc.createElement('option');
+        opt.value = res.resource_id;
+        opt.textContent = `${res.name} (${res.resource_kind})`;
+        if (res.resource_id === previous) {
+          opt.selected = true;
+        }
+        bookingCreateResourceId.appendChild(opt);
+      }
+    }
+
+    function syncReservationSelect() {
+      if (!jobCreateReservationId) {
+        return;
+      }
+      const previous = jobCreateReservationId.value;
+      const activeReservations = (store.getState().booking.items || [])
+        .filter((item) => item && item.status === 'active');
+      clearElement(jobCreateReservationId);
+
+      const noneOpt = doc.createElement('option');
+      noneOpt.value = '';
+      noneOpt.textContent = 'Sem vínculo com reserva';
+      jobCreateReservationId.appendChild(noneOpt);
+
+      for (const item of activeReservations) {
+        const opt = doc.createElement('option');
+        opt.value = item.reservation_id;
+        opt.textContent = `${item.title} · ${formatTimestamp(item.start_at)}`;
+        if (item.reservation_id === previous) {
+          opt.selected = true;
+        }
+        jobCreateReservationId.appendChild(opt);
+      }
     }
 
     function renderJobs() {
@@ -439,6 +743,26 @@
       jobsError.hidden = jobsState.status !== 'error';
       jobsEmpty.hidden = jobsState.status !== 'empty';
       jobsGroups.hidden = jobsState.status !== 'ready';
+
+      if (jobsActionSuccess && jobsActionSuccessText) {
+        if (jobsState.actionSuccess) {
+          jobsActionSuccess.hidden = false;
+          jobsActionSuccessText.textContent = jobsState.actionSuccess;
+        } else {
+          jobsActionSuccess.hidden = true;
+          jobsActionSuccessText.textContent = '';
+        }
+      }
+
+      if (jobsCreateError && jobsCreateErrorText) {
+        if (jobsState.createError) {
+          jobsCreateError.hidden = false;
+          jobsCreateErrorText.textContent = jobsState.createError;
+        } else {
+          jobsCreateError.hidden = true;
+          jobsCreateErrorText.textContent = '';
+        }
+      }
 
       if (jobsState.transitionError) {
         jobsTransitionError.hidden = false;
@@ -628,6 +952,26 @@
       bookingEmpty.hidden = booking.status !== 'empty';
       bookingList.hidden = booking.status !== 'ready';
 
+      if (bookingActionSuccess && bookingActionSuccessText) {
+        if (booking.actionSuccess) {
+          bookingActionSuccess.hidden = false;
+          bookingActionSuccessText.textContent = booking.actionSuccess;
+        } else {
+          bookingActionSuccess.hidden = true;
+          bookingActionSuccessText.textContent = '';
+        }
+      }
+
+      if (bookingActionError && bookingActionErrorText) {
+        if (booking.actionError) {
+          bookingActionError.hidden = false;
+          bookingActionErrorText.textContent = booking.actionError;
+        } else {
+          bookingActionError.hidden = true;
+          bookingActionErrorText.textContent = '';
+        }
+      }
+
       if (booking.status === 'error') {
         bookingErrorText.textContent = booking.errorMessage;
       }
@@ -635,6 +979,9 @@
       if (booking.date) {
         bookingMeta.textContent = `Data ${booking.date} · ${booking.items.length} reserva(s).`;
       }
+
+      syncResourceSelect();
+      syncReservationSelect();
 
       if (booking.status !== 'ready') {
         return;
@@ -673,6 +1020,31 @@
           dl.appendChild(createMetaRow(doc, 'Notas', item.notes));
         }
         card.appendChild(dl);
+
+        if (item.status === 'active') {
+          const actions = doc.createElement('div');
+          actions.className = 'dash-card-actions';
+          const cancelBtn = doc.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn btn-danger-outline';
+          cancelBtn.textContent = 'Cancelar reserva';
+          cancelBtn.addEventListener('click', async () => {
+            cancelBtn.disabled = true;
+            try {
+              await getClient().cancelReservation(item.reservation_id);
+              store.setBookingActionSuccess(`Reserva "${item.title}" cancelada com sucesso.`);
+              await loadBooking({ preserveSuccess: true });
+            } catch (err) {
+              store.setBookingActionError(formatBookingActionError(err, 'cancel'));
+              renderBooking();
+            } finally {
+              cancelBtn.disabled = false;
+            }
+          });
+          actions.appendChild(cancelBtn);
+          card.appendChild(actions);
+        }
+
         bookingList.appendChild(card);
       }
     }
@@ -892,21 +1264,21 @@
       }
     }
 
-    async function loadJobs() {
-      store.setJobsLoading();
+    async function loadJobs(options) {
+      store.setJobsLoading(options);
       renderJobs();
       try {
         const items = await getClient().listJobs();
-        store.setJobs(items);
+        store.setJobs(items, options);
       } catch (err) {
         store.setJobsError(err.message);
       }
       renderJobs();
     }
 
-    async function loadBooking() {
+    async function loadBooking(options) {
       const selectedDate = dateInput.value || todayIsoDate();
-      store.setBookingLoading();
+      store.setBookingLoading(options);
       renderBooking();
       try {
         const client = getClient();
@@ -918,7 +1290,7 @@
           client.listResources().catch(() => [])
         ]);
         const mapped = mapReservationsWithResources(reservations, resources);
-        store.setBooking(mapped, selectedDate);
+        store.setBooking(mapped, selectedDate, resources, options);
       } catch (err) {
         store.setBookingError(err.message);
       }
@@ -966,14 +1338,83 @@
       await refreshAll();
     });
 
+    if (jobCreateForm) {
+      jobCreateForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const { payload, error } = buildCreateJobPayload({
+          job_code: jobCreateCode ? jobCreateCode.value : '',
+          title: jobCreateTitle ? jobCreateTitle.value : '',
+          scheduled_at: jobCreateScheduledAt ? jobCreateScheduledAt.value : '',
+          reservation_id: jobCreateReservationId ? jobCreateReservationId.value : '',
+          gallery_id: jobCreateGalleryId ? jobCreateGalleryId.value : '',
+          notes: jobCreateNotes ? jobCreateNotes.value : ''
+        });
+        if (error) {
+          store.setJobCreateError(error);
+          renderJobs();
+          return;
+        }
+        if (btnCreateJob) btnCreateJob.disabled = true;
+        try {
+          const created = await getClient().createJob(payload);
+          const createdCode = created && created.job_code ? created.job_code : payload.job_code;
+          store.setJobActionSuccess(`Trabalho "${createdCode}" criado com sucesso.`);
+          if (jobCreateCode) jobCreateCode.value = '';
+          if (jobCreateTitle) jobCreateTitle.value = '';
+          if (jobCreateGalleryId) jobCreateGalleryId.value = '';
+          if (jobCreateNotes) jobCreateNotes.value = '';
+          if (jobCreateReservationId) jobCreateReservationId.value = '';
+          await loadJobs({ preserveSuccess: true });
+        } catch (err) {
+          store.setJobCreateError(formatJobActionError(err));
+          renderJobs();
+        } finally {
+          if (btnCreateJob) btnCreateJob.disabled = false;
+        }
+      });
+    }
+
+    if (bookingCreateForm) {
+      bookingCreateForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const { payload, error } = buildCreateReservationPayload({
+          resource_id: bookingCreateResourceId ? bookingCreateResourceId.value : '',
+          holder_id: bookingCreateHolderId ? bookingCreateHolderId.value : '',
+          title: bookingCreateTitle ? bookingCreateTitle.value : '',
+          start_at: bookingCreateStartAt ? bookingCreateStartAt.value : '',
+          end_at: bookingCreateEndAt ? bookingCreateEndAt.value : '',
+          notes: bookingCreateNotes ? bookingCreateNotes.value : ''
+        });
+        if (error) {
+          store.setBookingActionError(error);
+          renderBooking();
+          return;
+        }
+        if (btnCreateReservation) btnCreateReservation.disabled = true;
+        try {
+          const created = await getClient().createReservation(payload);
+          const createdTitle = created && created.title ? created.title : payload.title;
+          store.setBookingActionSuccess(`Reserva "${createdTitle}" criada com sucesso.`);
+          if (bookingCreateTitle) bookingCreateTitle.value = '';
+          if (bookingCreateNotes) bookingCreateNotes.value = '';
+          await loadBooking({ preserveSuccess: true });
+        } catch (err) {
+          store.setBookingActionError(formatBookingActionError(err, 'create'));
+          renderBooking();
+        } finally {
+          if (btnCreateReservation) btnCreateReservation.disabled = false;
+        }
+      });
+    }
+
     jobsStateFilter.addEventListener('change', () => {
       store.setJobsFilter(jobsStateFilter.value);
       renderJobs();
     });
 
-    btnRefreshJobs.addEventListener('click', loadJobs);
-    btnRefreshBooking.addEventListener('click', loadBooking);
-    bookingIncludeCancelled.addEventListener('change', loadBooking);
+    btnRefreshJobs.addEventListener('click', () => loadJobs());
+    btnRefreshBooking.addEventListener('click', () => loadBooking());
+    bookingIncludeCancelled.addEventListener('change', () => loadBooking());
     btnRefreshStudy.addEventListener('click', loadStudy);
     btnRefreshFinance.addEventListener('click', loadFinance);
 
@@ -988,11 +1429,16 @@
     JOB_STATE_LABELS,
     NEXT_LINEAR_STATE,
     formatCentsBrl,
+    toUtcIsoTimestamp,
+    buildCreateJobPayload,
+    buildCreateReservationPayload,
     filterJobsByState,
     groupJobsByState,
     mapReservationsWithResources,
     isFinanceReportEmpty,
     formatTransitionError,
+    formatJobActionError,
+    formatBookingActionError,
     createDashboardApiClient,
     createDashboardStore,
     initDashboardPage

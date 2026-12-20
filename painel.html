@@ -125,6 +125,81 @@
 
         <div class="state-summary-bar" id="jobs-state-counts" aria-live="polite" hidden></div>
 
+        <form class="panel-write-form" id="job-create-form" novalidate>
+          <p class="panel-write-form-title">Novo trabalho sintético (Svitanok)</p>
+
+          <div class="form-field">
+            <label for="job-create-code">Código do trabalho</label>
+            <input
+              id="job-create-code"
+              name="jobCode"
+              type="text"
+              placeholder="syn-job-004"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="job-create-title">Título</label>
+            <input
+              id="job-create-title"
+              name="title"
+              type="text"
+              placeholder="Sessão sintética estúdio"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="job-create-scheduled-at">Data e hora agendada</label>
+            <input
+              id="job-create-scheduled-at"
+              name="scheduledAt"
+              type="datetime-local"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="job-create-reservation-id">Reserva Mistse vinculada (opcional)</label>
+            <select id="job-create-reservation-id" name="reservationId">
+              <option value="">Sem vínculo com reserva</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="job-create-gallery-id">Galeria vinculada (opcional)</label>
+            <input
+              id="job-create-gallery-id"
+              name="galleryId"
+              type="text"
+              placeholder="syn-gallery-demo"
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="job-create-notes">Notas sintéticas (opcional)</label>
+            <input
+              id="job-create-notes"
+              name="notes"
+              type="text"
+              placeholder="Observações sintéticas (sem dados pessoais)"
+            >
+          </div>
+
+          <div class="panel-form-actions">
+            <button class="btn btn-primary" id="btn-create-job" type="submit">Criar trabalho</button>
+          </div>
+        </form>
+
+        <div class="state-box state-success" id="jobs-action-success" role="status" aria-live="polite" hidden>
+          <p id="jobs-action-success-text"></p>
+        </div>
+
+        <div class="state-box state-error" id="jobs-create-error" role="alert" aria-live="assertive" hidden>
+          <p id="jobs-create-error-text"></p>
+        </div>
+
         <div class="state-box state-error" id="jobs-transition-error" role="alert" aria-live="assertive" hidden>
           <p id="jobs-transition-error-text"></p>
         </div>
@@ -162,6 +237,81 @@
             </label>
             <button class="btn" id="btn-refresh-booking" type="button">Atualizar reservas</button>
           </div>
+        </div>
+
+        <form class="panel-write-form" id="booking-create-form" novalidate>
+          <p class="panel-write-form-title">Nova reserva sintética (Mistse)</p>
+
+          <div class="form-field">
+            <label for="booking-create-resource-id">Recurso</label>
+            <select id="booking-create-resource-id" name="resourceId" required>
+              <option value="">Carregue os recursos locais</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="booking-create-holder-id">Identificador sintético</label>
+            <input
+              id="booking-create-holder-id"
+              name="holderId"
+              type="text"
+              placeholder="syn-holder-01"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="booking-create-title">Título</label>
+            <input
+              id="booking-create-title"
+              name="title"
+              type="text"
+              placeholder="Reserva sintética estúdio"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="booking-create-start-at">Início</label>
+            <input
+              id="booking-create-start-at"
+              name="startAt"
+              type="datetime-local"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="booking-create-end-at">Fim</label>
+            <input
+              id="booking-create-end-at"
+              name="endAt"
+              type="datetime-local"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="booking-create-notes">Notas sintéticas (opcional)</label>
+            <input
+              id="booking-create-notes"
+              name="notes"
+              type="text"
+              placeholder="Notas sintéticas (opcional)"
+            >
+          </div>
+
+          <div class="panel-form-actions">
+            <button class="btn btn-primary" id="btn-create-reservation" type="submit">Criar reserva</button>
+          </div>
+        </form>
+
+        <div class="state-box state-success" id="booking-action-success" role="status" aria-live="polite" hidden>
+          <p id="booking-action-success-text"></p>
+        </div>
+
+        <div class="state-box state-error" id="booking-action-error" role="alert" aria-live="assertive" hidden>
+          <p id="booking-action-error-text"></p>
         </div>
 
         <div class="state-box state-loading" id="booking-loading" role="status" aria-live="polite" hidden>

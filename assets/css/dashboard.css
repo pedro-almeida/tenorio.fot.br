@@ -257,12 +257,66 @@
 
 .job-transition-form input,
 .job-transition-form select,
+.panel-write-form input,
+.panel-write-form select,
 .panel-control-inline select,
 .dashboard-config-form input {
   width: 100%;
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
+}
+
+.state-success {
+  border-color: var(--success);
+  color: var(--success);
+  background: var(--bg);
+}
+
+.panel-write-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  margin-bottom: var(--sp-5);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.panel-write-form-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.panel-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.dash-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  margin-top: auto;
+}
+
+.btn-danger-outline {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--bg);
+}
+
+.btn-danger-outline:hover,
+.btn-danger-outline:focus-visible {
+  background: var(--danger);
+  color: var(--bg);
 }
 
 .finance-content {
