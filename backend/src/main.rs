@@ -28,9 +28,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     store.migrate().await?;
 
     let ai = build_provider_from_env()?;
+    let ai_enabled = tenorio_zorya_backend::ai::ai_enabled_from_env();
     let app = build_router(AppState {
         store: Arc::new(store),
         ai,
+        ai_enabled,
     });
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;

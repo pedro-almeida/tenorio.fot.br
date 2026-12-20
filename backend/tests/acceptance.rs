@@ -19,7 +19,8 @@ use tower::ServiceExt;
 
 use tenorio_zorya_backend::ai::local_noop::LocalDeterministicProvider;
 use tenorio_zorya_backend::ai::{
-    resolve_secret, AiError, AiProvider, AiRequest, AiResponse, SecretSource, SecretValue,
+    ai_enabled_from_env, resolve_secret, AiError, AiProvider, AiRequest, AiResponse, SecretSource,
+    SecretValue,
 };
 use tenorio_zorya_backend::models::{GalleryMetadata, SelectionRecord, SelectionsDocument};
 use tenorio_zorya_backend::routes::{build_router, AppState};
@@ -74,6 +75,9 @@ async fn run_zorya_flow_assertions(app: &axum::Router, gallery_id: &str) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(health["status"], "ok");
 
+    let (status, _) = send_json(app, "GET", &format!("/api/v1/galleries/{gallery_id}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
     let (status, _) = send_json(
         app,
         "GET",
@@ -103,6 +107,14 @@ async fn run_zorya_flow_assertions(app: &axum::Router, gallery_id: &str) {
     let gallery: GalleryMetadata = serde_json::from_value(created_gallery).expect("gallery json");
     assert_eq!(gallery.gallery_id, gallery_id);
     assert_eq!(gallery.items.len(), 3);
+
+    let (status, fetched_gallery_val) =
+        send_json(app, "GET", &format!("/api/v1/galleries/{gallery_id}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let fetched_gallery: GalleryMetadata =
+        serde_json::from_value(fetched_gallery_val).expect("fetched gallery json");
+    assert_eq!(fetched_gallery.gallery_id, gallery_id);
+    assert_eq!(fetched_gallery.items.len(), 3);
 
     let (status, initial_doc_val) = send_json(
         app,
@@ -175,8 +187,63 @@ async fn in_memory_zorya_selections_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        ai_enabled: false,
     });
     run_zorya_flow_assertions(&app, "syn-gallery-001").await;
+}
+
+#[tokio::test]
+async fn ai_assist_is_disabled_by_default() {
+    std::env::remove_var("AI_ASSIST_ENABLED");
+    assert!(!ai_enabled_from_env());
+
+    let app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        ai_enabled: false,
+    });
+
+    let (status, health) = send_json(&app, "GET", "/health", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(health["ai_enabled"], false);
+
+    let (status, body) = send_json(
+        &app,
+        "POST",
+        "/api/v1/ai/assist",
+        Some(json!({ "prompt": "should be blocked when disabled" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body["error"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("disabled"));
+}
+
+#[tokio::test]
+async fn cors_allows_localhost_preflight_and_headers() {
+    let app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        ai_enabled: false,
+    });
+
+    let req = Request::builder()
+        .method("OPTIONS")
+        .uri("/api/v1/galleries/syn-gallery-001")
+        .header("origin", "http://127.0.0.1:8000")
+        .body(Body::empty())
+        .expect("preflight request");
+    let response = app.oneshot(req).await.expect("router oneshot");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        response
+            .headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("http://127.0.0.1:8000")
+    );
 }
 
 #[tokio::test]
@@ -184,6 +251,7 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        ai_enabled: true,
     });
     let (status, body) = send_json(
         &local_app,
@@ -198,6 +266,7 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         ai: Arc::new(MockCustomProvider),
+        ai_enabled: true,
     });
     let (status, body) = send_json(
         &custom_app,
@@ -254,6 +323,7 @@ async fn postgres_zorya_selections_flow() {
     let app = build_router(AppState {
         store: Arc::new(store),
         ai: Arc::new(LocalDeterministicProvider),
+        ai_enabled: false,
     });
     run_zorya_flow_assertions(&app, &gallery_id).await;
 }

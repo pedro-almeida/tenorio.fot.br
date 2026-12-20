@@ -26,6 +26,8 @@ jobs:
           node-version: '22'
       - name: Verify consent registry, Mozok headers, and security invariants
         run: node scripts/check-consent.mjs
+      - name: Run client gallery synthetic acceptance tests
+        run: node scripts/test-client-gallery.mjs
 
   rust-backend:
     runs-on: ubuntu-latest
