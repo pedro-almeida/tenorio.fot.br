@@ -94,9 +94,35 @@
             <button class="btn" id="btn-seed-gallery" type="button">Criar galeria sintética de teste</button>
           </div>
         </form>
+        <div class="auth-section" id="auth-section" aria-labelledby="auth-titulo">
+          <h2 id="auth-titulo" class="auth-title">Autenticação local</h2>
+          <p class="gallery-meta">Faça login para acessar a galeria local. (Token por cliente para compartilhamento externo está planejado como próximo slice de segurança.)</p>
+          <form class="gallery-config-form auth-login-form" id="login-form" novalidate>
+            <div class="form-field">
+              <label for="login-username">Usuário</label>
+              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="usuario-local" required>
+            </div>
+            <div class="form-field">
+              <label for="login-password">Senha</label>
+              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
+            </div>
+            <div class="gallery-config-actions">
+              <button class="btn btn-primary" id="btn-login" type="submit">Entrar</button>
+            </div>
+          </form>
+          <div class="state-box state-error" id="login-error" role="alert" aria-live="assertive" hidden>
+            <p id="login-error-text"></p>
+          </div>
+        </div>
+
+        <div class="session-bar" id="session-bar" hidden>
+          <p class="session-user-label" id="session-user-label" role="status" aria-live="polite"></p>
+          <button class="btn" id="btn-logout" type="button">Sair</button>
+        </div>
       </div>
     </section>
 
+    <div id="gallery-workspace" hidden>
     <section class="section" id="galeria" aria-labelledby="itens-titulo">
       <div class="container">
         <div class="gallery-toolbar">
@@ -210,6 +236,7 @@
         </div>
       </div>
     </section>
+    </div>
   </main>
 
   <footer class="site-footer">

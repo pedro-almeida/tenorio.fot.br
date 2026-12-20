@@ -26,6 +26,45 @@ Minimal Rust (`axum` + `sqlx`) backend housing five independent, synthetic-teste
 | `AI_ASSIST_ENABLED` | `false` | Gate for all `/ai/*` endpoints. Returns `403 Forbidden` when disabled. |
 | `AI_PROVIDER` | `local` | Pluggable AI adapter (`local` or OpenAI-compatible). |
 | `AI_API_KEY` | *(unset)* | Own API key via environment/local vault (never commit or paste in chat). |
+| `AUTH_BOOTSTRAP_TOKEN` | *(unset)* | One-time token for `POST /api/v1/auth/bootstrap` to create the first `owner` (placeholder only in docs). Disabled once an owner exists. |
+| `AUTH_BOOTSTRAP_USERNAME` | *(unset)* | Optional username for first-owner creation on startup alongside `AUTH_BOOTSTRAP_PASSWORD_HASH`. |
+| `AUTH_BOOTSTRAP_PASSWORD_HASH` | *(unset)* | Optional pre-generated Argon2id PHC hash for first-owner creation on startup (disabled once an owner exists). |
+| `AUTH_SESSION_TTL_SECONDS` | `28800` | Session expiry TTL in seconds (default 8 hours). |
+| `AUTH_COOKIE_SECURE` | `false` | Set `true` (or `APP_ENV=production`) behind HTTPS to add the `Secure` cookie attribute. |
+| `AUTH_MAX_LOGIN_ATTEMPTS` | `5` | Failed login attempts before temporary lockout (`429 Too Many Requests`). |
+| `AUTH_LOCKOUT_SECONDS` | `300` | Lockout window in seconds after max failed attempts. |
+| `CORS_ALLOW_ORIGIN` | *(localhost only)* | Optional single explicit origin for credentialed CORS (wildcards `*` are rejected). |
+
+## Authentication, RBAC & Security Boundary
+
+- **Public routes only:** `GET /health`, `POST /api/v1/auth/bootstrap` (disabled once an owner exists), and `POST /api/v1/auth/login`.
+- **Protected routes:** Every other `/api/v1/*` route (Zorya galleries/selection, Hedla finance, Svitlo study, Mistse booking, Svitanok jobs, AI gates, `/api/v1/auth/me`, `/api/v1/auth/logout`, `/api/v1/users*`) requires a valid `HttpOnly; SameSite=Lax` session cookie (`tenorio_session`). Unauthenticated, expired, or revoked sessions return `401 Unauthorized`.
+- **Roles (no public self-registration):**
+  - `owner`: full access, plus user management (`GET/POST /api/v1/users`, `POST /api/v1/users/{id}/deactivate`, `POST /api/v1/users/{id}/reset-password`). Cannot deactivate the last active owner (`409 Conflict`).
+  - `member`: read/write on operational data; `403 Forbidden` on `/api/v1/users*`.
+  - `viewer`: read-only (`GET`/`HEAD`); all writes return `403 Forbidden`.
+- **CSRF & CORS:** State-changing cookie-authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) must include a non-empty `X-Requested-With` header (sent automatically as `tenorio-ui` by `painel.html` and `galeria.html`). CORS allows localhost/127.0.0.1 origins with `Access-Control-Allow-Credentials: true` and never permits `*`.
+- **Passwords & Sessions:** Argon2id hashing only (minimum 12 characters); opaque 256-bit random session tokens stored only as SHA-256 hashes in PostgreSQL; logout, deactivation, and password reset revoke sessions server-side; login returns a generic `"invalid credentials"` error with basic rate limiting.
+- **Pending Security Follow-Up (Client Gallery Token):** In this slice, all `/api/v1/galleries*` endpoints require an authenticated session. A **per-gallery client access token (hashed, expiring, scoped to a single gallery)** is planned as the next security slice before sharing any gallery URL externally with clients.
+
+### Bootstrapping the First Owner Locally
+
+Option A (one-time HTTP bootstrap):
+```bash
+export DATABASE_URL="postgres://<USER>:<PASSWORD>@127.0.0.1:5432/<DB>"
+export AUTH_BOOTSTRAP_TOKEN="<ONE_TIME_RANDOM_TOKEN>"
+cargo run
+```
+Then send a single `POST /api/v1/auth/bootstrap` with `{ "setup_token": "<ONE_TIME_RANDOM_TOKEN>", "username": "<OWNER_USER>", "password": "<STRONG_12+_CHAR_PASSWORD>" }`. Subsequent bootstrap calls return `403 Forbidden`.
+
+Option B (pre-generated Argon2id hash on startup):
+```bash
+export AUTH_BOOTSTRAP_USERNAME="<OWNER_USER>"
+export AUTH_BOOTSTRAP_PASSWORD_HASH="<ARGON2ID_PHC_HASH>"
+cargo run
+```
+Once an owner exists in PostgreSQL, both bootstrap paths are permanently disabled.
+
 
 ## Mistse Booking API
 

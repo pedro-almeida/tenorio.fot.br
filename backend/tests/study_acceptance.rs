@@ -50,13 +50,42 @@ impl AiProvider for MockStudyAiProvider {
     }
 }
 
+const TEST_SESSION_TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+async fn test_auth_store() -> Arc<dyn tenorio_zorya_backend::auth::store::AuthStore> {
+    let store = tenorio_zorya_backend::auth::store::InMemoryAuthStore::new();
+    let user = <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_user(
+        &store,
+        "syn-test-member",
+        "$argon2id$v=19$m=19456,t=2,p=1$YWFhYWFhYWFhYWFhYWFhYQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        tenorio_zorya_backend::auth::models::Role::Member,
+    )
+    .await
+    .expect("seed synthetic test user");
+    let token_hash = tenorio_zorya_backend::auth::password::hash_session_token(TEST_SESSION_TOKEN);
+    let expires_at = chrono::Utc::now() + chrono::Duration::hours(1);
+    <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_session(
+        &store,
+        user.user_id,
+        &token_hash,
+        expires_at,
+    )
+    .await
+    .expect("seed synthetic test session");
+    Arc::new(store)
+}
+
 async fn send_json(
     app: &axum::Router,
     method: &str,
     uri: &str,
     payload: Option<Value>,
 ) -> (StatusCode, Value) {
-    let builder = Request::builder().method(method).uri(uri);
+    let builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("cookie", format!("tenorio_session={TEST_SESSION_TOKEN}"))
+        .header("x-requested-with", "tenorio-test");
     let request = match payload {
         Some(body) => builder
             .header("content-type", "application/json")
@@ -352,6 +381,9 @@ async fn in_memory_svitlo_study_flow() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
     run_svitlo_study_assertions(&app).await;
@@ -366,6 +398,9 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
     let (status, body) = send_json(
@@ -388,6 +423,9 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: true,
     });
     let (status, body) = send_json(
@@ -407,6 +445,9 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockStudyAiProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: true,
     });
     let (status, body) = send_json(
@@ -450,6 +491,9 @@ async fn postgres_svitlo_study_flow() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(PgStudyStore::new(pool)),
         ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled: false,
     });
     run_svitlo_study_assertions(&app).await;

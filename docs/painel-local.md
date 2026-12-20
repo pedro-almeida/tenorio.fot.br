@@ -1,6 +1,6 @@
 <!--
-[PT-BR]: Guia de uso local do painel operacional painel.html (leitura e ações de escrita sintéticas para Svitanok, Mistse, revisões Svitlo e lançamentos rápidos Hedla, sem backend novo e sem IA).
-[EN-GB]: Local usage guide for the operational dashboard painel.html (read views plus synthetic write actions for Svitanok, Mistse, Svitlo reviews, and Hedla quick transactions, with no new backend scope and zero AI calls).
+[PT-BR]: Guia de uso local do painel operacional painel.html (leitura e ações de escrita sintéticas para Svitanok, Mistse, revisões Svitlo, contas/categorias e lançamentos rápidos Hedla, sem backend novo e sem IA).
+[EN-GB]: Local usage guide for the operational dashboard painel.html (read views plus synthetic write actions for Svitanok, Mistse, Svitlo reviews, and Hedla accounts/categories/quick transactions, with no new backend scope and zero AI calls).
 [AI-CTX]:
 @llm-context: Operational documentation at docs/painel-local.md for painel.html and assets/js/dashboard.js.
 @llm-invariant: Documents synthetic-only identifiers, zero payments, zero innerHTML, zero AI calls, and existing localhost API endpoints only.
@@ -43,8 +43,18 @@
    - Both buttons on that card are disabled while its review request is in flight to prevent double submission.
    - On success (`201`): shows an inline confirmation (`#study-action-success`) with the returned next interval (days) and next due date, then refreshes the study queue while keeping the banner visible.
    - On error (`400` / `404` / `409` / network): displays an inline alert (`#study-action-error`) **without hiding loaded cards**.
-6. **Create Hedla quick transaction** (`POST /api/v1/finance/transactions`):
-   - If accounts or categories are empty/unavailable, displays an explicit empty state (`#finance-tx-empty`) instead of a broken form.
+6. **Create Hedla account** (`POST /api/v1/finance/accounts`):
+   - Minimal form (`#finance-account-form`) with `name` (synthetic, e.g. `syn-acc-01`) and `account_type` (`checking`, `savings`, `cash`, `credit`, `other`).
+   - Disables `#btn-create-account` while in flight.
+   - On success (`201`): clears `name`, refreshes account/category selects to unblock `#finance-tx-form`, selects the new account, and shows inline confirmation (`#finance-action-success`).
+   - On error (`400` / `409` / network): displays an inline alert (`#finance-action-error`) **without hiding the loaded summary**.
+7. **Create Hedla category** (`POST /api/v1/finance/categories`):
+   - Minimal form (`#finance-category-form`) with `name` (synthetic, e.g. `syn-cat-01`) and `kind` (`expense` / `income`).
+   - Disables `#btn-create-category` while in flight.
+   - On success (`201`): clears `name`, refreshes account/category selects to unblock `#finance-tx-form`, selects the matching type and new category, and shows inline confirmation (`#finance-action-success`).
+   - On error (`400` / `409` duplicate `(name, kind)` / network): displays an inline alert (`#finance-action-error`) **without hiding the loaded summary**.
+8. **Create Hedla quick transaction** (`POST /api/v1/finance/transactions`):
+   - If accounts or categories are empty/unavailable, displays an explicit empty state (`#finance-tx-empty`) instead of a broken form, prompting the user to create a synthetic account and category above.
    - Fields: type (`expense` / `income`, filtering categories by matching `CategoryKind`), `account_id`, `category_id`, BRL text amount (converted to integer cents via pure string parsing with **no floating-point arithmetic**, rejecting invalid/zero/negative/>2-decimal values), `occurred_on` (`YYYY-MM-DD`), and optional synthetic `description`.
    - Disables the submit button (`#btn-create-transaction`) while the request is in flight.
    - On success (`201`): clears amount and description, shows inline confirmation (`#finance-action-success`), and refreshes the Hedla monthly summary while keeping the banner visible.
@@ -53,13 +63,18 @@
 ### Deferred to a Later Slice
 - Hedla monthly budget write forms.
 - Svitlo note and study-card creation forms.
+- Mistse resource creation forms.
 
-## Running Locally
+## Running Locally (Authenticated)
 
-1. Start the existing local backend (e.g. listening on `http://127.0.0.1:8080`). Keep `AI_ASSIST_ENABLED` disabled (default).
-2. Serve the repository root over HTTP (e.g. `python3 -m http.server 8000`) and open `http://127.0.0.1:8000/painel.html`.
-3. Click **Carregar painel** to load health, jobs, resources, reservations, study queue, and finance summary.
-4. Use synthetic identifiers only (e.g. `syn-job-004`, `syn-holder-01`, `syn-gallery-demo`). Never enter personal, client, or work data.
+1. Start the local backend (`http://127.0.0.1:8080`). Keep `AI_ASSIST_ENABLED` disabled (default).
+2. On first run, bootstrap the first `owner` account using `AUTH_BOOTSTRAP_TOKEN` (via `POST /api/v1/auth/bootstrap`) or `AUTH_BOOTSTRAP_USERNAME` + `AUTH_BOOTSTRAP_PASSWORD_HASH` (see `backend/README.md` for placeholder examples). Bootstrap is disabled once an owner exists.
+3. Serve the repository root over HTTP (e.g. `python3 -m http.server 8000`) and open `http://127.0.0.1:8000/painel.html` (or `galeria.html`).
+4. Sign in with your local account via the **Autenticação local** form. Operational panels remain hidden until authenticated. The browser sends `credentials: 'include'` and `X-Requested-With: tenorio-ui` on all writes.
+5. Click **Carregar painel** to load health, jobs, resources, reservations, study queue, and finance summary.
+6. Use synthetic identifiers only (e.g. `syn-job-004`, `syn-holder-01`, `syn-gallery-demo`). Never enter personal, client, or work data.
+
+> **Pending security follow-up:** External client access to `galeria.html` is currently closed behind staff authentication. A **per-gallery client token (hashed, expiring)** is planned as the next security slice before sharing any gallery link with clients.
 
 ## Verification Commands
 
