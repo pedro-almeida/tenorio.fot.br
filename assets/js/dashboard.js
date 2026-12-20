@@ -4,7 +4,7 @@
 [AI-CTX]:
 @llm-context: Dashboard module at assets/js/dashboard.js with dual browser/CommonJS export for Node.js acceptance tests.
 @llm-invariant: Zero innerHTML, zero window.location.href mutation, zero AI calls, zero payments, and integer-cent formatting for Hedla monetary values.
-@llm-workflow: Connects painel.html to existing local Rust + PostgreSQL endpoints (/health, /api/v1/jobs, /api/v1/booking/*, /api/v1/study/queue, /api/v1/finance/reports/monthly).
+@llm-workflow: Connects painel.html to existing local Rust + PostgreSQL endpoints (/health, /api/v1/jobs, /api/v1/booking/*, /api/v1/study/queue, /api/v1/study/cards/{card_id}/reviews, /api/v1/finance/reports/monthly).
 */
 
 (function (root, factory) {
@@ -298,6 +298,81 @@
     return detail;
   }
 
+  /*
+  [PT-BR]: Helpers puros de montagem de payload e formatação de sucesso/erro para registro de revisões de cartões no Svitlo.
+  [EN-GB]: Pure helpers for building Svitlo study-card review payloads and formatting inline success/error feedback.
+  [AI-CTX]:
+  @llm-context: Svitlo review contract helpers in assets/js/dashboard.js matching backend/src/study/models.rs (correct/incorrect).
+  @llm-invariant: Validates outcome and optional YYYY-MM-DD reviewed_on date; surfaces HTTP status errors inline without hiding loaded queue cards.
+  @llm-workflow: Tested directly by scripts/test-dashboard.mjs via CommonJS export.
+  */
+  const STUDY_REVIEW_OUTCOMES = ['correct', 'incorrect'];
+
+  const STUDY_REVIEW_OUTCOME_LABELS = {
+    correct: 'Acertou',
+    incorrect: 'Errou'
+  };
+
+  function buildStudyReviewPayload(fields) {
+    const src = fields && typeof fields === 'object' ? fields : {};
+    const outcome = String(src.outcome || '').trim();
+    if (!STUDY_REVIEW_OUTCOMES.includes(outcome)) {
+      return { error: 'Avaliação inválida. Escolha Acertou ou Errou.' };
+    }
+    const payload = { outcome };
+    const reviewedOn = String(src.reviewed_on || '').trim();
+    if (reviewedOn) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(reviewedOn)) {
+        return { error: 'Data de revisão inválida. Use o formato AAAA-MM-DD.' };
+      }
+      payload.reviewed_on = reviewedOn;
+    }
+    return { payload };
+  }
+
+  function formatStudyReviewSuccess(response, cardFront) {
+    const review = response && response.review ? response.review : null;
+    const card = response && response.card ? response.card : null;
+    const outcome = review && review.outcome ? String(review.outcome) : '';
+    const outcomeLabel = STUDY_REVIEW_OUTCOME_LABELS[outcome] || outcome || 'Revisão';
+    const nextIntervalDays =
+      review && typeof review.next_interval_days === 'number'
+        ? review.next_interval_days
+        : card && typeof card.last_interval_days === 'number'
+          ? card.last_interval_days
+          : null;
+    const nextDueOn =
+      review && review.next_due_on
+        ? String(review.next_due_on)
+        : card && card.due_on
+          ? String(card.due_on)
+          : '';
+    const front = String(cardFront || (card && card.front) || '').trim();
+    const target = front ? ` para "${front}"` : '';
+    const intervalText =
+      nextIntervalDays !== null ? `${nextIntervalDays} dia(s)` : '—';
+    const dueText = nextDueOn || '—';
+    return `Revisão registrada (${outcomeLabel})${target}: próximo intervalo ${intervalText}, próximo vencimento ${dueText}.`;
+  }
+
+  function formatStudyReviewError(err) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    const detail = err && err.message ? err.message : 'Erro desconhecido ao registrar revisão.';
+    if (status === 404) {
+      return `Cartão não encontrado (HTTP 404): ${detail}`;
+    }
+    if (status === 400) {
+      return `Dados de revisão inválidos (HTTP 400): ${detail}`;
+    }
+    if (status === 409) {
+      return `Conflito ao registrar revisão (HTTP 409): ${detail}`;
+    }
+    if (status !== null) {
+      return `Erro ao registrar revisão (HTTP ${status}): ${detail}`;
+    }
+    return detail;
+  }
+
   function createDashboardApiClient(baseUrl, fetchImpl) {
     const cleanBase = normalizeBaseUrl(baseUrl);
     const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
@@ -394,6 +469,13 @@
       getStudyQueue(params) {
         return requestJson(`/api/v1/study/queue${buildQueryString(params)}`, { method: 'GET' });
       },
+      recordStudyReview(cardId, payload) {
+        const encoded = encodeURIComponent(String(cardId || '').trim());
+        return requestJson(`/api/v1/study/cards/${encoded}/reviews`, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
       getMonthlyFinanceReport(month) {
         return requestJson(`/api/v1/finance/reports/monthly${buildQueryString({ month })}`, { method: 'GET' });
       }
@@ -423,6 +505,9 @@
       study: {
         status: 'empty',
         errorMessage: '',
+        actionError: '',
+        actionSuccess: '',
+        inFlightCardIds: {},
         asOf: '',
         dueCount: 0,
         cards: []
@@ -542,21 +627,54 @@
           state.booking.actionError = '';
         }
       },
-      setStudyLoading() {
+      setStudyLoading(options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         state.study.status = 'loading';
         state.study.errorMessage = '';
+        state.study.actionError = '';
+        if (!preserveSuccess) {
+          state.study.actionSuccess = '';
+        }
       },
       setStudyError(message) {
         state.study.status = 'error';
         state.study.errorMessage = String(message || 'Erro ao carregar fila de estudo.');
       },
-      setStudyQueue(queue) {
+      setStudyQueue(queue, options) {
+        const preserveSuccess = Boolean(options && options.preserveSuccess);
         const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
         state.study.asOf = queue && queue.as_of ? String(queue.as_of) : '';
         state.study.dueCount = queue && typeof queue.due_count === 'number' ? queue.due_count : cards.length;
         state.study.cards = cards;
         state.study.errorMessage = '';
+        state.study.actionError = '';
+        if (!preserveSuccess) {
+          state.study.actionSuccess = '';
+        }
         state.study.status = cards.length === 0 ? 'empty' : 'ready';
+      },
+      setStudyActionError(message) {
+        state.study.actionError = String(message || '');
+        if (state.study.actionError) {
+          state.study.actionSuccess = '';
+        }
+      },
+      setStudyActionSuccess(message) {
+        state.study.actionSuccess = String(message || '');
+        if (state.study.actionSuccess) {
+          state.study.actionError = '';
+        }
+      },
+      setStudyCardInFlight(cardId, isInFlight) {
+        const key = String(cardId || '').trim();
+        if (!key) {
+          return;
+        }
+        if (isInFlight) {
+          state.study.inFlightCardIds[key] = true;
+        } else {
+          delete state.study.inFlightCardIds[key];
+        }
       },
       setFinanceLoading() {
         state.finance.status = 'loading';
@@ -651,6 +769,10 @@
     const btnRefreshBooking = doc.getElementById('btn-refresh-booking');
 
     const studyMeta = doc.getElementById('study-meta');
+    const studyActionSuccess = doc.getElementById('study-action-success');
+    const studyActionSuccessText = doc.getElementById('study-action-success-text');
+    const studyActionError = doc.getElementById('study-action-error');
+    const studyActionErrorText = doc.getElementById('study-action-error-text');
     const studyLoading = doc.getElementById('study-loading');
     const studyError = doc.getElementById('study-error');
     const studyErrorText = doc.getElementById('study-error-text');
@@ -1056,6 +1178,26 @@
       studyEmpty.hidden = study.status !== 'empty';
       studyList.hidden = study.status !== 'ready';
 
+      if (studyActionSuccess && studyActionSuccessText) {
+        if (study.actionSuccess) {
+          studyActionSuccess.hidden = false;
+          studyActionSuccessText.textContent = study.actionSuccess;
+        } else {
+          studyActionSuccess.hidden = true;
+          studyActionSuccessText.textContent = '';
+        }
+      }
+
+      if (studyActionError && studyActionErrorText) {
+        if (study.actionError) {
+          studyActionError.hidden = false;
+          studyActionErrorText.textContent = study.actionError;
+        } else {
+          studyActionError.hidden = true;
+          studyActionErrorText.textContent = '';
+        }
+      }
+
       if (study.status === 'error') {
         studyErrorText.textContent = study.errorMessage;
       }
@@ -1085,6 +1227,18 @@
         header.appendChild(badge);
         card.appendChild(header);
 
+        if (cardData.back) {
+          const answerDetails = doc.createElement('details');
+          answerDetails.className = 'study-card-answer';
+          const summary = doc.createElement('summary');
+          summary.textContent = 'Ver resposta';
+          const answerText = doc.createElement('p');
+          answerText.textContent = cardData.back;
+          answerDetails.appendChild(summary);
+          answerDetails.appendChild(answerText);
+          card.appendChild(answerDetails);
+        }
+
         const dl = doc.createElement('dl');
         dl.className = 'dash-meta-list';
         dl.appendChild(createMetaRow(doc, 'Repetições', String(cardData.reps)));
@@ -1094,6 +1248,47 @@
           dl.appendChild(createMetaRow(doc, 'Tags', cardData.tags.join(', ')));
         }
         card.appendChild(dl);
+
+        const actions = doc.createElement('div');
+        actions.className = 'dash-card-actions';
+        const isInFlight = Boolean(study.inFlightCardIds[cardData.card_id]);
+
+        for (const outcome of STUDY_REVIEW_OUTCOMES) {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = outcome === 'correct' ? 'btn btn-primary' : 'btn btn-danger-outline';
+          btn.textContent = STUDY_REVIEW_OUTCOME_LABELS[outcome];
+          btn.disabled = isInFlight;
+          btn.addEventListener('click', async () => {
+            if (store.getState().study.inFlightCardIds[cardData.card_id]) {
+              return;
+            }
+            const { payload, error } = buildStudyReviewPayload({
+              outcome,
+              reviewed_on: dateInput.value || ''
+            });
+            if (error) {
+              store.setStudyActionError(error);
+              renderStudy();
+              return;
+            }
+            store.setStudyCardInFlight(cardData.card_id, true);
+            renderStudy();
+            try {
+              const result = await getClient().recordStudyReview(cardData.card_id, payload);
+              store.setStudyCardInFlight(cardData.card_id, false);
+              store.setStudyActionSuccess(formatStudyReviewSuccess(result, cardData.front));
+              await loadStudy({ preserveSuccess: true });
+            } catch (err) {
+              store.setStudyCardInFlight(cardData.card_id, false);
+              store.setStudyActionError(formatStudyReviewError(err));
+              renderStudy();
+            }
+          });
+          actions.appendChild(btn);
+        }
+
+        card.appendChild(actions);
         studyList.appendChild(card);
       }
     }
@@ -1297,13 +1492,13 @@
       renderBooking();
     }
 
-    async function loadStudy() {
+    async function loadStudy(options) {
       const selectedDate = dateInput.value || todayIsoDate();
-      store.setStudyLoading();
+      store.setStudyLoading(options);
       renderStudy();
       try {
         const queue = await getClient().getStudyQueue({ date: selectedDate });
-        store.setStudyQueue(queue);
+        store.setStudyQueue(queue, options);
       } catch (err) {
         store.setStudyError(err.message);
       }
@@ -1415,7 +1610,7 @@
     btnRefreshJobs.addEventListener('click', () => loadJobs());
     btnRefreshBooking.addEventListener('click', () => loadBooking());
     bookingIncludeCancelled.addEventListener('change', () => loadBooking());
-    btnRefreshStudy.addEventListener('click', loadStudy);
+    btnRefreshStudy.addEventListener('click', () => loadStudy());
     btnRefreshFinance.addEventListener('click', loadFinance);
 
     renderJobs();
@@ -1428,10 +1623,13 @@
     JOB_STATES,
     JOB_STATE_LABELS,
     NEXT_LINEAR_STATE,
+    STUDY_REVIEW_OUTCOMES,
+    STUDY_REVIEW_OUTCOME_LABELS,
     formatCentsBrl,
     toUtcIsoTimestamp,
     buildCreateJobPayload,
     buildCreateReservationPayload,
+    buildStudyReviewPayload,
     filterJobsByState,
     groupJobsByState,
     mapReservationsWithResources,
@@ -1439,6 +1637,8 @@
     formatTransitionError,
     formatJobActionError,
     formatBookingActionError,
+    formatStudyReviewSuccess,
+    formatStudyReviewError,
     createDashboardApiClient,
     createDashboardStore,
     initDashboardPage

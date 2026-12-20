@@ -23,10 +23,13 @@ const dashboardHtml = fs.readFileSync(path.join(repoRoot, 'painel.html'), 'utf8'
 const dashboardJs = fs.readFileSync(path.join(repoRoot, 'assets/js/dashboard.js'), 'utf8');
 const {
   JOB_STATES,
+  STUDY_REVIEW_OUTCOMES,
+  STUDY_REVIEW_OUTCOME_LABELS,
   formatCentsBrl,
   toUtcIsoTimestamp,
   buildCreateJobPayload,
   buildCreateReservationPayload,
+  buildStudyReviewPayload,
   filterJobsByState,
   groupJobsByState,
   mapReservationsWithResources,
@@ -34,6 +37,8 @@ const {
   formatTransitionError,
   formatJobActionError,
   formatBookingActionError,
+  formatStudyReviewSuccess,
+  formatStudyReviewError,
   createDashboardApiClient,
   createDashboardStore
 } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
@@ -86,6 +91,8 @@ const requiredIds = [
   'booking-error',
   'booking-empty',
   'booking-list',
+  'study-action-success',
+  'study-action-error',
   'study-loading',
   'study-error',
   'study-empty',
@@ -249,6 +256,56 @@ assert.ok(formatBookingActionError(Object.assign(new Error('slot overlaps'), { s
 assert.ok(formatBookingActionError(Object.assign(new Error('already cancelled'), { status: 409 }), 'cancel').includes('HTTP 409'));
 assert.ok(formatBookingActionError(Object.assign(new Error('resource not found'), { status: 404 }), 'create').includes('HTTP 404'));
 
+assert.deepStrictEqual(STUDY_REVIEW_OUTCOMES, ['correct', 'incorrect']);
+assert.strictEqual(STUDY_REVIEW_OUTCOME_LABELS.correct, 'Acertou');
+assert.strictEqual(STUDY_REVIEW_OUTCOME_LABELS.incorrect, 'Errou');
+
+assert.deepStrictEqual(
+  buildStudyReviewPayload({ outcome: ' correct ', reviewed_on: ' 2026-12-21 ' }).payload,
+  { outcome: 'correct', reviewed_on: '2026-12-21' }
+);
+assert.deepStrictEqual(
+  buildStudyReviewPayload({ outcome: 'incorrect', reviewed_on: '' }).payload,
+  { outcome: 'incorrect' }
+);
+assert.ok(buildStudyReviewPayload({ outcome: 'easy' }).error);
+assert.ok(buildStudyReviewPayload({ outcome: 'correct', reviewed_on: '21/12/2026' }).error);
+
+const successCorrectMsg = formatStudyReviewSuccess(
+  {
+    review: {
+      outcome: 'correct',
+      next_interval_days: 3,
+      next_due_on: '2026-12-24'
+    },
+    card: {
+      front: 'Pergunta sintética?',
+      last_interval_days: 3,
+      due_on: '2026-12-24'
+    }
+  },
+  'Pergunta sintética?'
+);
+assert.ok(successCorrectMsg.includes('Acertou'));
+assert.ok(successCorrectMsg.includes('3 dia(s)'));
+assert.ok(successCorrectMsg.includes('2026-12-24'));
+
+const successFallbackMsg = formatStudyReviewSuccess(
+  {
+    review: { outcome: 'incorrect' },
+    card: { front: 'Cartão sintético 2', last_interval_days: 1, due_on: '2026-12-22' }
+  }
+);
+assert.ok(successFallbackMsg.includes('Errou'));
+assert.ok(successFallbackMsg.includes('1 dia(s)'));
+assert.ok(successFallbackMsg.includes('2026-12-22'));
+
+assert.ok(formatStudyReviewError(Object.assign(new Error('study card not found'), { status: 404 })).includes('HTTP 404'));
+assert.ok(formatStudyReviewError(Object.assign(new Error('unsupported review outcome'), { status: 400 })).includes('HTTP 400'));
+assert.ok(formatStudyReviewError(Object.assign(new Error('conflict'), { status: 409 })).includes('HTTP 409'));
+assert.ok(formatStudyReviewError(Object.assign(new Error('internal error'), { status: 500 })).includes('HTTP 500'));
+assert.strictEqual(formatStudyReviewError(new Error('Falha de rede')), 'Falha de rede');
+
 // 3. Store state transitions (empty/loading/error/ready + 409 preserves loaded jobs and reservations)
 const store = createDashboardStore();
 assert.strictEqual(store.getState().jobs.status, 'empty');
@@ -289,6 +346,38 @@ store.setBookingActionSuccess('Reserva criada.');
 store.setBooking(mappedReservations, '2026-12-21', undefined, { preserveSuccess: true });
 assert.strictEqual(store.getState().booking.actionSuccess, 'Reserva criada.');
 
+const syntheticQueue = {
+  as_of: '2026-12-21',
+  due_count: 1,
+  cards: [
+    {
+      card_id: '00000000-0000-4000-8000-000000000301',
+      front: 'Pergunta sintética?',
+      back: 'Resposta sintética.',
+      tags: ['syn'],
+      reps: 1,
+      lapses: 0,
+      last_interval_days: 1,
+      due_on: '2026-12-21'
+    }
+  ]
+};
+store.setStudyQueue(syntheticQueue);
+assert.strictEqual(store.getState().study.status, 'ready');
+store.setStudyCardInFlight('00000000-0000-4000-8000-000000000301', true);
+assert.strictEqual(store.getState().study.inFlightCardIds['00000000-0000-4000-8000-000000000301'], true);
+store.setStudyCardInFlight('00000000-0000-4000-8000-000000000301', false);
+assert.strictEqual(store.getState().study.inFlightCardIds['00000000-0000-4000-8000-000000000301'], undefined);
+store.setStudyActionError('Erro ao registrar revisão (HTTP 404)');
+assert.strictEqual(store.getState().study.status, 'ready', 'study review error must keep loaded cards visible');
+assert.strictEqual(store.getState().study.cards.length, 1);
+store.setStudyActionSuccess(successCorrectMsg);
+store.setStudyLoading({ preserveSuccess: true });
+assert.strictEqual(store.getState().study.actionSuccess, successCorrectMsg);
+store.setStudyQueue({ as_of: '2026-12-21', due_count: 0, cards: [] }, { preserveSuccess: true });
+assert.strictEqual(store.getState().study.status, 'empty');
+assert.strictEqual(store.getState().study.actionSuccess, successCorrectMsg);
+
 // 4. End-to-end API client test against ephemeral localhost HTTP stub
 const jobsDb = syntheticJobs.map((j) => ({ ...j }));
 const resourcesDb = [{ resource_id: 'res-1', name: 'Estúdio Sintético A', resource_kind: 'studio' }];
@@ -302,6 +391,18 @@ const reservationsDb = [
     start_at: '2026-12-21T10:00:00Z',
     end_at: '2026-12-21T12:00:00Z',
     status: 'active'
+  }
+];
+const studyCardsDb = [
+  {
+    card_id: '00000000-0000-4000-8000-000000000301',
+    front: 'Pergunta sintética?',
+    back: 'Resposta sintética.',
+    tags: ['syn'],
+    reps: 1,
+    lapses: 0,
+    last_interval_days: 1,
+    due_on: '2026-12-21'
   }
 ];
 
@@ -405,21 +506,48 @@ const server = http.createServer((req, res) => {
       return sendJson(200, found);
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/study/queue') {
+      const asOf = url.searchParams.get('date') || '2026-12-21';
+      const dueCards = studyCardsDb.filter((c) => c.due_on <= asOf);
       return sendJson(200, {
-        as_of: url.searchParams.get('date') || '2026-12-21',
-        due_count: 1,
-        cards: [
-          {
-            card_id: '00000000-0000-4000-8000-000000000301',
-            front: 'Pergunta sintética?',
-            back: 'Resposta sintética.',
-            tags: ['syn'],
-            reps: 1,
-            lapses: 0,
-            last_interval_days: 1,
-            due_on: '2026-12-21'
-          }
-        ]
+        as_of: asOf,
+        due_count: dueCards.length,
+        cards: dueCards
+      });
+    }
+    const reviewMatch = url.pathname.match(/^\/api\/v1\/study\/cards\/([^/]+)\/reviews$/);
+    if (req.method === 'POST' && reviewMatch) {
+      const cardId = decodeURIComponent(reviewMatch[1]);
+      const card = studyCardsDb.find((c) => c.card_id === cardId);
+      if (!card) return sendJson(404, { error: `study card '${cardId}' not found` });
+      const body = JSON.parse(rawBody);
+      if (body.outcome !== 'correct' && body.outcome !== 'incorrect') {
+        return sendJson(400, { error: `unsupported review outcome: ${body.outcome}` });
+      }
+      const prevInterval = card.last_interval_days;
+      const nextInterval = body.outcome === 'correct' ? 3 : 1;
+      const nextDueOn = body.outcome === 'correct' ? '2026-12-24' : '2026-12-22';
+      card.last_interval_days = nextInterval;
+      card.due_on = nextDueOn;
+      if (body.outcome === 'correct') {
+        card.reps += 1;
+      } else {
+        card.lapses += 1;
+      }
+      return sendJson(201, {
+        review: {
+          review_id: '00000000-0000-4000-8000-000000000401',
+          card_id: card.card_id,
+          outcome: body.outcome,
+          reviewed_on: body.reviewed_on || '2026-12-21',
+          previous_interval_days: prevInterval,
+          next_interval_days: nextInterval,
+          next_due_on: nextDueOn,
+          stability_days: nextInterval,
+          difficulty: 5.0,
+          explanation: 'synthetic stub review',
+          reviewed_at: '2026-12-21T10:00:00Z'
+        },
+        card
       });
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/finance/reports/monthly') {
@@ -506,6 +634,26 @@ try {
   const queue = await client.getStudyQueue({ date: '2026-12-21' });
   assert.strictEqual(queue.due_count, 1);
 
+  const reviewResult = await client.recordStudyReview(queue.cards[0].card_id, {
+    outcome: 'correct',
+    reviewed_on: '2026-12-21'
+  });
+  assert.strictEqual(reviewResult.review.next_interval_days, 3);
+  assert.strictEqual(reviewResult.review.next_due_on, '2026-12-24');
+  assert.strictEqual(reviewResult.card.reps, 2);
+
+  const refreshedQueue = await client.getStudyQueue({ date: '2026-12-21' });
+  assert.strictEqual(refreshedQueue.due_count, 0);
+
+  await assert.rejects(
+    () => client.recordStudyReview(queue.cards[0].card_id, { outcome: 'invalid' }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => client.recordStudyReview('00000000-0000-4000-8000-000000009999', { outcome: 'correct' }),
+    (err) => err.status === 404
+  );
+
   const report = await client.getMonthlyFinanceReport('2026-12');
   assert.strictEqual(report.net_cents, 35000);
 } finally {
@@ -513,5 +661,5 @@ try {
 }
 
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, BRL integer-cent formatting, empty/loading/error/success states, and 404/409 error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, BRL integer-cent formatting, empty/loading/error/success states, and 400/404/409 error handling verified.'
 );
