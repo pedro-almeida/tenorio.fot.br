@@ -9,6 +9,7 @@
 
 pub mod ai;
 pub mod error;
+pub mod finance;
 pub mod models;
 pub mod routes;
 pub mod store;
