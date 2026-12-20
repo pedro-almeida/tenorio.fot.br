@@ -13,6 +13,7 @@ use sqlx::postgres::PgPoolOptions;
 use tenorio_zorya_backend::ai::build_provider_from_env;
 use tenorio_zorya_backend::booking::postgres::PgBookingStore;
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
+use tenorio_zorya_backend::jobs::postgres::PgJobStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
 use tenorio_zorya_backend::study::postgres::PgStudyStore;
@@ -31,6 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     store.migrate().await?;
     let booking = PgBookingStore::new(pool.clone());
     let finance = PgFinanceStore::new(pool.clone());
+    let jobs = PgJobStore::new(pool.clone());
     let study = PgStudyStore::new(pool);
 
     let ai = build_provider_from_env()?;
@@ -39,6 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         store: Arc::new(store),
         booking: Arc::new(booking),
         finance: Arc::new(finance),
+        jobs: Arc::new(jobs),
         study: Arc::new(study),
         ai,
         ai_enabled,
