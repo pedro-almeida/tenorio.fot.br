@@ -16,13 +16,15 @@ use axum::middleware::Next;
 use axum::response::Response;
 use chrono::{DateTime, Duration, Utc};
 
-use crate::auth::models::{AuthenticatedSession, Role};
+use crate::auth::models::{AuthenticatedSession, GalleryTokenScope, Role};
 use crate::auth::password::hash_session_token;
 use crate::error::ApiError;
 use crate::routes::AppState;
 
 pub const SESSION_COOKIE_NAME: &str = "tenorio_session";
 pub const CSRF_HEADER_NAME: &str = "x-requested-with";
+pub const GALLERY_TOKEN_HEADER_NAME: &str = "x-gallery-token";
+pub const GALLERY_TOKEN_HEADER_DISPLAY: &str = "X-Gallery-Token";
 
 #[derive(Debug, Clone)]
 struct FailedAttemptWindow {
@@ -189,4 +191,54 @@ pub async fn require_auth_and_rbac(
     });
 
     Ok(next.run(req).await)
+}
+
+pub fn extract_gallery_token(headers: &HeaderMap) -> Option<Result<String, ApiError>> {
+    let raw_header = headers.get(GALLERY_TOKEN_HEADER_NAME)?;
+    let Ok(text) = raw_header.to_str() else {
+        return Some(Err(ApiError::Unauthorized(
+            "invalid or expired gallery token".to_string(),
+        )));
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.len() > 256 {
+        return Some(Err(ApiError::Unauthorized(
+            "invalid or expired gallery token".to_string(),
+        )));
+    }
+    Some(Ok(trimmed.to_string()))
+}
+
+pub async fn require_staff_or_gallery_token(
+    State(state): State<AppState>,
+    mut req: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    if let Some(token_result) = extract_gallery_token(req.headers()) {
+        let raw_token = token_result?;
+        let token_hash = hash_session_token(&raw_token);
+        let record = state
+            .auth
+            .find_gallery_token_by_hash(&token_hash)
+            .await?
+            .ok_or_else(|| {
+                ApiError::Unauthorized("invalid or expired gallery token".to_string())
+            })?;
+
+        let now = Utc::now();
+        if record.revoked_at.is_some() || record.expires_at <= now {
+            return Err(ApiError::Unauthorized(
+                "invalid or expired gallery token".to_string(),
+            ));
+        }
+
+        state.auth.touch_gallery_token(record.token_id, now).await?;
+        req.extensions_mut().insert(GalleryTokenScope {
+            token_id: record.token_id,
+            gallery_id: record.gallery_id,
+        });
+        return Ok(next.run(req).await);
+    }
+
+    require_auth_and_rbac(State(state), req, next).await
 }

@@ -23,7 +23,10 @@ const galleryHtml = fs.readFileSync(path.join(repoRoot, 'galeria.html'), 'utf8')
 const galleryJs = fs.readFileSync(path.join(repoRoot, 'assets/js/client-gallery.js'), 'utf8');
 const {
   CONSERVATIVE_RETOUCH_NOTE,
+  GALLERY_TOKEN_HEADER,
   SYNTHETIC_GALLERY_FIXTURE,
+  parseGalleryLinkParams,
+  formatGalleryAuthError,
   createApiClient,
   createGalleryStore
 } = require(path.join(repoRoot, 'assets/js/client-gallery.js'));
@@ -37,11 +40,20 @@ assert.ok(!/innerHTML/.test(stripHtmlComments(galleryHtml)), 'galeria.html must 
 assert.ok(!/window\.location\.href/.test(stripHtmlComments(galleryHtml)), 'galeria.html must not use window.location.href');
 assert.ok(!/innerHTML/.test(stripJsComments(galleryJs)), 'client-gallery.js must not use innerHTML');
 assert.ok(!/window\.location\.href/.test(stripJsComments(galleryJs)), 'client-gallery.js must not use window.location.href');
+assert.ok(!/localStorage|sessionStorage/.test(stripJsComments(galleryJs)), 'client-gallery.js must not persist tokens in web storage');
 assert.ok(!/assets\/img\/portfolio\//.test(galleryHtml), 'galeria.html must not reference real client portfolio photos');
 
-for (const stateId of ['gallery-loading', 'gallery-error', 'gallery-empty', 'ai-gate-toggle', 'ai-gate-panel']) {
+for (const stateId of ['gallery-loading', 'gallery-error', 'gallery-empty', 'ai-gate-toggle', 'ai-gate-panel', 'client-token-form', 'client-token-input', 'token-error']) {
   assert.ok(galleryHtml.includes(`id="${stateId}"`), `galeria.html must define #${stateId}`);
 }
+
+assert.strictEqual(GALLERY_TOKEN_HEADER, 'X-Gallery-Token');
+assert.deepStrictEqual(parseGalleryLinkParams('?gallery=syn-g-1&token=syn-tok-1'), {
+  galleryId: 'syn-g-1',
+  token: 'syn-tok-1'
+});
+assert.ok(formatGalleryAuthError({ status: 401 }, true).includes('expirado'));
+assert.ok(formatGalleryAuthError({ status: 403 }, true).includes('não autoriza'));
 
 // 2. Pure state store transitions and conservative retouch defaults
 const store = createGalleryStore();
@@ -76,8 +88,10 @@ assert.ok(payload.notes.includes('teste'));
 // 3. End-to-end API client test against local HTTP stub matching Rust backend contract
 const galleries = new Map();
 const selectionsByGallery = new Map();
+const seenUrls = [];
 
 const server = http.createServer((req, res) => {
+  seenUrls.push(req.url);
   const url = new URL(req.url, 'http://127.0.0.1');
   const sendJson = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -102,9 +116,15 @@ const server = http.createServer((req, res) => {
       galleries.set(record.gallery_id, record);
       return sendJson(201, record);
     }
+    const tokenHeader = req.headers['x-gallery-token'];
     const galleryMatch = url.pathname.match(/^\/api\/v1\/galleries\/([^/]+)$/);
     if (req.method === 'GET' && galleryMatch) {
-      const g = galleries.get(decodeURIComponent(galleryMatch[1]));
+      const id = decodeURIComponent(galleryMatch[1]);
+      if (tokenHeader === 'syn-expired') return sendJson(401, { error: 'invalid or expired gallery token' });
+      if (tokenHeader === 'syn-valid-demo' && id !== SYNTHETIC_GALLERY_FIXTURE.gallery_id) {
+        return sendJson(403, { error: 'gallery token is not authorized for this gallery' });
+      }
+      const g = galleries.get(id);
       return g ? sendJson(200, g) : sendJson(404, { error: 'gallery not found' });
     }
     const selJsonMatch = url.pathname.match(/^\/api\/v1\/galleries\/([^/]+)\/selections\.json$/);
@@ -153,6 +173,8 @@ const server = http.createServer((req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 const client = createApiClient(`http://127.0.0.1:${port}`);
+const tokenClient = createApiClient(`http://127.0.0.1:${port}`, undefined, { galleryToken: 'syn-valid-demo' });
+const expiredClient = createApiClient(`http://127.0.0.1:${port}`, undefined, { galleryToken: 'syn-expired' });
 
 try {
   const health = await client.checkHealth();
@@ -164,10 +186,14 @@ try {
   const created = await client.upsertGallery(SYNTHETIC_GALLERY_FIXTURE);
   assert.strictEqual(created.gallery_id, SYNTHETIC_GALLERY_FIXTURE.gallery_id);
 
-  const loaded = await client.getGallery(SYNTHETIC_GALLERY_FIXTURE.gallery_id);
+  const loaded = await tokenClient.getGallery(SYNTHETIC_GALLERY_FIXTURE.gallery_id);
   assert.strictEqual(loaded.items.length, 4);
 
-  const submitted = await client.submitSelection(SYNTHETIC_GALLERY_FIXTURE.gallery_id, {
+  await assert.rejects(() => tokenClient.getGallery('other-gallery'), (err) => err.status === 403);
+  await assert.rejects(() => expiredClient.getGallery(SYNTHETIC_GALLERY_FIXTURE.gallery_id), (err) => err.status === 401);
+  assert.ok(seenUrls.every((u) => !u.includes('token=') && !u.includes('syn-valid-demo')), 'Token must never be sent in query string');
+
+  const submitted = await tokenClient.submitSelection(SYNTHETIC_GALLERY_FIXTURE.gallery_id, {
     client_ref: 'syn-client-01',
     selected_ids: ['syn-item-001', 'syn-item-002', 'syn-item-003'],
     notes: CONSERVATIVE_RETOUCH_NOTE
@@ -175,7 +201,7 @@ try {
   assert.strictEqual(submitted.selected_count, 3);
   assert.strictEqual(submitted.extra_count, 1);
 
-  const doc = await client.getSelectionsDocument(SYNTHETIC_GALLERY_FIXTURE.gallery_id);
+  const doc = await tokenClient.getSelectionsDocument(SYNTHETIC_GALLERY_FIXTURE.gallery_id);
   assert.strictEqual(doc.schema_version, '1.0');
   assert.strictEqual(doc.history.length, 1);
   assert.strictEqual(doc.latest_selection.selection_id, submitted.selection_id);
@@ -186,5 +212,5 @@ try {
 }
 
 console.log(
-  'OK: client gallery static safety checks, state transitions (empty/loading/error/ready), conservative retouch default, selections.json flow, and disabled-by-default AI gate verified.'
+  'OK: client gallery static safety checks, state transitions, X-Gallery-Token header handling, selections.json flow, and disabled-by-default AI gate verified.'
 );

@@ -74,7 +74,7 @@
 5. Click **Carregar painel** to load health, jobs, resources, reservations, study queue, and finance summary.
 6. Use synthetic identifiers only (e.g. `syn-job-004`, `syn-holder-01`, `syn-gallery-demo`). Never enter personal, client, or work data.
 
-> **Pending security follow-up:** External client access to `galeria.html` is currently closed behind staff authentication. A **per-gallery client token (hashed, expiring)** is planned as the next security slice before sharing any gallery link with clients.
+> **Per-gallery client access tokens:** Staff (`owner`/`member`) can issue a scoped, expiring token via `POST /api/v1/galleries/<GALLERY_ID>/tokens` (optional `expires_in_hours` 1–720, default 168) and revoke it via `POST /api/v1/galleries/<GALLERY_ID>/tokens/<TOKEN_ID>/revoke`. Clients open `galeria.html?gallery=<GALLERY_ID>&token=<ONE_TIME_TOKEN>` or paste the token into **Acesso do cliente por token**; `galeria.html` keeps the token in memory only (stripped from the URL bar) and sends it exclusively in the `X-Gallery-Token` header. See `backend/README.md` for full `curl` examples (placeholders only).
 
 ## Verification Commands
 
