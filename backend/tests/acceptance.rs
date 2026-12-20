@@ -22,6 +22,7 @@ use tenorio_zorya_backend::ai::{
     ai_enabled_from_env, resolve_secret, AiError, AiProvider, AiRequest, AiResponse, SecretSource,
     SecretValue,
 };
+use tenorio_zorya_backend::booking::store::InMemoryBookingStore;
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
 use tenorio_zorya_backend::finance::store::InMemoryFinanceStore;
 use tenorio_zorya_backend::models::{GalleryMetadata, SelectionRecord, SelectionsDocument};
@@ -189,6 +190,7 @@ async fn run_zorya_flow_assertions(app: &axum::Router, gallery_id: &str) {
 async fn in_memory_zorya_selections_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -204,6 +206,7 @@ async fn ai_assist_is_disabled_by_default() {
 
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -232,6 +235,7 @@ async fn ai_assist_is_disabled_by_default() {
 async fn cors_allows_localhost_preflight_and_headers() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -259,6 +263,7 @@ async fn cors_allows_localhost_preflight_and_headers() {
 async fn ai_layer_is_pluggable_and_vendor_neutral() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
@@ -276,6 +281,7 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
 
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(MockCustomProvider),
@@ -335,6 +341,7 @@ async fn postgres_zorya_selections_flow() {
     let gallery_id = format!("syn-pg-{}", uuid::Uuid::new_v4());
     let app = build_router(AppState {
         store: Arc::new(store),
+        booking: Arc::new(InMemoryBookingStore::new()),
         finance: Arc::new(PgFinanceStore::new(pool)),
         study: Arc::new(InMemoryStudyStore::new()),
         ai: Arc::new(LocalDeterministicProvider),
