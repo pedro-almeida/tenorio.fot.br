@@ -1,0 +1,14 @@
+/*
+[PT-BR]: Ponto de biblioteca do crate tenorio-zorya-backend expondo módulos de armazenamento, IA, rotas e modelos.
+[EN-GB]: Library entrypoint for tenorio-zorya-backend exposing store, AI, routes, and models modules.
+[AI-CTX]:
+@llm-context: Crate library root at backend/src/lib.rs.
+@llm-invariant: Exposes pure library API so acceptance tests can run with in-memory or PostgreSQL backends.
+@llm-workflow: Re-exports core backend modules.
+*/
+
+pub mod ai;
+pub mod error;
+pub mod models;
+pub mod routes;
+pub mod store;
