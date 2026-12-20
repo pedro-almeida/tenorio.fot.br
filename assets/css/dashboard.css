@@ -1,0 +1,347 @@
+/*
+[PT-BR]: Estilos Modelo B preto e branco para o painel local painel.html (Svitanok, Mistse, Svitlo e Hedla).
+[EN-GB]: Modelo B black-and-white styles for the local painel.html dashboard (Svitanok, Mistse, Svitlo, and Hedla).
+[AI-CTX]:
+@llm-context: Page-specific stylesheet at assets/css/dashboard.css loaded after assets/css/style.css.
+@llm-invariant: Reuses pure black/white palette tokens and Fibonacci spacing (--sp-1..--sp-8) with zero gradients, zero border-radius bloat, and zero horizontal overflow.
+@llm-design: Provides accessible state panels, job transition forms, reservation/study grids, and compact Hedla KPI/table layouts.
+*/
+
+.dashboard-intro {
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-section-alt {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.dashboard-config-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-5);
+  padding: var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.dashboard-config-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-2);
+}
+
+.health-indicator {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.health-indicator.is-ok {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.health-indicator.is-error {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.panel-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.panel-meta {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-muted);
+}
+
+.panel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+
+.panel-control-inline {
+  min-width: 180px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  max-width: none;
+  min-width: 18px;
+  min-height: 18px;
+  accent-color: var(--ink);
+}
+
+.state-box {
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  margin-bottom: var(--sp-5);
+}
+
+.state-box p {
+  margin: 0 0 var(--sp-2);
+}
+
+.state-box p:last-child {
+  margin-bottom: 0;
+}
+
+.state-loading {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.state-error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--bg);
+}
+
+.state-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+
+.summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  font-size: 0.85rem;
+}
+
+.jobs-groups {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.job-group {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: var(--sp-4);
+}
+
+.job-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.job-group-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.badge-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.badge-muted {
+  border-color: var(--line);
+  color: var(--ink-muted);
+}
+
+.panel-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--sp-4);
+}
+
+.dash-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: var(--sp-4);
+}
+
+.dash-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.dash-card-title {
+  margin: 0;
+  font-size: 1rem;
+  word-break: break-word;
+}
+
+.dash-card-code {
+  margin: var(--sp-1) 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  word-break: break-all;
+}
+
+.dash-meta-list {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.dash-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: 0.88rem;
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-2);
+}
+
+.dash-meta-row dt {
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+.dash-meta-row dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.job-transition-form {
+  display: grid;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-strong);
+  margin-top: auto;
+}
+
+.job-transition-form input,
+.job-transition-form select,
+.panel-control-inline select,
+.dashboard-config-form input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.finance-content {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--sp-3);
+}
+
+.kpi-card {
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  padding: var(--sp-4);
+}
+
+.kpi-label {
+  margin: 0 0 var(--sp-2);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.kpi-value {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--sp-3);
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.data-table th {
+  background: var(--surface);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.finance-subhead {
+  margin: 0 0 var(--sp-3);
+  font-size: 1rem;
+}
+
+.footer-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}

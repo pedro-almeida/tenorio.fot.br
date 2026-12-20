@@ -65,12 +65,30 @@ python3 -m http.server 8080 --bind 127.0.0.1
 
 Then open `http://127.0.0.1:8080` in your browser and test both desktop (`1280×900`) and mobile (`360×800`).
 
+## Local Operational Dashboard (`painel.html`)
+
+`painel.html` is a standalone static dashboard (no external CDN/frameworks, synthetic data only, zero AI calls) for the local Rust + PostgreSQL backend (`backend/`):
+- **Svitanok Jobs** (`/api/v1/jobs` and `POST /api/v1/jobs/{job_id}/transition`) — grouped and filterable by state, with clear inline `HTTP 409` invalid transition error display.
+- **Mistse Booking** (`/api/v1/booking/reservations` and `/api/v1/booking/resources`) — reservations for the selected day (with optional cancelled toggle).
+- **Svitlo Study** (`/api/v1/study/queue`) — spaced-review queue for the selected day.
+- **Hedla Finance** (`/api/v1/finance/reports/monthly`) — monthly summary in integer BRL cents.
+
+To run it locally alongside the backend on `http://127.0.0.1:8080`, serve the static files on a different localhost port (to avoid colliding with port `8080` and satisfy localhost-only CORS):
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8000/painel.html` and click **Carregar painel** (the API base URL defaults to `http://127.0.0.1:8080` and is configurable in the form).
+
 ## Automated Consent, Mozok Header & Security Check
 
-Run the verification script with Node.js:
+Run the verification and synthetic front-end test scripts with Node.js:
 
 ```bash
 node scripts/check-consent.mjs
+node scripts/test-client-gallery.mjs
+node scripts/test-dashboard.mjs
 ```
 
 It checks:

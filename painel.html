@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila de estudo Svitlo e resumo mensal Hedla), com dados sintéticos e zero chamadas de IA.
+[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue, and Hedla monthly report), using synthetic data and zero AI calls.
+[AI-CTX]:
+@llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
+@llm-invariant: Consumes only existing localhost API reads and job transitions, uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
+@llm-ui: Follows Modelo B pure black/white IDV, Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks and live regions.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel Local (Svitanok) — Tenório Fotografia</title>
+  <meta name="description" content="Painel estático local para acompanhar trabalhos Svitanok, reservas Mistse, fila de estudo Svitlo e resumo mensal Hedla com dados sintéticos.">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/dashboard.css">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Tenório Fotografia — Voltar ao site principal">
+        <img
+          class="brand-logo"
+          src="assets/img/logo-tenorio.webp"
+          alt="Tenório Fotografia"
+          width="560"
+          height="146"
+          decoding="async"
+        >
+      </a>
+
+      <nav class="site-nav" aria-label="Navegação do painel">
+        <a class="nav-link" href="index.html">Site principal</a>
+        <a class="nav-link" href="#secao-jobs">Trabalhos</a>
+        <a class="nav-link" href="#secao-booking">Reservas</a>
+        <a class="nav-link" href="#secao-study">Estudo</a>
+        <a class="nav-link nav-cta" href="#secao-finance">Financeiro</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="section dashboard-intro" aria-labelledby="painel-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Ambiente local · Dados sintéticos apenas</p>
+          <h1 id="painel-titulo">Painel operacional Svitanok</h1>
+          <p class="section-lead">
+            Leitura local dos trabalhos fotográficos (<strong>Svitanok</strong>), reservas do dia (<strong>Mistse</strong>), fila de revisão (<strong>Svitlo</strong>) e resumo mensal em centavos inteiros (<strong>Hedla</strong>). Sem pagamentos, sem dados pessoais e sem chamadas de IA.
+          </p>
+        </div>
+
+        <form class="dashboard-config-form" id="dashboard-config-form" novalidate>
+          <div class="form-field">
+            <label for="api-base-url">URL da API local</label>
+            <input
+              id="api-base-url"
+              name="apiBaseUrl"
+              type="url"
+              value="http://127.0.0.1:8080"
+              placeholder="http://127.0.0.1:8080"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="dashboard-date">Data (reservas e estudo)</label>
+            <input
+              id="dashboard-date"
+              name="date"
+              type="date"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="dashboard-month">Mês (relatório Hedla)</label>
+            <input
+              id="dashboard-month"
+              name="month"
+              type="month"
+              required
+            >
+          </div>
+
+          <div class="dashboard-config-actions">
+            <button class="btn btn-primary" id="btn-refresh-all" type="submit">Carregar painel</button>
+            <p class="health-indicator" id="health-status" role="status" aria-live="polite">
+              Aguardando consulta ao backend local.
+            </p>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="section" id="secao-jobs" aria-labelledby="jobs-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Svitanok</p>
+            <h2 id="jobs-titulo">Trabalhos fotográficos</h2>
+            <p class="panel-meta" id="jobs-meta">Agrupados por estado com transição controlada.</p>
+          </div>
+
+          <div class="panel-controls">
+            <div class="form-field panel-control-inline">
+              <label for="jobs-state-filter">Filtrar por estado</label>
+              <select id="jobs-state-filter" name="jobsStateFilter">
+                <option value="all">Todos os estados</option>
+                <option value="scheduled">Agendado</option>
+                <option value="photographed">Fotografado</option>
+                <option value="selection_sent">Seleção enviada</option>
+                <option value="client_chose">Cliente escolheu</option>
+                <option value="delivered">Entregue</option>
+                <option value="cancelled">Cancelado</option>
+              </select>
+            </div>
+            <button class="btn" id="btn-refresh-jobs" type="button">Atualizar trabalhos</button>
+          </div>
+        </div>
+
+        <div class="state-summary-bar" id="jobs-state-counts" aria-live="polite" hidden></div>
+
+        <div class="state-box state-error" id="jobs-transition-error" role="alert" aria-live="assertive" hidden>
+          <p id="jobs-transition-error-text"></p>
+        </div>
+
+        <div class="state-box state-loading" id="jobs-loading" role="status" aria-live="polite" hidden>
+          <p><strong>Carregando...</strong> Consultando trabalhos em <code>/api/v1/jobs</code>.</p>
+        </div>
+
+        <div class="state-box state-error" id="jobs-error" role="alert" aria-live="assertive" hidden>
+          <p id="jobs-error-text">Não foi possível carregar os trabalhos.</p>
+        </div>
+
+        <div class="state-box state-empty" id="jobs-empty" aria-live="polite">
+          <p><strong>Nenhum trabalho exibido.</strong></p>
+          <p>Clique em <em>Carregar painel</em> ou <em>Atualizar trabalhos</em> com o backend local ativo.</p>
+        </div>
+
+        <div class="jobs-groups" id="jobs-groups" hidden></div>
+      </div>
+    </section>
+
+    <section class="section panel-section-alt" id="secao-booking" aria-labelledby="booking-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Mistse</p>
+            <h2 id="booking-titulo">Reservas do dia</h2>
+            <p class="panel-meta" id="booking-meta">Nenhuma data consultada ainda.</p>
+          </div>
+
+          <div class="panel-controls">
+            <label class="checkbox-label" for="booking-include-cancelled">
+              <input id="booking-include-cancelled" type="checkbox">
+              <span>Incluir canceladas</span>
+            </label>
+            <button class="btn" id="btn-refresh-booking" type="button">Atualizar reservas</button>
+          </div>
+        </div>
+
+        <div class="state-box state-loading" id="booking-loading" role="status" aria-live="polite" hidden>
+          <p><strong>Carregando...</strong> Consultando reservas em <code>/api/v1/booking/reservations</code>.</p>
+        </div>
+
+        <div class="state-box state-error" id="booking-error" role="alert" aria-live="assertive" hidden>
+          <p id="booking-error-text">Não foi possível carregar as reservas.</p>
+        </div>
+
+        <div class="state-box state-empty" id="booking-empty" aria-live="polite">
+          <p><strong>Nenhuma reserva exibida.</strong></p>
+          <p>Nenhuma reserva sintética encontrada para a data selecionada.</p>
+        </div>
+
+        <div class="panel-card-grid" id="booking-list" hidden></div>
+      </div>
+    </section>
+
+    <section class="section" id="secao-study" aria-labelledby="study-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Svitlo</p>
+            <h2 id="study-titulo">Fila de estudo</h2>
+            <p class="panel-meta" id="study-meta">Nenhuma consulta realizada ainda.</p>
+          </div>
+
+          <div class="panel-controls">
+            <button class="btn" id="btn-refresh-study" type="button">Atualizar fila</button>
+          </div>
+        </div>
+
+        <div class="state-box state-loading" id="study-loading" role="status" aria-live="polite" hidden>
+          <p><strong>Carregando...</strong> Consultando fila em <code>/api/v1/study/queue</code>.</p>
+        </div>
+
+        <div class="state-box state-error" id="study-error" role="alert" aria-live="assertive" hidden>
+          <p id="study-error-text">Não foi possível carregar a fila de estudo.</p>
+        </div>
+
+        <div class="state-box state-empty" id="study-empty" aria-live="polite">
+          <p><strong>Nenhum cartão pendente exibido.</strong></p>
+          <p>Não há cartões de estudo vencidos para a data selecionada.</p>
+        </div>
+
+        <div class="panel-card-grid" id="study-list" hidden></div>
+      </div>
+    </section>
+
+    <section class="section panel-section-alt" id="secao-finance" aria-labelledby="finance-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Hedla</p>
+            <h2 id="finance-titulo">Resumo mensal</h2>
+            <p class="panel-meta" id="finance-meta">Nenhum mês consultado ainda.</p>
+          </div>
+
+          <div class="panel-controls">
+            <button class="btn" id="btn-refresh-finance" type="button">Atualizar resumo</button>
+          </div>
+        </div>
+
+        <div class="state-box state-loading" id="finance-loading" role="status" aria-live="polite" hidden>
+          <p><strong>Carregando...</strong> Consultando resumo em <code>/api/v1/finance/reports/monthly</code>.</p>
+        </div>
+
+        <div class="state-box state-error" id="finance-error" role="alert" aria-live="assertive" hidden>
+          <p id="finance-error-text">Não foi possível carregar o resumo mensal.</p>
+        </div>
+
+        <div class="state-box state-empty" id="finance-empty" aria-live="polite">
+          <p><strong>Nenhum lançamento exibido para o mês.</strong></p>
+          <p>Cadastre dados sintéticos no backend local ou selecione outro mês.</p>
+        </div>
+
+        <div class="finance-content" id="finance-content" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-note">
+        Tenório Fotografia — Painel operacional local (dados sintéticos apenas).
+        <a href="index.html">Site principal</a> ·
+        <a href="galeria.html">Galeria de seleção</a>.
+      </p>
+    </div>
+  </footer>
+
+  <script src="assets/js/dashboard.js"></script>
+</body>
+</html>

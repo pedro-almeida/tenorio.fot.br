@@ -28,6 +28,8 @@ jobs:
         run: node scripts/check-consent.mjs
       - name: Run client gallery synthetic acceptance tests
         run: node scripts/test-client-gallery.mjs
+      - name: Run local dashboard synthetic acceptance tests
+        run: node scripts/test-dashboard.mjs
 
   rust-backend:
     runs-on: ubuntu-latest
