@@ -19,6 +19,8 @@ use serde::Serialize;
 
 use crate::ai::{AiProvider, AiRequest, AiResponse};
 use crate::error::ApiError;
+use crate::finance::routes::finance_routes;
+use crate::finance::store::FinanceStore;
 use crate::models::{
     GalleryMetadata, SelectionRecord, SelectionsDocument, SubmitSelectionRequest,
     UpsertGalleryRequest,
@@ -28,6 +30,7 @@ use crate::store::GalleryStore;
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
+    pub finance: Arc<dyn FinanceStore>,
     pub ai: Arc<dyn AiProvider>,
     pub ai_enabled: bool,
 }
@@ -52,6 +55,7 @@ pub fn build_router(state: AppState) -> Router {
             post(submit_selection),
         )
         .route("/api/v1/ai/assist", post(ai_assist))
+        .merge(finance_routes())
         .with_state(state)
         .layer(middleware::from_fn(cors_layer))
 }
@@ -74,7 +78,7 @@ fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &Header
     headers.insert(header::VARY, HeaderValue::from_static("Origin"));
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static("GET, POST, OPTIONS"),
+        HeaderValue::from_static("GET, POST, PUT, OPTIONS"),
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
