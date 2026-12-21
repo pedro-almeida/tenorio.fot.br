@@ -260,10 +260,12 @@ const systemTextFiles = [
   'scripts/check-consent.mjs',
   'scripts/test-client-gallery.mjs',
   'scripts/test-dashboard.mjs',
+  'scripts/test-site-catalog.mjs',
   'scripts/graphify-local.sh',
   'scripts/test-graphify-local.mjs',
   'docs/graphify-local.md',
   'docs/graphify-audit-benchmark.md',
+  'docs/catalogo-sincronizacao-google.md',
   '.agents/mcp_config.json',
   '.agents/agents/immanuel-kant.md',
   '.agents/rules/photo.md',
@@ -362,9 +364,13 @@ for (const forbiddenJsRaw of [
   assert.ok(!forbiddenJsRaw.test(mainJsContent), `Forbidden pattern ${forbiddenJsRaw} found in assets/js/main.js`);
 }
 
-for (const forbiddenJsCode of [/\bfetch\s*\(/, /innerHTML/, /window\.location\.href/]) {
+for (const forbiddenJsCode of [/innerHTML/, /window\.location\.href/, /\bmethod\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/i]) {
   assert.ok(!forbiddenJsCode.test(mainJsCode), `Forbidden pattern ${forbiddenJsCode} found in assets/js/main.js`);
 }
+assert.ok(
+  mainJsCode.includes('/api/publico/catalogo'),
+  'assets/js/main.js must target /api/publico/catalogo for optional public catalog reads'
+);
 
 assert.ok(htmlContent.includes('id="modal-ia"'), 'index.html must include #modal-ia dialog');
 assert.ok(htmlContent.includes('data-open-ai-modal'), 'index.html must include [data-open-ai-modal] triggers');

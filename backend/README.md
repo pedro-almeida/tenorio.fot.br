@@ -9,13 +9,14 @@
 
 # `tenorio-zorya-backend` (Rust + PostgreSQL)
 
-Minimal Rust (`axum` + `sqlx`) backend housing five independent, synthetic-tested API slices:
+Minimal Rust (`axum` + `sqlx`) backend housing six independent API slices:
 
 1. **Zorya Photo** (`/api/v1/galleries/*`) — client gallery selection flow (`selections.json`).
 2. **Hedla Finance** (`/api/v1/finance/*`) — accounts, categories, integer-cent transactions, budgets, and monthly report.
 3. **Svitlo Study** (`/api/v1/study/*`) — notes, flashcards, explainable FSRS-like spaced-review queue, and search.
 4. **Mistse Booking** (`/api/v1/booking/*`) — bookable resources (`room`, `studio`, `equipment`), weekday availability windows, conflict-checked reservations, cancellation, and day/period/resource listing (no payments, synthetic `holder_id` values only).
 5. **Svitanok Jobs** (`/api/v1/jobs/*`) — photography job registry with optional validated links to Mistse reservations and Zorya galleries, strict workflow transitions (`scheduled -> photographed -> selection_sent -> client_chose -> delivered`, plus `cancelled` from non-final states), and disabled-by-default AI suggestions (no payments, no photo files, synthetic identifiers only).
+6. **Public Catalog** (`/api/publico/catalogo`, `/api/publico/catalogo-meta.csv`, `/api/v1/catalogo/*`) — single source of truth for approved public brand, channels, service areas, hours, services, integer-cent packages, extra treated photo price, Meta catalog CSV feed, and owner-only audited updates.
 
 ## Environment Variables
 
@@ -34,16 +35,17 @@ Minimal Rust (`axum` + `sqlx`) backend housing five independent, synthetic-teste
 | `AUTH_MAX_LOGIN_ATTEMPTS` | `5` | Failed login attempts before temporary lockout (`429 Too Many Requests`). |
 | `AUTH_LOCKOUT_SECONDS` | `300` | Lockout window in seconds after max failed attempts. |
 | `CORS_ALLOW_ORIGIN` | *(localhost only)* | Optional single explicit origin for credentialed CORS (wildcards `*` are rejected). |
+| `CATALOG_META_IMAGE_URL` | *(unset)* | Required absolute `https://` public image URL for `GET /api/publico/catalogo-meta.csv`. When unset or invalid, the CSV endpoint fails closed with `503 Service Unavailable`. Open blocker: no approved public PNG/JPG catalog image URL exists in the repo yet. |
 
 ## Authentication, RBAC & Security Boundary
 
-- **Public routes only:** `GET /health`, `POST /api/v1/auth/bootstrap` (disabled once an owner exists), and `POST /api/v1/auth/login`.
-- **Protected routes:** Every other `/api/v1/*` route (Zorya galleries/selection, Hedla finance, Svitlo study, Mistse booking, Svitanok jobs, AI gates, `/api/v1/auth/me`, `/api/v1/auth/logout`, `/api/v1/users*`) requires a valid `HttpOnly; SameSite=Lax` session cookie (`tenorio_session`). Unauthenticated, expired, or revoked sessions return `401 Unauthorized`.
+- **Public routes only:** `GET /health`, `POST /api/v1/auth/bootstrap` (disabled once an owner exists), `POST /api/v1/auth/login`, `GET /api/publico/catalogo`, and `GET /api/publico/catalogo-meta.csv`.
+- **Protected routes:** Every other `/api/v1/*` route (Zorya galleries/selection, Hedla finance, Svitlo study, Mistse booking, Svitanok jobs, AI gates, `/api/v1/auth/me`, `/api/v1/auth/logout`, `/api/v1/users*`, `/api/v1/catalogo/*`) requires a valid `HttpOnly; SameSite=Lax` session cookie (`tenorio_session`). Unauthenticated, expired, or revoked sessions return `401 Unauthorized`.
 - **Roles (no public self-registration):**
-  - `owner`: full access, plus user management (`GET/POST /api/v1/users`, `POST /api/v1/users/{id}/deactivate`, `POST /api/v1/users/{id}/reset-password`). Cannot deactivate the last active owner (`409 Conflict`).
-  - `member`: read/write on operational data; `403 Forbidden` on `/api/v1/users*`.
-  - `viewer`: read-only (`GET`/`HEAD`); all writes return `403 Forbidden`.
-- **CSRF & CORS:** State-changing cookie-authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) must include a non-empty `X-Requested-With` header (sent automatically as `tenorio-ui` by `painel.html` and `galeria.html`). CORS allows localhost/127.0.0.1 origins with `Access-Control-Allow-Credentials: true` and never permits `*`.
+  - `owner`: full access, plus user management (`GET/POST /api/v1/users`, `POST /api/v1/users/{id}/deactivate`, `POST /api/v1/users/{id}/reset-password`) and catalog management (`PUT /api/v1/catalogo/itens/{item_id}`, `PUT /api/v1/catalogo/perfil`, `GET /api/v1/catalogo/auditoria`). Cannot deactivate the last active owner (`409 Conflict`).
+  - `member`: read/write on operational data; `403 Forbidden` on `/api/v1/users*` and `/api/v1/catalogo/*`.
+  - `viewer`: read-only (`GET`/`HEAD`); all writes and `/api/v1/catalogo/*` return `403 Forbidden`.
+- **CSRF & CORS:** State-changing cookie-authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) must include a non-empty `X-Requested-With` header (sent automatically as `tenorio-ui` by `painel.html` and `galeria.html`). Credentialed CORS allows localhost/127.0.0.1 (or `CORS_ALLOW_ORIGIN`) with `Access-Control-Allow-Credentials: true` and never permits `*`. Strictly scoped non-credentialed public CORS (`Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, OPTIONS`, no credentials header) applies **only** to `GET /api/publico/catalogo` and `GET /api/publico/catalogo-meta.csv`.
 - **Passwords & Sessions:** Argon2id hashing only (minimum 12 characters); opaque 256-bit random session tokens stored only as SHA-256 hashes in PostgreSQL; logout, deactivation, and password reset revoke sessions server-side; login returns a generic `"invalid credentials"` error with basic rate limiting.
 - **Per-Gallery Client Access Tokens (`X-Gallery-Token`):**
   - Staff `owner`/`member` can issue a scoped, expiring token for one gallery (`POST /api/v1/galleries/{gallery_id}/tokens` with optional `expires_in_hours` in `1..=720`, default `168`, and optional `label`), list metadata (`GET /api/v1/galleries/{gallery_id}/tokens`), and revoke (`POST /api/v1/galleries/{gallery_id}/tokens/{token_id}/revoke`). `viewer` gets `403 Forbidden`; unauthenticated gets `401 Unauthorized`.
@@ -157,6 +159,16 @@ curl -sS -X POST http://127.0.0.1:8080/api/v1/jobs/<JOB_ID>/transition \
 # 3. List jobs by state
 curl -sS "http://127.0.0.1:8080/api/v1/jobs?state=selection_sent"
 ```
+
+## Public Catalog API (Single Source of Truth)
+
+- `GET /api/publico/catalogo` — public read-only JSON (no cookie, gallery token, or CSRF header required). Returns `brand`, `commercial_phone`, `site`, `instagram`, `service_areas`, `hours`, `description`, `services`, `packages` (integer-cent Pix and card prices plus `treated_photos`), `extra_photo` (integer-cent standard price), `version`, and `updated_at`. Exposes zero private, client, actor, or audit fields. Sends `Cache-Control: public, max-age=60, stale-while-revalidate=300`, `ETag: "catalogo-v<version>"`, and scoped non-credentialed public CORS (`Access-Control-Allow-Origin: *`, no `Access-Control-Allow-Credentials`).
+- `GET /api/publico/catalogo-meta.csv` — public Meta catalog CSV generated from the exact same catalog data with header `id,title,description,availability,condition,price,link,image_link,brand` for rows `pacote-essencial`, `pacote-completo`, `pacote-premium`, and `foto-extra-tratada`. Prices are formatted from integer cents without floating-point math (e.g. `299.90 BRL`), with card prices in package descriptions. Fails closed with `503 Service Unavailable` JSON error when `CATALOG_META_IMAGE_URL` is unset or not an absolute `https://` URL. **Open blocker:** no approved public PNG/JPG catalog image URL exists in the repository yet, and Meta catalog is not connected.
+- `PUT /api/v1/catalogo/itens/{item_id}` — **owner-only** (`401` unauthenticated, `403` for `member`, `viewer`, or missing `X-Requested-With`). Updates `name`, `treated_photos`, `pix_price_cents`, `card_price_cents` (packages), or `price_cents` (`foto-extra-tratada`). Rejects unknown JSON fields, non-positive cents, negative photo counts, and unknown item IDs. Accepted changes increment `version`, update `updated_at`, and append audit rows atomically in the same transaction/lock. No-op writes return the current catalog unchanged with zero new audit rows.
+- `PUT /api/v1/catalogo/perfil` — **owner-only** (`401`/`403` as above). Updates approved public profile fields (`brand`, `commercial_phone`, `site`, `instagram`, `hours`, `description`, `service_areas`, `services`) with atomic version increment and audit trail.
+- `GET /api/v1/catalogo/auditoria` — **owner-only** audit history (`actor_user_id`, `actor_username`, `target`, `old_value`, `new_value`, `created_at`).
+- **Idempotent Seed Rule:** Migration `0008_catalog.sql` and `PgCatalogStore::ensure_seeded()` seed only the approved public catalog data using `ON CONFLICT DO NOTHING` (and empty-table guards for `catalog_service_areas` / `catalog_services`). Re-running migrations or restarting the server never duplicates rows and never overwrites an owner edit made later.
+- **Current status:** No deployment yet, no Meta/WhatsApp catalog connection, no Google Business Profile API request or write (`docs/catalogo-sincronizacao-google.md` is design only).
 
 ## Verification
 

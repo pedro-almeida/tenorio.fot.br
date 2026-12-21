@@ -726,6 +726,21 @@ h3 {
   width: 100%;
 }
 
+.package-extra-note {
+  margin: var(--sp-5) 0 0;
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.96rem;
+  color: var(--ink-muted);
+}
+
+.package-extra-note strong,
+.package-extra-note data {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 /* ==========================================================================
    Sobre Pedro
    ========================================================================== */

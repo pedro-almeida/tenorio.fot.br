@@ -181,6 +181,12 @@ pub async fn require_auth_and_rbac(
                 "owner role required for user management".to_string(),
             ));
         }
+    } else if path.starts_with("/api/v1/catalogo") {
+        if user.role != Role::Owner {
+            return Err(ApiError::Forbidden(
+                "owner role required for catalog management".to_string(),
+            ));
+        }
     } else if !is_auth_self_route && !is_safe_method && user.role == Role::Viewer {
         return Err(ApiError::Forbidden("viewer role is read-only".to_string()));
     }

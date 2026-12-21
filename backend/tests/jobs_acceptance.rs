@@ -511,6 +511,8 @@ async fn in_memory_svitanok_jobs_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
@@ -528,6 +530,8 @@ async fn svitanok_ai_suggestions_gate() {
     let disabled_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
@@ -553,6 +557,8 @@ async fn svitanok_ai_suggestions_gate() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
@@ -575,6 +581,8 @@ async fn svitanok_ai_suggestions_gate() {
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
@@ -623,6 +631,8 @@ async fn postgres_svitanok_jobs_flow() {
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
         booking: Arc::new(PgBookingStore::new(pool.clone())),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(PgJobStore::new(pool)),
         finance: Arc::new(InMemoryFinanceStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),

@@ -16,6 +16,8 @@ use tenorio_zorya_backend::auth::models::AuthConfig;
 use tenorio_zorya_backend::auth::postgres::PgAuthStore;
 use tenorio_zorya_backend::auth::store::bootstrap_owner_from_env;
 use tenorio_zorya_backend::booking::postgres::PgBookingStore;
+use tenorio_zorya_backend::catalog::models::CatalogConfig;
+use tenorio_zorya_backend::catalog::postgres::PgCatalogStore;
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
 use tenorio_zorya_backend::jobs::postgres::PgJobStore;
 use tenorio_zorya_backend::routes::{build_router, AppState};
@@ -35,6 +37,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store = PgGalleryStore::new(pool.clone());
     store.migrate().await?;
     let booking = PgBookingStore::new(pool.clone());
+    let catalog = PgCatalogStore::new(pool.clone());
+    catalog.ensure_seeded().await?;
     let finance = PgFinanceStore::new(pool.clone());
     let jobs = PgJobStore::new(pool.clone());
     let study = PgStudyStore::new(pool.clone());
@@ -46,12 +50,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let auth_config = AuthConfig::from_env();
+    let catalog_config = CatalogConfig::from_env();
     let login_limiter = LoginRateLimiter::new();
     let ai = build_provider_from_env()?;
     let ai_enabled = tenorio_zorya_backend::ai::ai_enabled_from_env();
     let app = build_router(AppState {
         store: Arc::new(store),
         booking: Arc::new(booking),
+        catalog: Arc::new(catalog),
+        catalog_config,
         finance: Arc::new(finance),
         jobs: Arc::new(jobs),
         study: Arc::new(study),
