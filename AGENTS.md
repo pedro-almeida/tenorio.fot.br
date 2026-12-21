@@ -15,7 +15,7 @@
 - **Hosting:** GitHub Pages (`main` branch, root directory `/`, custom domain via `CNAME`).
 - **Stack:** Semantic HTML5 + pure CSS3 + vanilla JavaScript (ES6+, zero Node.js runtime dependency, zero build step).
 - **Standards:** Mobile-first, WCAG 2.1 AA accessible, zero horizontal overflow, light minimalist editorial direction (**Modelo B**).
-- **WhatsApp-Only Quote Flow:** 100% static client-side `#form-orcamento` via `SITE_CONFIG` in `assets/js/main.js` generating WhatsApp deep-links (`wa.me`), clickable pop-up-blocked fallback links, and clipboard copy — zero backend/API requests and no public e-mail exposure.
+- **WhatsApp-Only Quote Flow:** 100% static client-side `#form-orcamento` via `SITE_CONFIG` in `assets/js/main.js` generating WhatsApp deep-links (`wa.me`), clickable pop-up-blocked fallback links, and clipboard copy — the quote form sends zero backend/API requests and exposes no public e-mail. The only optional network call in `assets/js/main.js` is a read-only public catalog `GET {catalogApiUrl}/api/publico/catalogo` with no visitor data when `SITE_CONFIG.catalogApiUrl` is configured (empty by default, keeping static fallback prices).
 
 ---
 

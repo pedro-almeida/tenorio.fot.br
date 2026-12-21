@@ -34,6 +34,12 @@ use crate::auth::routes::{protected_auth_routes, public_auth_routes};
 use crate::auth::store::AuthStore;
 use crate::booking::routes::booking_routes;
 use crate::booking::store::BookingStore;
+use crate::catalog::models::CatalogConfig;
+use crate::catalog::routes::{
+    protected_catalog_routes, public_catalog_routes, PUBLIC_CATALOG_JSON_PATH,
+    PUBLIC_CATALOG_META_CSV_PATH,
+};
+use crate::catalog::store::CatalogStore;
 use crate::error::ApiError;
 use crate::finance::routes::finance_routes;
 use crate::finance::store::FinanceStore;
@@ -51,6 +57,8 @@ use crate::study::store::StudyStore;
 pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
     pub booking: Arc<dyn BookingStore>,
+    pub catalog: Arc<dyn CatalogStore>,
+    pub catalog_config: CatalogConfig,
     pub finance: Arc<dyn FinanceStore>,
     pub jobs: Arc<dyn JobStore>,
     pub study: Arc<dyn StudyStore>,
@@ -70,7 +78,8 @@ struct HealthResponse {
 pub fn build_router(state: AppState) -> Router {
     let public_routes = Router::new()
         .route("/health", get(health))
-        .merge(public_auth_routes());
+        .merge(public_auth_routes())
+        .merge(public_catalog_routes());
 
     let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
@@ -99,6 +108,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/ai/assist", post(ai_assist))
         .merge(protected_auth_routes())
+        .merge(protected_catalog_routes())
         .merge(booking_routes())
         .merge(finance_routes())
         .merge(job_routes())
@@ -113,6 +123,10 @@ pub fn build_router(state: AppState) -> Router {
         .merge(protected_routes)
         .with_state(state)
         .layer(middleware::from_fn(cors_layer))
+}
+
+fn is_public_catalog_path(path: &str) -> bool {
+    path == PUBLIC_CATALOG_JSON_PATH || path == PUBLIC_CATALOG_META_CSV_PATH
 }
 
 fn is_allowed_origin(origin: &str) -> bool {
@@ -148,7 +162,30 @@ fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &Header
     );
 }
 
+fn apply_public_catalog_cors_headers(headers: &mut axum::http::HeaderMap) {
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, OPTIONS"),
+    );
+}
+
 async fn cors_layer(req: Request, next: Next) -> Response {
+    let is_public_catalog = is_public_catalog_path(req.uri().path());
+    if is_public_catalog {
+        if req.method() == Method::OPTIONS {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            apply_public_catalog_cors_headers(response.headers_mut());
+            return response;
+        }
+        let mut response = next.run(req).await;
+        apply_public_catalog_cors_headers(response.headers_mut());
+        return response;
+    }
+
     let allowed_origin = req
         .headers()
         .get(header::ORIGIN)

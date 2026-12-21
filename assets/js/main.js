@@ -1,32 +1,34 @@
 /*
-[PT-BR]: Script principal do front-end estático Tenório Fotografia (Modelo B), centralizando contatos, galeria por consentimento, orçamento exclusivamente via WhatsApp e modal de transparência de IA.
-[EN-GB]: Core client-side script for Tenório Fotografia (Modelo B), centralising contacts, consent-gated gallery, WhatsApp-only quote submission, and AI transparency modal.
+[PT-BR]: Script principal do front-end estático Tenório Fotografias (Modelo B), centralizando contatos, leitura opcional do catálogo público, galeria por consentimento, orçamento exclusivamente via WhatsApp e modal de transparência de IA.
+[EN-GB]: Core client-side script for Tenório Fotografias (Modelo B), centralising contacts, optional public catalog read, consent-gated gallery, WhatsApp-only quote submission, and AI transparency modal.
 [AI-CTX]:
 @llm-context: Vanilla JS entry point at assets/js/main.js loaded with defer in index.html.
-@llm-invariant: All public channels live exclusively in SITE_CONFIG; zero backend API or fetch() calls; never uses window.location.href for internal navigation or unsafe innerHTML.
-@llm-ui: Controls portfolio filters, native <dialog> lightbox, #modal-ia disclosure with direct human handoff, and WhatsApp-only quote form validation with popup-blocked fallback link.
+@llm-invariant: All public channels live exclusively in SITE_CONFIG; the quote form sends zero backend requests; the only optional network read is GET {catalogApiUrl}/api/publico/catalogo with no visitor data when SITE_CONFIG.catalogApiUrl is configured; never uses window.location.href or unsafe innerHTML.
+@llm-ui: Controls optional public catalog hydration with static fallback, portfolio filters, native <dialog> lightbox, #modal-ia disclosure with direct human handoff, and WhatsApp-only quote form validation with popup-blocked fallback link.
 @llm-consent: Reads strictly from TENORIO_CONSENT.filterAuthorizedPortfolio() before rendering any portfolio card.
 */
 (function () {
   'use strict';
 
   /**
-   * Configuração pública centralizada da Tenório Fotografia.
-   * Centralized public configuration for Tenório Fotografia.
+   * Configuração pública centralizada da Tenório Fotografias.
+   * Centralized public configuration for Tenório Fotografias.
    *
    * @llm-context Front-end estático tenorio.fot.br (Modelo B); única fonte de canais públicos.
    * @llm-invariant Contém apenas dados públicos autorizados; nunca armazenar e-mails privados, chaves ou segredos.
-   * @llm-rule Todos os pedidos de orçamento são encaminhados diretamente para o WhatsApp sem chamadas a servidor.
+   * @llm-rule Todos os pedidos de orçamento são encaminhados diretamente para o WhatsApp sem chamadas a servidor; catalogApiUrl vazio desativa qualquer chamada de rede e mantém o fallback estático.
    */
   var SITE_CONFIG = {
-    brand: 'Tenório Fotografia',
+    brand: 'Tenório Fotografias',
     cnpj: '56.152.053/0001-82',
     domain: 'tenorio.fot.br',
     whatsappNumber: '558881260225',
     whatsappCatalogUrl: 'https://wa.me/c/558881260225',
     instagramHandle: '@tenorio.fot.br',
     instagramUrl: 'https://www.instagram.com/tenorio.fot.br/',
-    behanceUrl: 'https://www.behance.net/tenoriofot'
+    behanceUrl: 'https://www.behance.net/tenoriofot',
+    catalogApiUrl: '',
+    catalogTimeoutMs: 2500
   };
 
   var activePhotos = [];
@@ -526,11 +528,280 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
-    hydratePublicLinks();
-    initPortfolio();
-    initAiModal();
-    initFormPreselection();
-    initQuoteForm();
-  });
+  var KNOWN_PACKAGE_IDS = ['pacote-essencial', 'pacote-completo', 'pacote-premium'];
+  var EXTRA_PHOTO_ID = 'foto-extra-tratada';
+
+  /**
+   * Formata centavos inteiros positivos em moeda BRL (pt-BR) sem ponto flutuante.
+   * Formats integer cents into BRL (pt-BR) currency text without floating-point math.
+   */
+  function formatCentsBrl(cents) {
+    if (typeof cents !== 'number' || !Number.isInteger(cents) || cents <= 0) {
+      return null;
+    }
+    var reais = Math.floor(cents / 100);
+    var centavos = String(cents % 100).padStart(2, '0');
+    var reaisStr = String(reais).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return 'R$ ' + reaisStr + ',' + centavos;
+  }
+
+  function isPositiveInt(value) {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0;
+  }
+
+  function isNonNegativeInt(value) {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+  }
+
+  /**
+   * Valida estritamente o JSON retornado por GET /api/publico/catalogo antes de tocar o DOM.
+   * Strictly validates the JSON payload from GET /api/publico/catalogo before touching the DOM.
+   */
+  function validatePublicCatalogPayload(payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return null;
+    }
+    if (!isPositiveInt(payload.version) || !Array.isArray(payload.packages)) {
+      return null;
+    }
+
+    var packageMap = {};
+    for (var i = 0; i < payload.packages.length; i += 1) {
+      var pkg = payload.packages[i];
+      if (!pkg || typeof pkg !== 'object') {
+        return null;
+      }
+      if (KNOWN_PACKAGE_IDS.indexOf(pkg.item_id) === -1) {
+        return null;
+      }
+      if (packageMap[pkg.item_id]) {
+        return null;
+      }
+      var name = typeof pkg.name === 'string' ? pkg.name.trim() : '';
+      if (!name) {
+        return null;
+      }
+      if (
+        !isNonNegativeInt(pkg.treated_photos) ||
+        !isPositiveInt(pkg.pix_price_cents) ||
+        !isPositiveInt(pkg.card_price_cents)
+      ) {
+        return null;
+      }
+      packageMap[pkg.item_id] = {
+        item_id: pkg.item_id,
+        name: name,
+        treated_photos: pkg.treated_photos,
+        pix_price_cents: pkg.pix_price_cents,
+        card_price_cents: pkg.card_price_cents
+      };
+    }
+
+    for (var j = 0; j < KNOWN_PACKAGE_IDS.length; j += 1) {
+      if (!packageMap[KNOWN_PACKAGE_IDS[j]]) {
+        return null;
+      }
+    }
+
+    var extra = payload.extra_photo;
+    if (!extra || typeof extra !== 'object' || extra.item_id !== EXTRA_PHOTO_ID) {
+      return null;
+    }
+    var extraName = typeof extra.name === 'string' ? extra.name.trim() : '';
+    if (!extraName || !isPositiveInt(extra.price_cents)) {
+      return null;
+    }
+
+    return {
+      version: payload.version,
+      packages: KNOWN_PACKAGE_IDS.map(function (id) {
+        return packageMap[id];
+      }),
+      extra_photo: {
+        item_id: EXTRA_PHOTO_ID,
+        name: extraName,
+        price_cents: extra.price_cents
+      }
+    };
+  }
+
+  /**
+   * Atualiza preços, quantidades e opções do formulário via textContent a partir de catálogo validado.
+   * Updates visible prices, photo counts, and quote form options via textContent from validated catalog data.
+   */
+  function applyCatalogToDom(doc, catalog) {
+    if (!doc || !catalog) {
+      return false;
+    }
+
+    var minPkg = null;
+    var minPhotos = null;
+    var maxPhotos = null;
+
+    catalog.packages.forEach(function (pkg) {
+      var pixFormatted = formatCentsBrl(pkg.pix_price_cents);
+      var cardFormatted = formatCentsBrl(pkg.card_price_cents);
+      if (!pixFormatted || !cardFormatted) {
+        return;
+      }
+
+      if (!minPkg || pkg.pix_price_cents < minPkg.pix_price_cents) {
+        minPkg = pkg;
+      }
+      if (minPhotos === null || pkg.treated_photos < minPhotos) {
+        minPhotos = pkg.treated_photos;
+      }
+      if (maxPhotos === null || pkg.treated_photos > maxPhotos) {
+        maxPhotos = pkg.treated_photos;
+      }
+
+      var cardEl = doc.querySelector('[data-catalog-item="' + pkg.item_id + '"]');
+      if (cardEl) {
+        var nameEl = cardEl.querySelector('[data-catalog-name]');
+        var deliverableEl = cardEl.querySelector('[data-catalog-deliverable]');
+        var pixEl = cardEl.querySelector('[data-catalog-pix]');
+        var cardPriceEl = cardEl.querySelector('[data-catalog-card]');
+        var ctaEl = cardEl.querySelector('[data-catalog-cta]');
+
+        if (nameEl) {
+          nameEl.textContent = pkg.name;
+        }
+        if (deliverableEl) {
+          deliverableEl.textContent = pkg.treated_photos + ' fotos tratadas em alta resolução';
+        }
+        if (pixEl) {
+          pixEl.textContent = pixFormatted;
+        }
+        if (cardPriceEl) {
+          cardPriceEl.textContent = cardFormatted + ' no cartão';
+        }
+        if (ctaEl) {
+          ctaEl.setAttribute('data-pacote', pkg.name);
+          ctaEl.textContent = 'Escolher ' + pkg.name;
+        }
+      }
+
+      var optEl = doc.querySelector('[data-catalog-option="' + pkg.item_id + '"]');
+      if (optEl) {
+        optEl.value = pkg.name;
+        optEl.textContent = pkg.name + ' — ' + pixFormatted + ' Pix / ' + cardFormatted + ' cartão';
+      }
+    });
+
+    var extraPriceFormatted = formatCentsBrl(catalog.extra_photo.price_cents);
+    var extraWrap = doc.querySelector('[data-catalog-extra="' + EXTRA_PHOTO_ID + '"]');
+    if (extraWrap && extraPriceFormatted) {
+      var extraLabelEl = extraWrap.querySelector('[data-catalog-extra-label]');
+      var extraPriceEl = extraWrap.querySelector('[data-catalog-extra-price]');
+      if (extraLabelEl) {
+        extraLabelEl.textContent = catalog.extra_photo.name;
+      }
+      if (extraPriceEl) {
+        extraPriceEl.textContent = extraPriceFormatted;
+      }
+    }
+
+    if (minPkg) {
+      var heroPixEl = doc.querySelector('[data-catalog-hero-pix]');
+      var heroCardEl = doc.querySelector('[data-catalog-hero-card]');
+      var heroRangeEl = doc.querySelector('[data-catalog-hero-range]');
+      var minPixStr = formatCentsBrl(minPkg.pix_price_cents);
+      var minCardStr = formatCentsBrl(minPkg.card_price_cents);
+      if (heroPixEl && minPixStr) {
+        heroPixEl.textContent = minPixStr + ' no Pix';
+      }
+      if (heroCardEl && minCardStr) {
+        heroCardEl.textContent = minCardStr + ' no cartão';
+      }
+      if (heroRangeEl && minPhotos !== null && maxPhotos !== null) {
+        heroRangeEl.textContent = minPhotos + ' a ' + maxPhotos + ' fotos tratadas';
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Busca opcionalmente GET {catalogApiUrl}/api/publico/catalogo sem dados do visitante.
+   * Optionally fetches GET {catalogApiUrl}/api/publico/catalogo with no visitor data; keeps static fallback on any failure.
+   */
+  function loadPublicCatalog(config, doc, fetchImpl) {
+    var activeConfig = config || SITE_CONFIG;
+    var baseUrl = String(activeConfig.catalogApiUrl || '').trim().replace(/\/+$/, '');
+    var fn = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+
+    if (!baseUrl || !fn) {
+      return Promise.resolve({ updated: false, reason: 'disabled' });
+    }
+
+    var timeoutMs =
+      typeof activeConfig.catalogTimeoutMs === 'number' && activeConfig.catalogTimeoutMs > 0
+        ? activeConfig.catalogTimeoutMs
+        : 2500;
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timerId = controller
+      ? setTimeout(function () {
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+    var endpoint = baseUrl + '/api/publico/catalogo';
+    var options = {
+      method: 'GET',
+      credentials: 'omit',
+      headers: { Accept: 'application/json' }
+    };
+    if (controller) {
+      options.signal = controller.signal;
+    }
+
+    return Promise.resolve()
+      .then(function () {
+        return fn(endpoint, options);
+      })
+      .then(function (response) {
+        if (!response || response.status !== 200) {
+          return { updated: false, reason: 'http_error' };
+        }
+        return response.json().then(function (payload) {
+          var validated = validatePublicCatalogPayload(payload);
+          if (!validated) {
+            return { updated: false, reason: 'invalid_payload' };
+          }
+          applyCatalogToDom(doc || (typeof document !== 'undefined' ? document : null), validated);
+          return { updated: true, catalog: validated };
+        });
+      })
+      .catch(function () {
+        return { updated: false, reason: 'network_error' };
+      })
+      .finally(function () {
+        if (timerId !== null) {
+          clearTimeout(timerId);
+        }
+      });
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', function () {
+      hydratePublicLinks();
+      initPortfolio();
+      initAiModal();
+      initFormPreselection();
+      initQuoteForm();
+      loadPublicCatalog(SITE_CONFIG, document);
+    });
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = {
+      SITE_CONFIG: SITE_CONFIG,
+      formatCentsBrl: formatCentsBrl,
+      validatePublicCatalogPayload: validatePublicCatalogPayload,
+      applyCatalogToDom: applyCatalogToDom,
+      loadPublicCatalog: loadPublicCatalog,
+      buildWhatsAppUrl: buildWhatsAppUrl,
+      buildQuoteMessage: buildQuoteMessage
+    };
+  }
 })();

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Página principal do portfólio estático Tenório Fotografia (Modelo B), com galeria automática por consentimento e modal de transparência de IA.
-[EN-GB]: Main static portfolio page for Tenório Fotografia (Modelo B), featuring a contract-consent gallery and pt-BR AI transparency modal.
+[PT-BR]: Página principal do portfólio estático Tenório Fotografias (Modelo B), com galeria automática por consentimento, preços de fallback aprovados com leitura opcional do catálogo no backend e modal de transparência de IA.
+[EN-GB]: Main static portfolio page for Tenório Fotografias (Modelo B), featuring a contract-consent gallery, approved fallback pricing with optional backend catalog read, and pt-BR AI transparency modal.
 [AI-CTX]:
 @llm-context: Static root index.html for GitHub Pages deployment on tenorio.fot.br.
-@llm-invariant: Single-line mobile header, uncropped hero photo, visible Pix/card prices, consent-gated portfolio, and pt-BR user copy.
+@llm-invariant: Single-line mobile header, uncropped hero photo, visible Pix/card prices and extra photo line, consent-gated portfolio, and pt-BR user copy.
 @llm-ui: Implements pure black/white Modelo B layout, Chakra Petch typography, accessible native <dialog> lightbox, and #modal-ia disclosure.
 @llm-consent: Portfolio photos are never hardcoded as gallery items; rendered exclusively by JS after contract consent verification.
 -->
@@ -12,14 +12,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tenório Fotografia — Retrato profissional, formatura e gestante no Cariri</title>
+  <title>Tenório Fotografias — Retrato profissional, formatura e gestante no Cariri</title>
   <meta name="description" content="Pedro Tenório, fotógrafo em Juazeiro do Norte, Crato e Barbalha (Cariri, CE). Retrato profissional, formatura, gestante e família com direção sem pose forçada. Pacotes a partir de R$ 299,90 no Pix.">
   <link rel="canonical" href="https://tenorio.fot.br/">
-  <meta property="og:title" content="Tenório Fotografia — Cariri, CE">
+  <meta property="og:title" content="Tenório Fotografias — Cariri, CE">
   <meta property="og:description" content="Retrato profissional, formatura, gestante e família em Juazeiro do Norte, Crato e Barbalha. Direção sem pose forçada e pacotes com preço claro.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
-  <meta property="og:site_name" content="Tenório Fotografia">
+  <meta property="og:site_name" content="Tenório Fotografias">
   <meta property="og:url" content="https://tenorio.fot.br/">
   <meta property="og:image" content="https://tenorio.fot.br/assets/img/portfolio/a01.webp">
   <meta property="og:image:type" content="image/webp">
@@ -36,11 +36,11 @@
 
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#inicio" aria-label="Tenório Fotografia — Voltar ao início">
+      <a class="brand" href="#inicio" aria-label="Tenório Fotografias — Voltar ao início">
         <img
           class="brand-logo"
           src="assets/img/logo-tenorio.webp"
-          alt="Tenório Fotografia"
+          alt="Tenório Fotografias"
           width="560"
           height="146"
           decoding="async"
@@ -71,7 +71,7 @@
             Para quem não sabe posar. Eu dirijo postura, expressão e luz em passos simples — você só precisa chegar.
           </p>
           <p class="hero-price-cue">
-            Pacotes a partir de <strong>R$ 299,90 no Pix</strong> (R$ 329,90 no cartão) · 20 a 50 fotos tratadas
+            Pacotes a partir de <strong data-catalog-hero-pix>R$ 299,90 no Pix</strong> (<span data-catalog-hero-card>R$ 329,90 no cartão</span>) · <span data-catalog-hero-range>20 a 50 fotos tratadas</span>
           </p>
           <div class="actions-row">
             <a class="btn btn-primary" href="#orcamento">Pedir orçamento</a>
@@ -258,46 +258,50 @@
         </div>
 
         <div class="packages-grid">
-          <article class="package-card">
-            <h3 class="package-name">Essencial</h3>
-            <p class="package-deliverable">20 fotos tratadas em alta resolução</p>
-            <p class="package-price-pix">R$ 299,90 <span>no Pix</span></p>
-            <p class="package-price-card">R$ 329,90 no cartão</p>
+          <article class="package-card" data-catalog-item="pacote-essencial">
+            <h3 class="package-name" data-catalog-name>Essencial</h3>
+            <p class="package-deliverable" data-catalog-deliverable>20 fotos tratadas em alta resolução</p>
+            <p class="package-price-pix"><data data-catalog-pix>R$ 299,90</data> <span>no Pix</span></p>
+            <p class="package-price-card" data-catalog-card>R$ 329,90 no cartão</p>
             <ul class="package-features">
               <li>Direção completa de pose e luz</li>
               <li>Tratamento de cor e pele natural</li>
               <li>Entrega digital em alta resolução</li>
             </ul>
-            <a class="btn btn-primary" href="#orcamento" data-pacote="Essencial">Escolher Essencial</a>
+            <a class="btn btn-primary" href="#orcamento" data-pacote="Essencial" data-catalog-cta>Escolher Essencial</a>
           </article>
 
-          <article class="package-card is-featured">
+          <article class="package-card is-featured" data-catalog-item="pacote-completo">
             <p class="package-badge">Mais pedido</p>
-            <h3 class="package-name">Completo</h3>
-            <p class="package-deliverable">30 fotos tratadas + 5 de bônus</p>
-            <p class="package-price-pix">R$ 399,90 <span>no Pix</span></p>
-            <p class="package-price-card">R$ 439,90 no cartão</p>
+            <h3 class="package-name" data-catalog-name>Completo</h3>
+            <p class="package-deliverable" data-catalog-deliverable>35 fotos tratadas no total</p>
+            <p class="package-price-pix"><data data-catalog-pix>R$ 399,90</data> <span>no Pix</span></p>
+            <p class="package-price-card" data-catalog-card>R$ 439,90 no cartão</p>
             <ul class="package-features">
-              <li>35 fotos tratadas no total</li>
               <li>Direção completa para trocas de roupa ou ângulos</li>
+              <li>Tratamento de cor e pele natural</li>
               <li>Entrega digital em alta resolução</li>
             </ul>
-            <a class="btn btn-primary" href="#orcamento" data-pacote="Completo">Escolher Completo</a>
+            <a class="btn btn-primary" href="#orcamento" data-pacote="Completo" data-catalog-cta>Escolher Completo</a>
           </article>
 
-          <article class="package-card">
-            <h3 class="package-name">Premium</h3>
-            <p class="package-deliverable">40 fotos tratadas + 10 de bônus</p>
-            <p class="package-price-pix">R$ 499,90 <span>no Pix</span></p>
-            <p class="package-price-card">R$ 549,90 no cartão</p>
+          <article class="package-card" data-catalog-item="pacote-premium">
+            <h3 class="package-name" data-catalog-name>Premium</h3>
+            <p class="package-deliverable" data-catalog-deliverable>50 fotos tratadas no total</p>
+            <p class="package-price-pix"><data data-catalog-pix>R$ 499,90</data> <span>no Pix</span></p>
+            <p class="package-price-card" data-catalog-card>R$ 549,90 no cartão</p>
             <ul class="package-features">
-              <li>50 fotos tratadas no total</li>
               <li>Ideal para formaturas, equipes e ensaios completos</li>
+              <li>Tratamento de cor e pele natural</li>
               <li>Entrega digital em alta resolução</li>
             </ul>
-            <a class="btn btn-primary" href="#orcamento" data-pacote="Premium">Escolher Premium</a>
+            <a class="btn btn-primary" href="#orcamento" data-pacote="Premium" data-catalog-cta>Escolher Premium</a>
           </article>
         </div>
+
+        <p class="package-extra-note" data-catalog-extra="foto-extra-tratada">
+          <strong data-catalog-extra-label>Foto extra tratada</strong>: <data data-catalog-extra-price>R$ 10,00</data>
+        </p>
       </div>
     </section>
 
@@ -394,9 +398,9 @@
             <label for="pacote">Pacote</label>
             <select id="pacote" name="pacote">
               <option value="">Ainda não sei</option>
-              <option value="Essencial">Essencial — R$ 299,90 Pix / R$ 329,90 cartão</option>
-              <option value="Completo">Completo — R$ 399,90 Pix / R$ 439,90 cartão</option>
-              <option value="Premium">Premium — R$ 499,90 Pix / R$ 549,90 cartão</option>
+              <option value="Essencial" data-catalog-option="pacote-essencial">Essencial — R$ 299,90 Pix / R$ 329,90 cartão</option>
+              <option value="Completo" data-catalog-option="pacote-completo">Completo — R$ 399,90 Pix / R$ 439,90 cartão</option>
+              <option value="Premium" data-catalog-option="pacote-premium">Premium — R$ 499,90 Pix / R$ 549,90 cartão</option>
             </select>
           </div>
 
@@ -452,11 +456,11 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-top">
-        <a class="brand" href="#inicio" aria-label="Tenório Fotografia — Voltar ao topo">
+        <a class="brand" href="#inicio" aria-label="Tenório Fotografias — Voltar ao topo">
           <img
             class="footer-logo"
             src="assets/img/logo-tenorio.webp"
-            alt="Tenório Fotografia"
+            alt="Tenório Fotografias"
             width="560"
             height="146"
             loading="lazy"
@@ -505,7 +509,7 @@
 
       <div class="footer-bottom">
         <p>Juazeiro do Norte · Crato · Barbalha — Cariri, CE · CNPJ 56.152.053/0001-82</p>
-        <p>&copy; <span id="ano"></span> Tenório Fotografia. O que o olho esquece, a luz guarda.</p>
+        <p>&copy; <span id="ano"></span> Tenório Fotografias. O que o olho esquece, a luz guarda.</p>
       </div>
     </div>
   </footer>

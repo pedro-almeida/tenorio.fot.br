@@ -1,15 +1,15 @@
 <!--
-[PT-BR]: Documentação do projeto Tenório Fotografia (Modelo B), instruções de prévia local, validação de consentimento e configuração segura de MCP e VPS.
-[EN-GB]: Project documentation for Tenório Fotografia (Modelo B), local preview instructions, consent validation, and secure MCP/VPS configuration.
+[PT-BR]: Documentação do projeto Tenório Fotografias (Modelo B), instruções de prévia local, validação de consentimento, catálogo público e configuração segura de MCP e VPS.
+[EN-GB]: Project documentation for Tenório Fotografias (Modelo B), local preview instructions, consent validation, public catalog, and secure MCP/VPS configuration.
 [AI-CTX]:
 @llm-context: Repository README.md for tenorio.fot.br Modelo B static site.
 @llm-invariant: Zero build dependencies required for GitHub Pages; zero secrets committed; preview and consent checks run locally before any merge.
 @llm-governance: Documents folder structure, consent gate, AI disclosure modal, Immanuel Kant reviewer, and env-var-only MCP setup.
 -->
 
-# Tenório Fotografia (`tenorio.fot.br`) — Modelo B
+# Tenório Fotografias (`tenorio.fot.br`) — Modelo B
 
-100% static front-end (semantic HTML5, pure CSS3, vanilla JS — zero build step) built for **GitHub Pages**, following the **Modelo B** light minimalist direction with pure black-and-white IDV, local **Chakra Petch** typography, a consent-gated portfolio gallery, a `pt-BR` AI transparency modal, and Kantian deontological governance under `.agents/`.
+100% static front-end (semantic HTML5, pure CSS3, vanilla JS — zero build step) built for **GitHub Pages**, following the **Modelo B** light minimalist direction with pure black-and-white IDV, local **Chakra Petch** typography, a consent-gated portfolio gallery, approved fallback package pricing with optional read-only pull from the backend catalog (`/api/publico/catalogo`), a `pt-BR` AI transparency modal, and Kantian deontological governance under `.agents/`.
 
 ## Structure
 
@@ -89,6 +89,7 @@ Run the verification and synthetic front-end test scripts with Node.js:
 node scripts/check-consent.mjs
 node scripts/test-client-gallery.mjs
 node scripts/test-dashboard.mjs
+node scripts/test-site-catalog.mjs
 node scripts/test-graphify-local.mjs
 ```
 
@@ -98,7 +99,7 @@ It checks:
 - EXIF/XMP/ICC stripping and `<= 1080px` dimensions on all `.webp` images under `assets/img/`.
 - Simple literal `serviço · local` titles and descriptive `pt-BR` `alt` attributes.
 - Trilingual Mozok headers (`[PT-BR]:`, `[EN-GB]:`, `[AI-CTX]:`) across all text system files.
-- Secret hygiene in `.agents/mcp_config.json` (`${ESPECTROIPE_MCP_TOKEN}` placeholder only), sole-agent rule under `.agents/agents/`, canonical/OG metadata, and zero backend/e-mail references.
+- Secret hygiene in `.agents/mcp_config.json` (`${ESPECTROIPE_MCP_TOKEN}` placeholder only), sole-agent rule under `.agents/agents/`, canonical/OG metadata, and zero quote-form backend/e-mail references.
 
 ## MCP Configuration (Environment Variable Only)
 
@@ -110,14 +111,16 @@ export ESPECTROIPE_MCP_TOKEN="your-token-here"
 
 Never commit tokens, keys, or `.env` files to git.
 
-## WhatsApp-Only Quote Flow (Zero Backend)
+## WhatsApp-Only Quote Flow & Optional Public Catalog Read
 
-All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zero backend endpoints, zero `fetch()` calls, and zero published e-mail addresses):
+All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zero quote-form backend endpoints and zero published e-mail addresses):
 - `#form-orcamento` validates required fields (`nome`, `tipo`, `cidade`) and opens WhatsApp (`wa.me/558881260225`) with a pre-filled `pt-BR` message.
 - If the browser blocks pop-ups (`window.open` returns `null`), `#form-aviso` renders a safe clickable `wa.me` fallback link via `document.createElement`, alongside one-click clipboard copy (`#btn-copiar`).
+- Static HTML keeps the approved fallback package prices and extra photo price (`R$ 10,00`). When `SITE_CONFIG.catalogApiUrl` is configured (empty by default, zero network call before deploy), `assets/js/main.js` optionally performs a read-only `GET {catalogApiUrl}/api/publico/catalogo` with no visitor data, validates integer cents, and updates prices via `textContent` (keeping fallback silently on any failure).
 
 ## Documentation
 
+- [`docs/catalogo-sincronizacao-google.md`](docs/catalogo-sincronizacao-google.md) — Design-only specification for future Google Business Profile sync (no write code, no API request, strict single-location guard).
 - [`docs/research-design-decisions.md`](docs/research-design-decisions.md) — Settled research & design decisions, unconfirmed items, and exact next steps (documentation only; no invented balances, prices, or quality claims).
 - [`docs/painel-local.md`](docs/painel-local.md) — Local operational dashboard usage guide (`painel.html`).
 - [`docs/graphify-local.md`](docs/graphify-local.md) — Isolated local Graphify CLI guide (`scripts/graphify-local.sh`), fallback literal search workflow, and artefact hygiene.

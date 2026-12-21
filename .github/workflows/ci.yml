@@ -30,6 +30,8 @@ jobs:
         run: node scripts/test-client-gallery.mjs
       - name: Run local dashboard synthetic acceptance tests
         run: node scripts/test-dashboard.mjs
+      - name: Run static site catalog fallback and hydration tests
+        run: node scripts/test-site-catalog.mjs
       - name: Run isolated Graphify helper synthetic tests
         run: node scripts/test-graphify-local.mjs
 

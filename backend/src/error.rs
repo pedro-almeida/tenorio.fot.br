@@ -31,6 +31,8 @@ pub enum ApiError {
     Database(#[from] sqlx::Error),
     #[error("ai provider error: {0}")]
     AiProvider(String),
+    #[error("service unavailable: {0}")]
+    ServiceUnavailable(String),
     #[error("internal server error")]
     Internal(String),
 }
@@ -54,6 +56,7 @@ impl IntoResponse for ApiError {
                 "database operation failed".to_string(),
             ),
             ApiError::AiProvider(msg) => (StatusCode::BAD_GATEWAY, msg),
+            ApiError::ServiceUnavailable(msg) => (StatusCode::SERVICE_UNAVAILABLE, msg),
             ApiError::Internal(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal server error".to_string(),
