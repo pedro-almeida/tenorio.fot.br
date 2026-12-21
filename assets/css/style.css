@@ -1248,3 +1248,56 @@ h3 {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Documentos legais (rascunhos pré-lançamento — Modelo B)
+   ========================================================================== */
+.legal-container {
+  max-width: 760px;
+}
+
+.legal-banner {
+  background-color: var(--surface);
+  border: 2px solid var(--line-strong);
+  padding: var(--sp-4) var(--sp-5);
+  margin-bottom: var(--sp-6);
+}
+
+.legal-banner .kicker {
+  margin-bottom: var(--sp-2);
+}
+
+.legal-banner p:last-child {
+  margin-bottom: 0;
+}
+
+.legal-updated {
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  margin-top: var(--sp-2);
+  margin-bottom: var(--sp-6);
+}
+
+.legal-doc h2 {
+  margin-top: var(--sp-6);
+  margin-bottom: var(--sp-3);
+}
+
+.legal-doc p,
+.legal-doc ul {
+  margin-top: 0;
+  margin-bottom: var(--sp-4);
+}
+
+.legal-doc ul {
+  padding-left: var(--sp-5);
+}
+
+.legal-doc li + li {
+  margin-top: var(--sp-2);
+}
+
+.legal-doc .actions-row {
+  margin-top: var(--sp-6);
+}
+
