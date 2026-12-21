@@ -25,6 +25,7 @@ const {
   CONSERVATIVE_RETOUCH_NOTE,
   GALLERY_TOKEN_HEADER,
   SYNTHETIC_GALLERY_FIXTURE,
+  buildGalleryItemAlt,
   parseGalleryLinkParams,
   formatGalleryAuthError,
   createApiClient,
@@ -43,9 +44,27 @@ assert.ok(!/window\.location\.href/.test(stripJsComments(galleryJs)), 'client-ga
 assert.ok(!/localStorage|sessionStorage/.test(stripJsComments(galleryJs)), 'client-gallery.js must not persist tokens in web storage');
 assert.ok(!/assets\/img\/portfolio\//.test(galleryHtml), 'galeria.html must not reference real client portfolio photos');
 
-for (const stateId of ['gallery-loading', 'gallery-error', 'gallery-empty', 'ai-gate-toggle', 'ai-gate-panel', 'client-token-form', 'client-token-input', 'token-error']) {
+for (const stateId of [
+  'gallery-loading',
+  'gallery-error',
+  'gallery-empty',
+  'ai-gate-toggle',
+  'ai-gate-panel',
+  'client-token-form',
+  'client-token-input',
+  'token-error',
+  'gallery-lightbox',
+  'btn-download-json'
+]) {
   assert.ok(galleryHtml.includes(`id="${stateId}"`), `galeria.html must define #${stateId}`);
 }
+assert.ok(galleryHtml.includes('assets/css/studio-tokens.css'), 'galeria.html must load studio-tokens.css');
+assert.ok(galleryJs.includes("setAttribute('role', 'img')") && galleryJs.includes("setAttribute('aria-label', buildGalleryItemAlt(item))"), 'client-gallery.js must attach role="img" and buildGalleryItemAlt aria-label to frames');
+
+assert.strictEqual(buildGalleryItemAlt({ item_id: 'i1', filename: 'f1.webp', alt: 'Texto alternativo da plataforma' }), 'Texto alternativo da plataforma');
+assert.strictEqual(buildGalleryItemAlt({ item_id: 'i2', filename: 'f2.webp', alt_text: 'Descrição alt_text' }), 'Descrição alt_text');
+assert.strictEqual(buildGalleryItemAlt({ item_id: 'i3', filename: 'SYN_0003.webp', label: 'Quadro sintético 03' }), 'Quadro sintético 03 — arquivo SYN_0003.webp (código i3)');
+assert.strictEqual(buildGalleryItemAlt({ item_id: 'i4', filename: 'SYN_0004.webp' }), 'Item da galeria — arquivo SYN_0004.webp (código i4)');
 
 assert.strictEqual(GALLERY_TOKEN_HEADER, 'X-Gallery-Token');
 assert.deepStrictEqual(parseGalleryLinkParams('?gallery=syn-g-1&token=syn-tok-1'), {

@@ -7,65 +7,83 @@
 @llm-design: Provides accessible state panels, job transition forms, reservation/study grids, and compact Hedla KPI/table layouts.
 */
 
-.auth-section {
-  margin-top: 21px;
-  padding: 21px;
-  border: 1px solid #111111;
-  background: #f5f5f5;
-}
-
-.auth-title {
-  margin: 0 0 8px 0;
-}
-
-.auth-login-form {
-  margin-top: 13px;
-}
-
-.session-bar {
-  margin-top: 13px;
-  padding: 13px;
-  border: 1px solid #111111;
-  background: #ffffff;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 13px;
-}
-
-.session-user-label {
-  margin: 0;
-  font-weight: 700;
-}
-
 .dashboard-intro {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--studio-line);
 }
 
 .panel-section-alt {
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  background: var(--studio-surface-subtle);
+  border-top: 1px solid var(--studio-line);
+  border-bottom: 1px solid var(--studio-line);
 }
 
 .dashboard-config-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: 1fr;
   gap: var(--sp-4);
-  margin-top: var(--sp-5);
+  margin-top: 0;
   padding: var(--sp-5);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--studio-surface);
+  border: 1px solid var(--studio-line-strong);
 }
 
 .dashboard-config-actions {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-4);
   margin-top: var(--sp-2);
+}
+
+.panel-overview {
+  padding-block: var(--sp-5);
+  border-bottom: 1px solid var(--studio-line);
+  background: var(--studio-surface);
+}
+
+.panel-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border: 1px solid var(--studio-line);
+  border-top: 3px solid var(--studio-line-strong);
+  background: var(--studio-paper);
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.overview-card:hover,
+.overview-card:focus-visible {
+  border-color: var(--studio-accent);
+  border-top-color: var(--studio-accent);
+  background: var(--studio-accent-soft);
+}
+
+.overview-kicker {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--studio-ink-muted);
+}
+
+.overview-value {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--studio-ink);
+}
+
+.overview-label {
+  font-size: var(--text-sm);
+  color: var(--studio-ink-muted);
 }
 
 .health-indicator {
@@ -470,4 +488,27 @@
   margin: 0;
   color: var(--ink-muted);
   font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .panel-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .panel-overview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-controls,
+  .panel-control-inline {
+    width: 100%;
+  }
+
+  .panel-controls .btn,
+  .panel-form-actions .btn,
+  .dashboard-config-actions .btn {
+    width: 100%;
+  }
 }

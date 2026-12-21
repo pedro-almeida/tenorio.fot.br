@@ -15,9 +15,10 @@
   <meta name="description" content="Painel estático local para acompanhar trabalhos Svitanok, reservas Mistse, fila de estudo Svitlo e resumo mensal Hedla com dados sintéticos.">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
   <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css">
   <link rel="stylesheet" href="assets/css/dashboard.css">
 </head>
-<body>
+<body class="studio-surface">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
   <header class="site-header">
@@ -34,7 +35,7 @@
       </a>
 
       <nav class="site-nav" aria-label="Navegação do painel">
-        <a class="nav-link" href="index.html">Site principal</a>
+        <a class="nav-link nav-link-secondary" href="index.html">Site principal</a>
         <a class="nav-link" href="#secao-jobs">Trabalhos</a>
         <a class="nav-link" href="#secao-booking">Reservas</a>
         <a class="nav-link" href="#secao-study">Estudo</a>
@@ -46,57 +47,59 @@
   <main id="conteudo">
     <section class="section dashboard-intro" aria-labelledby="painel-titulo">
       <div class="container">
-        <div class="section-header">
-          <p class="kicker">Ambiente local · Dados sintéticos apenas</p>
-          <h1 id="painel-titulo">Painel operacional Svitanok</h1>
-          <p class="section-lead">
-            Leitura local dos trabalhos fotográficos (<strong>Svitanok</strong>), reservas do dia (<strong>Mistse</strong>), fila de revisão (<strong>Svitlo</strong>) e resumo mensal em centavos inteiros (<strong>Hedla</strong>). Sem pagamentos, sem dados pessoais e sem chamadas de IA.
-          </p>
-        </div>
-
-        <form class="dashboard-config-form" id="dashboard-config-form" novalidate>
-          <div class="form-field">
-            <label for="api-base-url">URL da API local</label>
-            <input
-              id="api-base-url"
-              name="apiBaseUrl"
-              type="url"
-              value="http://127.0.0.1:8080"
-              placeholder="http://127.0.0.1:8080"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="dashboard-date">Data (reservas e estudo)</label>
-            <input
-              id="dashboard-date"
-              name="date"
-              type="date"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="dashboard-month">Mês (relatório Hedla)</label>
-            <input
-              id="dashboard-month"
-              name="month"
-              type="month"
-              required
-            >
-          </div>
-
-          <div class="dashboard-config-actions">
-            <button class="btn btn-primary" id="btn-refresh-all" type="submit">Carregar painel</button>
-            <p class="health-indicator" id="health-status" role="status" aria-live="polite">
-              Aguardando consulta ao backend local.
+        <div class="studio-intro-grid">
+          <div class="section-header">
+            <p class="kicker">Ambiente local · Dados de teste apenas</p>
+            <h1 id="painel-titulo">Painel operacional Svitanok</h1>
+            <p class="section-lead">
+              Acompanhamento local dos trabalhos fotográficos (<strong>Svitanok</strong>), reservas do dia (<strong>Mistse</strong>), fila de revisão (<strong>Svitlo</strong>) e resumo mensal financeiro em centavos (<strong>Hedla</strong>). Sem pagamentos reais, sem dados pessoais e sem chamadas de inteligência artificial.
             </p>
           </div>
-        </form>
+
+          <form class="dashboard-config-form" id="dashboard-config-form" novalidate>
+            <div class="form-field">
+              <label for="api-base-url">Endereço do servidor local (API)</label>
+              <input
+                id="api-base-url"
+                name="apiBaseUrl"
+                type="url"
+                value="http://127.0.0.1:8080"
+                placeholder="http://127.0.0.1:8080"
+                required
+              >
+            </div>
+
+            <div class="form-field">
+              <label for="dashboard-date">Data (reservas e estudo)</label>
+              <input
+                id="dashboard-date"
+                name="date"
+                type="date"
+                required
+              >
+            </div>
+
+            <div class="form-field">
+              <label for="dashboard-month">Mês (relatório financeiro)</label>
+              <input
+                id="dashboard-month"
+                name="month"
+                type="month"
+                required
+              >
+            </div>
+
+            <div class="dashboard-config-actions">
+              <button class="btn btn-primary" id="btn-refresh-all" type="submit">Carregar painel</button>
+              <p class="health-indicator" id="health-status" role="status" aria-live="polite">
+                Aguardando consulta ao servidor local.
+              </p>
+            </div>
+          </form>
+        </div>
         <div class="auth-section" id="auth-section" aria-labelledby="auth-titulo">
           <h2 id="auth-titulo" class="auth-title">Autenticação local</h2>
-          <p class="panel-meta">Faça login com sua conta local para acessar o painel operacional.</p>
+          <p class="panel-meta">Entre com sua conta local para acessar o painel operacional.</p>
           <form class="panel-write-form auth-login-form" id="login-form" novalidate>
             <div class="form-field">
               <label for="login-username">Usuário</label>
@@ -123,6 +126,32 @@
     </section>
 
     <div id="dashboard-workspace" hidden>
+    <section class="section panel-overview" aria-label="Resumo operacional rápido">
+      <div class="container">
+        <div class="panel-overview-grid">
+          <a class="overview-card" href="#secao-jobs" id="overview-jobs">
+            <span class="overview-kicker">Svitanok</span>
+            <strong class="overview-value" data-overview-value>—</strong>
+            <span class="overview-label">Trabalhos fotográficos</span>
+          </a>
+          <a class="overview-card" href="#secao-booking" id="overview-booking">
+            <span class="overview-kicker">Mistse</span>
+            <strong class="overview-value" data-overview-value>—</strong>
+            <span class="overview-label">Reservas do dia</span>
+          </a>
+          <a class="overview-card" href="#secao-study" id="overview-study">
+            <span class="overview-kicker">Svitlo</span>
+            <strong class="overview-value" data-overview-value>—</strong>
+            <span class="overview-label">Cartões para revisão</span>
+          </a>
+          <a class="overview-card" href="#secao-finance" id="overview-finance">
+            <span class="overview-kicker">Hedla</span>
+            <strong class="overview-value" data-overview-value>—</strong>
+            <span class="overview-label">Saldo líquido do mês</span>
+          </a>
+        </div>
+      </div>
+    </section>
     <section class="section" id="secao-jobs" aria-labelledby="jobs-titulo">
       <div class="container">
         <div class="panel-toolbar">
@@ -231,7 +260,7 @@
         </div>
 
         <div class="state-box state-loading" id="jobs-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Consultando trabalhos em <code>/api/v1/jobs</code>.</p>
+          <p><strong>Carregando...</strong> Buscando trabalhos fotográficos no servidor local.</p>
         </div>
 
         <div class="state-box state-error" id="jobs-error" role="alert" aria-live="assertive" hidden>
@@ -341,7 +370,7 @@
         </div>
 
         <div class="state-box state-loading" id="booking-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Consultando reservas em <code>/api/v1/booking/reservations</code>.</p>
+          <p><strong>Carregando...</strong> Buscando reservas do dia no servidor local.</p>
         </div>
 
         <div class="state-box state-error" id="booking-error" role="alert" aria-live="assertive" hidden>
@@ -380,7 +409,7 @@
         </div>
 
         <div class="state-box state-loading" id="study-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Consultando fila em <code>/api/v1/study/queue</code>.</p>
+          <p><strong>Carregando...</strong> Buscando fila de estudo no servidor local.</p>
         </div>
 
         <div class="state-box state-error" id="study-error" role="alert" aria-live="assertive" hidden>
@@ -500,7 +529,7 @@
           </div>
 
           <div class="form-field">
-            <label for="finance-tx-amount">Valor (BRL)</label>
+            <label for="finance-tx-amount">Valor em reais (R$)</label>
             <input
               id="finance-tx-amount"
               name="amount"
@@ -545,7 +574,7 @@
         </div>
 
         <div class="state-box state-loading" id="finance-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Consultando resumo em <code>/api/v1/finance/reports/monthly</code>.</p>
+          <p><strong>Carregando...</strong> Buscando resumo financeiro no servidor local.</p>
         </div>
 
         <div class="state-box state-error" id="finance-error" role="alert" aria-live="assertive" hidden>

@@ -134,11 +134,16 @@ const requiredIds = [
   'finance-loading',
   'finance-error',
   'finance-empty',
-  'finance-content'
+  'finance-content',
+  'overview-jobs',
+  'overview-booking',
+  'overview-study',
+  'overview-finance'
 ];
 for (const id of requiredIds) {
   assert.ok(dashboardHtml.includes(`id="${id}"`), `painel.html must define #${id}`);
 }
+assert.ok(dashboardHtml.includes('assets/css/studio-tokens.css'), 'painel.html must load studio-tokens.css');
 
 // 2. Pure data mapping, grouping, filtering, and formatting tests
 const syntheticJobs = [

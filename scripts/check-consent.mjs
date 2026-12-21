@@ -249,6 +249,7 @@ const systemTextFiles = [
   'robots.txt',
   'sitemap.xml',
   'assets/css/style.css',
+  'assets/css/studio-tokens.css',
   'assets/css/client-gallery.css',
   'assets/css/dashboard.css',
   'assets/js/main.js',
