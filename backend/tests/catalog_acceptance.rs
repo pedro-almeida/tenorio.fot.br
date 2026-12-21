@@ -436,7 +436,7 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     )
     .await;
     let audit_empty: Value = serde_json::from_str(&audit_empty_text).expect("audit json");
-    assert_eq!(audit_empty["entries"].as_array().unwrap().len(), 0);
+    assert!(audit_empty["entries"].as_array().unwrap().is_empty());
 
     // 5. No-op write returns 200 OK unchanged with version still 1 and zero audit rows.
     let (noop_status, _, noop_text) = send_request(
@@ -464,7 +464,10 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     .await;
     let audit_after_noop_val: Value =
         serde_json::from_str(&audit_after_noop).expect("audit noop json");
-    assert_eq!(audit_after_noop_val["entries"].as_array().unwrap().len(), 0);
+    assert!(audit_after_noop_val["entries"]
+        .as_array()
+        .unwrap()
+        .is_empty());
 
     // 6. Accepted owner write increments version, updates updated_at, updates public JSON & Meta CSV, and writes audit history.
     let before_updated_at = catalog["updated_at"].as_str().unwrap().to_string();

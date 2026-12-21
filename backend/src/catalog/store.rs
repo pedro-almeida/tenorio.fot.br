@@ -117,7 +117,7 @@ impl CatalogSnapshot {
         sorted_items.sort_by(|a, b| {
             a.sort_order
                 .cmp(&b.sort_order)
-                .then(a.item_id.cmp(&b.item_id))
+                .then_with(|| a.item_id.cmp(&b.item_id))
         });
 
         let mut packages = Vec::new();
