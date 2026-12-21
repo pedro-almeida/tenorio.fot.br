@@ -1,0 +1,218 @@
+/*
+[PT-BR]: Tokens de design e sistema visual compartilhado (proporção áurea, neutros fotográficos, tipografia e acessibilidade) para o painel local e a galeria do cliente.
+[EN-GB]: Shared design tokens and visual system (golden-ratio proportions, photographic neutrals, typography, and accessibility) for the local panel and client gallery.
+[AI-CTX]:
+@llm-context: Shared studio design tokens at assets/css/studio-tokens.css loaded by painel.html and galeria.html after style.css.
+@llm-invariant: Scoped under .studio-surface so index.html remains untouched; zero gradients, zero glassmorphism, zero border-radius bloat, WCAG AA+ contrast, and prefers-reduced-motion support.
+@llm-design: Documents golden-ratio (~1.618) proportions, Fibonacci spacing rhythm (--sp-1..--sp-8), and warm photographic neutral palette for Pedro's review.
+*/
+
+/* ==========================================================================
+   Sistema Visual do Estúdio (Painel Local e Galeria do Cliente)
+   [PT-BR]: Escopado em .studio-surface para não alterar a página pública index.html.
+   [EN-GB]: Scoped to .studio-surface so the public index.html remains unchanged.
+   [AI-CTX]: @llm-design: Photographic neutrals + golden-ratio proportions + Fibonacci spacing.
+   ========================================================================== */
+.studio-surface {
+  /* Paleta neutra fotográfica — papel quente, off-black e bronze discreto */
+  /* [EN-GB]: Photographic neutral palette — warm paper, off-black, muted bronze accent */
+  --studio-paper: #faf9f7;
+  --studio-surface: #ffffff;
+  --studio-surface-subtle: #f3f1ed;
+  --studio-surface-strong: #e8e5df;
+  --studio-ink: #161514;
+  --studio-ink-muted: #524f4a;
+  --studio-accent: #5c4b3b;
+  --studio-accent-soft: #f5f0ea;
+  --studio-line: #dad6cf;
+  --studio-line-strong: #161514;
+  --studio-danger: #991b1b;
+  --studio-danger-bg: #fef2f2;
+  --studio-success: #14532d;
+  --studio-success-bg: #f0fdf4;
+
+  /* Mapeamento para variáveis base herdadas de style.css */
+  --bg: var(--studio-paper);
+  --surface: var(--studio-surface-subtle);
+  --surface-strong: var(--studio-surface-strong);
+  --ink: var(--studio-ink);
+  --ink-muted: var(--studio-ink-muted);
+  --line: var(--studio-line);
+  --line-strong: var(--studio-line-strong);
+  --danger: var(--studio-danger);
+  --success: var(--studio-success);
+
+  /* Proporção áurea (φ ≈ 1.618) para divisões, molduras e escala tipográfica */
+  /* [EN-GB]: Golden ratio (~1.618) for layout splits, gallery frames, and type scale */
+  --phi: 1.618;
+  --studio-split-cols: minmax(0, 1.618fr) minmax(0, 1fr);
+  --studio-frame-ratio: 1.618 / 1;
+
+  --text-xs: 0.78rem;
+  --text-sm: 0.89rem;
+  --text-base: 1rem;
+  --text-md: 1.18rem;
+  --text-lg: clamp(1.38rem, 2.4vw, 1.618rem);
+  --text-xl: clamp(1.85rem, 3.6vw, 2.618rem);
+
+  background-color: var(--studio-paper);
+  color: var(--studio-ink);
+  line-height: 1.618;
+}
+
+.studio-surface :focus-visible {
+  outline: 3px solid var(--studio-ink);
+  outline-offset: 3px;
+}
+
+/* Cabeçalho calmo em papel quente */
+.studio-surface .site-header {
+  background-color: var(--studio-paper);
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--studio-line);
+}
+
+/* Divisão áurea (1.618 : 1) para área inicial de painel e galeria */
+.studio-intro-grid {
+  display: grid;
+  grid-template-columns: var(--studio-split-cols);
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.studio-surface .section-header {
+  margin-bottom: 0;
+}
+
+.studio-surface h1 {
+  font-size: var(--text-xl);
+  line-height: 1.08;
+}
+
+.studio-surface h2 {
+  font-size: var(--text-lg);
+  line-height: 1.15;
+}
+
+/* Botões com alvo de toque acessível e hierarquia clara */
+.studio-surface .btn {
+  min-height: 44px;
+  border-radius: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.studio-surface .btn-primary {
+  background-color: var(--studio-ink);
+  border-color: var(--studio-ink);
+  color: var(--studio-surface);
+}
+
+.studio-surface .btn-primary:hover,
+.studio-surface .btn-primary:focus-visible {
+  background-color: var(--studio-accent);
+  border-color: var(--studio-accent);
+  color: var(--studio-surface);
+}
+
+/* Campos de formulário com largura segura em telas estreitas */
+.studio-surface input:not([type="checkbox"]):not([type="radio"]),
+.studio-surface select,
+.studio-surface textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 0;
+  border: 1px solid var(--studio-line-strong);
+  background-color: var(--studio-surface);
+  color: var(--studio-ink);
+  min-height: 44px;
+}
+
+.studio-surface textarea {
+  min-height: 89px;
+}
+
+/* Caixas de estado com borda lateral semântica (nunca apenas cor) */
+.studio-surface .state-box {
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--studio-line);
+  border-left: 3px solid var(--studio-line-strong);
+  background: var(--studio-surface);
+  margin-bottom: var(--sp-5);
+}
+
+.studio-surface .state-loading {
+  border-style: dashed;
+  border-left-style: solid;
+  border-left-color: var(--studio-accent);
+  background: var(--studio-surface-subtle);
+}
+
+.studio-surface .state-error {
+  border-color: var(--studio-danger);
+  border-left-width: 3px;
+  background: var(--studio-danger-bg);
+  color: var(--studio-danger);
+}
+
+.studio-surface .state-success {
+  border-color: var(--studio-success);
+  border-left-width: 3px;
+  background: var(--studio-success-bg);
+  color: var(--studio-success);
+}
+
+.studio-surface .state-empty {
+  border-left-color: var(--studio-ink-muted);
+  background: var(--studio-surface);
+}
+
+/* Autenticação e barra de sessão */
+.studio-surface .auth-section {
+  margin-top: var(--sp-6);
+  padding: var(--sp-5);
+  border: 1px solid var(--studio-line-strong);
+  background: var(--studio-surface);
+}
+
+.studio-surface .auth-title {
+  margin: 0 0 var(--sp-3);
+}
+
+.studio-surface .session-bar {
+  margin-top: var(--sp-5);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--studio-line-strong);
+  background: var(--studio-surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.studio-surface .session-user-label {
+  margin: 0;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .studio-intro-grid {
+    grid-template-columns: 1fr;
+    gap: var(--sp-5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .studio-surface *,
+  .studio-surface *::before,
+  .studio-surface *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

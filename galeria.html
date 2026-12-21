@@ -15,9 +15,10 @@
   <meta name="description" content="Interface estática para navegação e seleção de itens sintéticos conectada ao backend local compatível com Zorya Photo (selections.json).">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
   <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css">
   <link rel="stylesheet" href="assets/css/client-gallery.css">
 </head>
-<body>
+<body class="studio-surface">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
   <header class="site-header">
@@ -44,89 +45,100 @@
   <main id="conteudo">
     <section class="section gallery-intro" aria-labelledby="galeria-titulo">
       <div class="container">
-        <div class="section-header">
-          <p class="kicker">Ambiente local · Dados sintéticos</p>
-          <h1 id="galeria-titulo">Galeria de seleção do cliente</h1>
-          <p class="section-lead">
-            Conecte ao backend local Rust + PostgreSQL para navegar por itens sintéticos, favoritar fotos, enviar seleções e inspecionar o retorno compatível com <code>selections.json</code> (Zorya Photo). Nenhuma foto real de cliente ou dado pessoal é exibido aqui.
-          </p>
+        <div class="studio-intro-grid">
+          <div class="section-header">
+            <p class="kicker">Ambiente local · Dados de teste</p>
+            <h1 id="galeria-titulo">Galeria de seleção do cliente</h1>
+            <p class="section-lead">
+              Espaço calmo para revisar os quadros da sessão, favoritar suas escolhas e enviar a seleção final para tratamento. Nenhuma foto real de cliente ou dado pessoal é exibido neste ambiente de teste.
+            </p>
+          </div>
+
+          <form class="gallery-config-form" id="gallery-config-form" novalidate>
+            <div class="form-field">
+              <label for="api-base-url">Endereço do servidor local (API)</label>
+              <input
+                id="api-base-url"
+                name="apiBaseUrl"
+                type="url"
+                value="http://127.0.0.1:8080"
+                placeholder="http://127.0.0.1:8080"
+                required
+              >
+            </div>
+
+            <div class="form-field">
+              <label for="gallery-id-input">Código da galeria</label>
+              <input
+                id="gallery-id-input"
+                name="galleryId"
+                type="text"
+                value="syn-gallery-demo"
+                placeholder="syn-gallery-demo"
+                required
+              >
+            </div>
+
+            <div class="form-field">
+              <label for="client-ref-input">Referência do cliente (teste)</label>
+              <input
+                id="client-ref-input"
+                name="clientRef"
+                type="text"
+                value="syn-client-01"
+                placeholder="syn-client-01"
+                required
+              >
+            </div>
+
+            <div class="gallery-config-actions">
+              <button class="btn btn-primary" id="btn-load-gallery" type="submit">Carregar galeria</button>
+              <button class="btn" id="btn-seed-gallery" type="button">Criar galeria de teste</button>
+            </div>
+          </form>
         </div>
-
-        <form class="gallery-config-form" id="gallery-config-form" novalidate>
-          <div class="form-field">
-            <label for="api-base-url">URL da API local</label>
-            <input
-              id="api-base-url"
-              name="apiBaseUrl"
-              type="url"
-              value="http://127.0.0.1:8080"
-              placeholder="http://127.0.0.1:8080"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="gallery-id-input">Código da galeria</label>
-            <input
-              id="gallery-id-input"
-              name="galleryId"
-              type="text"
-              value="syn-gallery-demo"
-              placeholder="syn-gallery-demo"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="client-ref-input">Referência do cliente (sintética)</label>
-            <input
-              id="client-ref-input"
-              name="clientRef"
-              type="text"
-              value="syn-client-01"
-              placeholder="syn-client-01"
-              required
-            >
-          </div>
-
-          <div class="gallery-config-actions">
-            <button class="btn btn-primary" id="btn-load-gallery" type="submit">Carregar galeria</button>
-            <button class="btn" id="btn-seed-gallery" type="button">Criar galeria sintética de teste</button>
-          </div>
-        </form>
         <div class="auth-section" id="auth-section" aria-labelledby="auth-titulo">
-          <h2 id="auth-titulo" class="auth-title">Autenticação local</h2>
-          <p class="gallery-meta">Faça login como equipe para gerenciar galerias ou use um token de acesso exclusivo de cliente para visualizar e enviar a seleção de uma única galeria.</p>
-          <form class="gallery-config-form auth-login-form" id="login-form" novalidate>
-            <div class="form-field">
-              <label for="login-username">Usuário</label>
-              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="usuario-local" required>
-            </div>
-            <div class="form-field">
-              <label for="login-password">Senha</label>
-              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
-            </div>
-            <div class="gallery-config-actions">
-              <button class="btn btn-primary" id="btn-login" type="submit">Entrar</button>
-            </div>
-          </form>
-          <div class="state-box state-error" id="login-error" role="alert" aria-live="assertive" hidden>
-            <p id="login-error-text"></p>
-          </div>
+          <h2 id="auth-titulo" class="auth-title">Acesso à galeria</h2>
+          <p class="gallery-meta">Entre com a chave temporária enviada para a sua galeria ou acesse com sua conta da equipe para gerenciar galerias.</p>
 
-          <h3 class="auth-title" id="client-token-titulo">Acesso do cliente por token</h3>
-          <p class="gallery-meta">Cole o token temporário enviado para esta galeria. O token é mantido apenas em memória nesta página e enviado no cabeçalho <code>X-Gallery-Token</code>.</p>
-          <form class="gallery-config-form auth-token-form" id="client-token-form" novalidate>
-            <div class="form-field">
-              <label for="client-token-input">Token de acesso da galeria</label>
-              <input id="client-token-input" name="galleryToken" type="password" autocomplete="off" placeholder="cole-o-token-aqui" required>
+          <div class="auth-split-grid">
+            <div class="auth-card">
+              <h3 class="auth-title" id="client-token-titulo">Acesso do cliente com chave temporária (token)</h3>
+              <p class="gallery-meta">Cole o código temporário recebido para esta galeria. Ele fica apenas na memória desta aba e não é salvo no navegador.</p>
+              <form class="gallery-config-form auth-token-form" id="client-token-form" novalidate>
+                <div class="form-field">
+                  <label for="client-token-input">Chave temporária de acesso</label>
+                  <input id="client-token-input" name="galleryToken" type="password" autocomplete="off" placeholder="cole-a-chave-aqui" required>
+                </div>
+                <div class="gallery-config-actions">
+                  <button class="btn btn-primary" id="btn-use-token" type="submit">Abrir minha galeria</button>
+                </div>
+              </form>
+              <div class="state-box state-error" id="token-error" role="alert" aria-live="assertive" hidden>
+                <p id="token-error-text"></p>
+              </div>
             </div>
-            <div class="gallery-config-actions">
-              <button class="btn btn-primary" id="btn-use-token" type="submit">Acessar com token</button>
+
+            <div class="auth-card">
+              <h3 class="auth-title">Acesso da equipe</h3>
+              <p class="gallery-meta">Para a equipe do estúdio gerenciar galerias de teste localmente.</p>
+              <form class="gallery-config-form auth-login-form" id="login-form" novalidate>
+                <div class="form-field">
+                  <label for="login-username">Usuário</label>
+                  <input id="login-username" name="username" type="text" autocomplete="username" placeholder="usuario-local" required>
+                </div>
+                <div class="form-field">
+                  <label for="login-password">Senha</label>
+                  <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
+                </div>
+                <div class="gallery-config-actions">
+                  <button class="btn" id="btn-login" type="submit">Entrar como equipe</button>
+                </div>
+              </form>
+              <div class="state-box state-error" id="login-error" role="alert" aria-live="assertive" hidden>
+                <p id="login-error-text"></p>
+              </div>
             </div>
-          </form>
-          <div class="state-box state-error" id="token-error" role="alert" aria-live="assertive" hidden>
-            <p id="token-error-text"></p>
           </div>
         </div>
 
@@ -196,18 +208,21 @@
       <div class="container">
         <div class="section-header">
           <p class="kicker">Compatibilidade Zorya Photo</p>
-          <h2 id="resultado-titulo">Resultado da seleção (<code>selections.json</code>)</h2>
+          <h2 id="resultado-titulo">Resumo da seleção (arquivo <code>selections.json</code>)</h2>
         </div>
 
         <div class="state-box state-empty" id="result-empty" aria-live="polite">
-          <p>Nenhuma seleção enviada nesta sessão. Selecione itens acima e clique em <em>Enviar seleção</em>.</p>
+          <p>Nenhuma seleção enviada nesta sessão. Escolha as fotos acima e clique em <em>Enviar seleção</em>.</p>
         </div>
 
         <div class="result-panel" id="selection-result" hidden>
           <dl class="result-meta" id="result-meta"></dl>
           <div class="result-json-header">
-            <h3>Documento <code>selections.json</code> retornado</h3>
-            <button class="btn" id="btn-copy-json" type="button">Copiar selections.json</button>
+            <h3>Arquivo de seleção (<code>selections.json</code>)</h3>
+            <div class="result-json-actions">
+              <button class="btn" id="btn-copy-json" type="button">Copiar arquivo de seleção</button>
+              <button class="btn btn-primary" id="btn-download-json" type="button">Baixar arquivo de seleção</button>
+            </div>
           </div>
           <pre class="json-viewer"><code id="selections-json-output">{}</code></pre>
           <p class="form-feedback" id="copy-json-status" role="status" aria-live="polite"></p>
@@ -219,28 +234,28 @@
       <div class="container">
         <div class="section-header">
           <p class="kicker">Opcional · Desativado por padrão</p>
-          <h2 id="ai-gate-titulo">Assistente de IA agnóstico a provedor</h2>
+          <h2 id="ai-gate-titulo">Assistente opcional de inteligência artificial</h2>
           <p class="section-lead">
-            Este recurso permanece desativado por padrão. Chaves de API nunca devem ser inseridas no navegador, chat ou Git: o backend aceita apenas variáveis de ambiente, cofre local ou IA local sem lock-in de fornecedor.
+            Este recurso permanece desativado por padrão. Chaves de acesso nunca devem ser inseridas no navegador, no chat ou no Git: o servidor local aceita apenas variáveis de ambiente, cofre local ou modelo local.
           </p>
         </div>
 
         <label class="checkbox-label ai-gate-toggle" for="ai-gate-toggle">
           <input id="ai-gate-toggle" type="checkbox">
-          <span>Ativar painel opcional de IA nesta sessão (depende de <code>AI_ASSIST_ENABLED=true</code> no backend)</span>
+          <span>Ativar painel opcional nesta sessão (depende de <code>AI_ASSIST_ENABLED=true</code> no servidor local)</span>
         </label>
 
         <div class="ai-gate-panel" id="ai-gate-panel" hidden>
           <p class="ai-gate-status" id="ai-gate-status" role="status" aria-live="polite">
-            Assistente de IA desativado por padrão no backend.
+            Assistente desativado por padrão no servidor local.
           </p>
           <form class="ai-gate-form" id="ai-gate-form" novalidate>
             <div class="form-field form-field-full">
-              <label for="ai-prompt-input">Prompt sintético (sem dados pessoais)</label>
+              <label for="ai-prompt-input">Comando de teste (sem dados pessoais)</label>
               <textarea
                 id="ai-prompt-input"
                 rows="2"
-                placeholder="Ex.: resumir quantidade de itens selecionados na galeria sintética."
+                placeholder="Ex.: resumir quantidade de itens selecionados na galeria de teste."
               ></textarea>
             </div>
             <div class="form-actions">
@@ -252,6 +267,36 @@
       </div>
     </section>
     </div>
+
+    <dialog class="gallery-lightbox" id="gallery-lightbox" aria-labelledby="lightbox-title">
+      <div class="gallery-lightbox-inner">
+        <div class="gallery-lightbox-header">
+          <div>
+            <p class="kicker" id="lightbox-counter">1 de 1</p>
+            <h2 id="lightbox-title">Visualização do quadro</h2>
+          </div>
+          <button class="btn" id="lightbox-close" type="button" aria-label="Fechar visualização ampliada">Fechar</button>
+        </div>
+
+        <div class="synthetic-frame gallery-lightbox-frame" id="lightbox-frame" role="img" aria-label="Visualização do quadro">
+          <span class="synthetic-frame-id" id="lightbox-frame-id"></span>
+          <span class="synthetic-frame-tag">Quadro de teste</span>
+        </div>
+
+        <div class="gallery-lightbox-meta">
+          <p class="gallery-card-filename" id="lightbox-filename"></p>
+          <p class="gallery-card-label" id="lightbox-label"></p>
+        </div>
+
+        <div class="gallery-lightbox-actions">
+          <div class="gallery-lightbox-nav">
+            <button class="btn" id="lightbox-prev" type="button">Anterior</button>
+            <button class="btn" id="lightbox-next" type="button">Próxima</button>
+          </div>
+          <button class="btn btn-primary" id="lightbox-select-btn" type="button">Selecionar foto</button>
+        </div>
+      </div>
+    </dialog>
   </main>
 
   <footer class="site-footer">

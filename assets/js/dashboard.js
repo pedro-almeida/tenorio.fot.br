@@ -1371,7 +1371,62 @@
       }
     }
 
+    function setOverviewCardValue(cardId, text) {
+      const card = doc.getElementById(cardId);
+      if (!card) {
+        return;
+      }
+      const valueEl = card.querySelector('[data-overview-value]');
+      if (valueEl) {
+        valueEl.textContent = text;
+      }
+    }
+
+    function renderOverview() {
+      const st = store.getState();
+      if (st.jobs.status === 'loading') {
+        setOverviewCardValue('overview-jobs', 'Carregando...');
+      } else if (st.jobs.status === 'error') {
+        setOverviewCardValue('overview-jobs', 'Erro');
+      } else if (st.jobs.status === 'ready') {
+        setOverviewCardValue('overview-jobs', String(st.jobs.items.length));
+      } else {
+        setOverviewCardValue('overview-jobs', '0');
+      }
+
+      if (st.booking.status === 'loading') {
+        setOverviewCardValue('overview-booking', 'Carregando...');
+      } else if (st.booking.status === 'error') {
+        setOverviewCardValue('overview-booking', 'Erro');
+      } else if (st.booking.status === 'ready') {
+        setOverviewCardValue('overview-booking', String(st.booking.items.length));
+      } else {
+        setOverviewCardValue('overview-booking', '0');
+      }
+
+      if (st.study.status === 'loading') {
+        setOverviewCardValue('overview-study', 'Carregando...');
+      } else if (st.study.status === 'error') {
+        setOverviewCardValue('overview-study', 'Erro');
+      } else if (st.study.status === 'ready') {
+        setOverviewCardValue('overview-study', String(st.study.cards.length));
+      } else {
+        setOverviewCardValue('overview-study', '0');
+      }
+
+      if (st.finance.status === 'loading') {
+        setOverviewCardValue('overview-finance', 'Carregando...');
+      } else if (st.finance.status === 'error') {
+        setOverviewCardValue('overview-finance', 'Erro');
+      } else if (st.finance.status === 'ready' && st.finance.report) {
+        setOverviewCardValue('overview-finance', formatCentsBrl(st.finance.report.net_cents));
+      } else {
+        setOverviewCardValue('overview-finance', 'R$ 0,00');
+      }
+    }
+
     function renderJobs() {
+      renderOverview();
       const jobsState = store.getState().jobs;
       jobsLoading.hidden = jobsState.status !== 'loading';
       jobsError.hidden = jobsState.status !== 'error';
@@ -1580,6 +1635,7 @@
     }
 
     function renderBooking() {
+      renderOverview();
       const booking = store.getState().booking;
       bookingLoading.hidden = booking.status !== 'loading';
       bookingError.hidden = booking.status !== 'error';
@@ -1684,6 +1740,7 @@
     }
 
     function renderStudy() {
+      renderOverview();
       const study = store.getState().study;
       studyLoading.hidden = study.status !== 'loading';
       studyError.hidden = study.status !== 'error';
@@ -1806,6 +1863,7 @@
     }
 
     function renderFinance() {
+      renderOverview();
       const finance = store.getState().finance;
       financeLoading.hidden = finance.status !== 'loading';
       financeError.hidden = finance.status !== 'error';

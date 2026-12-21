@@ -40,6 +40,32 @@
     return String(baseUrl || '').trim().replace(/\/+$/, '');
   }
 
+  function buildGalleryItemAlt(item) {
+    if (!item || typeof item !== 'object') {
+      return 'Quadro da galeria de seleção';
+    }
+    const platformAlt = typeof item.alt === 'string'
+      ? item.alt.trim()
+      : (typeof item.alt_text === 'string' ? item.alt_text.trim() : '');
+    if (platformAlt) {
+      return platformAlt;
+    }
+    const label = typeof item.label === 'string' ? item.label.trim() : '';
+    const filename = typeof item.filename === 'string' ? item.filename.trim() : '';
+    const itemId = typeof item.item_id === 'string' ? item.item_id.trim() : '';
+    const prefix = label || 'Item da galeria';
+    if (filename && itemId) {
+      return `${prefix} — arquivo ${filename} (código ${itemId})`;
+    }
+    if (filename) {
+      return `${prefix} — arquivo ${filename}`;
+    }
+    if (itemId) {
+      return `${prefix} (código ${itemId})`;
+    }
+    return prefix;
+  }
+
   function parseGalleryLinkParams(search) {
     const params = new URLSearchParams(String(search || ''));
     const galleryId = String(params.get('gallery') || '').trim();
@@ -431,6 +457,146 @@
     const aiResponseBox = doc.getElementById('ai-response-box');
     const aiResponseOutput = doc.getElementById('ai-response-output');
 
+    const btnDownloadJson = doc.getElementById('btn-download-json');
+    const lightboxDialog = doc.getElementById('gallery-lightbox');
+    const lightboxClose = doc.getElementById('lightbox-close');
+    const lightboxCounter = doc.getElementById('lightbox-counter');
+    const lightboxTitle = doc.getElementById('lightbox-title');
+    const lightboxFrame = doc.getElementById('lightbox-frame');
+    const lightboxFrameId = doc.getElementById('lightbox-frame-id');
+    const lightboxFilename = doc.getElementById('lightbox-filename');
+    const lightboxLabel = doc.getElementById('lightbox-label');
+    const lightboxPrev = doc.getElementById('lightbox-prev');
+    const lightboxNext = doc.getElementById('lightbox-next');
+    const lightboxSelectBtn = doc.getElementById('lightbox-select-btn');
+    let lightboxIndex = -1;
+    let lastLightboxTrigger = null;
+
+    function renderLightbox() {
+      if (!lightboxDialog) {
+        return;
+      }
+      const state = store.getState();
+      const items = state.gallery && Array.isArray(state.gallery.items) ? state.gallery.items : [];
+      if (lightboxIndex < 0 || lightboxIndex >= items.length) {
+        return;
+      }
+      const item = items[lightboxIndex];
+      const isSelected = state.selectedIds.has(item.item_id);
+      if (lightboxCounter) {
+        lightboxCounter.textContent = `${lightboxIndex + 1} de ${items.length}`;
+      }
+      if (lightboxTitle) {
+        lightboxTitle.textContent = item.label || item.filename || item.item_id;
+      }
+      if (lightboxFrame) {
+        lightboxFrame.setAttribute('aria-label', buildGalleryItemAlt(item));
+      }
+      if (lightboxFrameId) {
+        lightboxFrameId.textContent = item.item_id;
+      }
+      if (lightboxFilename) {
+        lightboxFilename.textContent = item.filename;
+      }
+      if (lightboxLabel) {
+        lightboxLabel.textContent = item.label || 'Sem legenda adicional';
+      }
+      if (lightboxSelectBtn) {
+        lightboxSelectBtn.setAttribute('aria-pressed', String(isSelected));
+        lightboxSelectBtn.textContent = isSelected ? 'Selecionada (remover)' : 'Selecionar foto';
+      }
+      if (lightboxPrev) {
+        lightboxPrev.disabled = items.length <= 1;
+      }
+      if (lightboxNext) {
+        lightboxNext.disabled = items.length <= 1;
+      }
+    }
+
+    function openLightboxAt(index, triggerEl) {
+      if (!lightboxDialog) {
+        return;
+      }
+      const items = store.getState().gallery && Array.isArray(store.getState().gallery.items)
+        ? store.getState().gallery.items
+        : [];
+      if (index < 0 || index >= items.length) {
+        return;
+      }
+      lastLightboxTrigger = triggerEl || null;
+      lightboxIndex = index;
+      renderLightbox();
+      if (typeof lightboxDialog.showModal === 'function' && !lightboxDialog.open) {
+        lightboxDialog.showModal();
+      }
+    }
+
+    function stepLightbox(delta) {
+      const items = store.getState().gallery && Array.isArray(store.getState().gallery.items)
+        ? store.getState().gallery.items
+        : [];
+      if (items.length === 0) {
+        return;
+      }
+      lightboxIndex = (lightboxIndex + delta + items.length) % items.length;
+      renderLightbox();
+    }
+
+    if (lightboxClose && lightboxDialog) {
+      lightboxClose.addEventListener('click', () => {
+        if (typeof lightboxDialog.close === 'function' && lightboxDialog.open) {
+          lightboxDialog.close();
+        }
+      });
+    }
+
+    if (lightboxDialog) {
+      lightboxDialog.addEventListener('close', () => {
+        lightboxIndex = -1;
+        if (lastLightboxTrigger && typeof lastLightboxTrigger.focus === 'function') {
+          lastLightboxTrigger.focus();
+        }
+        lastLightboxTrigger = null;
+      });
+      lightboxDialog.addEventListener('click', (event) => {
+        if (event.target === lightboxDialog && typeof lightboxDialog.close === 'function') {
+          lightboxDialog.close();
+        }
+      });
+      lightboxDialog.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          stepLightbox(-1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          stepLightbox(1);
+        }
+      });
+    }
+
+    if (lightboxPrev) {
+      lightboxPrev.addEventListener('click', () => stepLightbox(-1));
+    }
+
+    if (lightboxNext) {
+      lightboxNext.addEventListener('click', () => stepLightbox(1));
+    }
+
+    if (lightboxSelectBtn) {
+      lightboxSelectBtn.addEventListener('click', () => {
+        const items = store.getState().gallery && Array.isArray(store.getState().gallery.items)
+          ? store.getState().gallery.items
+          : [];
+        const item = items[lightboxIndex];
+        if (!item) {
+          return;
+        }
+        store.toggleItem(item.item_id);
+        render();
+        renderLightbox();
+      });
+    }
+
     function getClient() {
       return createApiClient(apiBaseInput.value, undefined, { galleryToken: activeClientToken });
     }
@@ -449,14 +615,22 @@
         return;
       }
 
-      for (const item of state.gallery.items) {
+      state.gallery.items.forEach((item, index) => {
         const isSelected = store.getState().selectedIds.has(item.item_id);
         const card = doc.createElement('article');
         card.className = isSelected ? 'gallery-card is-selected' : 'gallery-card';
 
         const frame = doc.createElement('div');
         frame.className = 'synthetic-frame';
-        frame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('role', 'img');
+        frame.setAttribute('aria-label', buildGalleryItemAlt(item));
+
+        if (isSelected) {
+          const badge = doc.createElement('span');
+          badge.className = 'gallery-selected-badge';
+          badge.textContent = 'Selecionada';
+          frame.appendChild(badge);
+        }
 
         const frameId = doc.createElement('span');
         frameId.className = 'synthetic-frame-id';
@@ -464,7 +638,7 @@
 
         const frameTag = doc.createElement('span');
         frameTag.className = 'synthetic-frame-tag';
-        frameTag.textContent = 'Item sintético';
+        frameTag.textContent = 'Quadro de teste';
 
         frame.appendChild(frameId);
         frame.appendChild(frameTag);
@@ -484,21 +658,36 @@
           meta.appendChild(label);
         }
 
+        const actions = doc.createElement('div');
+        actions.className = 'gallery-card-actions';
+
         const btn = doc.createElement('button');
         btn.type = 'button';
         btn.className = isSelected ? 'btn btn-primary gallery-select-btn' : 'btn gallery-select-btn';
         btn.setAttribute('aria-pressed', String(isSelected));
-        btn.textContent = isSelected ? 'Selecionada (remover)' : 'Favoritar / Selecionar';
+        btn.textContent = isSelected ? 'Selecionada (remover)' : 'Selecionar foto';
         btn.addEventListener('click', () => {
           store.toggleItem(item.item_id);
           render();
         });
 
+        const zoomBtn = doc.createElement('button');
+        zoomBtn.type = 'button';
+        zoomBtn.className = 'btn';
+        zoomBtn.textContent = 'Ampliar';
+        zoomBtn.setAttribute('aria-label', `Ampliar ${item.label || item.filename || item.item_id}`);
+        zoomBtn.addEventListener('click', () => {
+          openLightboxAt(index, zoomBtn);
+        });
+
+        actions.appendChild(btn);
+        actions.appendChild(zoomBtn);
+
         card.appendChild(frame);
         card.appendChild(meta);
-        card.appendChild(btn);
+        card.appendChild(actions);
         grid.appendChild(card);
-      }
+      });
     }
 
     function renderResult() {
@@ -658,6 +847,26 @@
       }
     });
 
+    if (btnDownloadJson) {
+      btnDownloadJson.addEventListener('click', () => {
+        const content = jsonOutput.textContent || '{}';
+        const state = store.getState();
+        const gallerySlug = state.gallery && state.gallery.gallery_id
+          ? String(state.gallery.gallery_id).replace(/[^a-zA-Z0-9_-]+/g, '-')
+          : 'galeria';
+        const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = doc.createElement('a');
+        link.href = objectUrl;
+        link.download = `${gallerySlug}-selections.json`;
+        doc.body.appendChild(link);
+        link.click();
+        doc.body.removeChild(link);
+        URL.revokeObjectURL(objectUrl);
+        copyJsonStatus.textContent = 'Arquivo selections.json baixado.';
+      });
+    }
+
     aiGateToggle.addEventListener('change', async () => {
       const enabled = aiGateToggle.checked;
       store.setAiGateEnabled(enabled);
@@ -729,6 +938,7 @@
     CONSERVATIVE_RETOUCH_NOTE,
     GALLERY_TOKEN_HEADER,
     SYNTHETIC_GALLERY_FIXTURE,
+    buildGalleryItemAlt,
     parseGalleryLinkParams,
     formatGalleryAuthError,
     createApiClient,
