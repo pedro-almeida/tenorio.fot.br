@@ -1,0 +1,217 @@
+/*
+[PT-BR]: Cliente Autentique GraphQL para criar documento do modelo existente, consultar assinatura e validar webhook HMAC.
+[EN-GB]: Autentique GraphQL client to create a document from the existing model, query signatures and validate HMAC webhooks.
+[AI-CTX]:
+@llm-context: Autentique adapter at backend/src/autentique.rs, official API token and webhook flow, gates handled by orders.
+@llm-invariant: No legal clause is generated here; the PDF/model already approved by Pedro is uploaded unchanged.
+@llm-security: Token and webhook secret only from server environment; HMAC compared in constant time; no secret logging.
+*/
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+
+use crate::error::ApiError;
+
+pub const AUTENTIQUE_GRAPHQL_URL: &str = "https://api.autentique.com.br/v2/graphql";
+
+#[derive(Debug, Clone)]
+pub struct AutentiqueClient {
+    token: String,
+    pub sandbox: bool,
+    http: reqwest::Client,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreatedDocument {
+    pub id: String,
+    pub signature_link: Option<String>,
+}
+
+impl AutentiqueClient {
+    pub fn from_env() -> Result<Self, ApiError> {
+        let token = std::env::var("AUTENTIQUE_TOKEN")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| {
+                ApiError::ServiceUnavailable(
+                    "AUTENTIQUE_TOKEN is not configured on the server".into(),
+                )
+            })?;
+        let sandbox = std::env::var("AUTENTIQUE_SANDBOX")
+            .map(|v| v.trim().eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        Ok(Self {
+            token,
+            sandbox,
+            http: reqwest::Client::new(),
+        })
+    }
+
+    pub async fn create_document(
+        &self,
+        document_name: &str,
+        signer_name: &str,
+        signer_email: &str,
+        pdf_bytes: Vec<u8>,
+    ) -> Result<CreatedDocument, ApiError> {
+        if !pdf_bytes.starts_with(b"%PDF") {
+            return Err(ApiError::BadRequest(
+                "existing Autentique contract model must be a PDF".into(),
+            ));
+        }
+        let operations = json!({
+            "query": "mutation CreateDocumentMutation($document: DocumentInput!, $signers: [SignerInput!]!, $file: Upload!) { createDocument(document: $document, signers: $signers, file: $file) { id name created_at signatures { public_id name email action { name } link { short_link } } } }",
+            "variables": {
+                "document": {"name": document_name, "refusable": true, "sandbox": self.sandbox},
+                "signers": [{"name": signer_name, "email": signer_email, "action": "SIGN"}],
+                "file": null
+            }
+        });
+        let form = reqwest::multipart::Form::new()
+            .text("operations", operations.to_string())
+            .text("map", json!({"0": ["variables.file"]}).to_string())
+            .part(
+                "0",
+                reqwest::multipart::Part::bytes(pdf_bytes)
+                    .file_name("contrato-tenorio-fotografias.pdf")
+                    .mime_str("application/pdf")
+                    .map_err(|e| ApiError::Internal(e.to_string()))?,
+            );
+        let response = self
+            .http
+            .post(AUTENTIQUE_GRAPHQL_URL)
+            .bearer_auth(&self.token)
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("Autentique request failed".into()))?;
+        let value: Value = response
+            .json()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("Autentique response was invalid".into()))?;
+        parse_created_document(&value)
+    }
+
+    pub async fn document_is_fully_signed(&self, document_id: &str) -> Result<bool, ApiError> {
+        let body = json!({
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed_at rejected_at } } }",
+            "variables": {"id": document_id}
+        });
+        let response = self
+            .http
+            .post(AUTENTIQUE_GRAPHQL_URL)
+            .bearer_auth(&self.token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("Autentique query failed".into()))?;
+        let value: Value = response
+            .json()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("Autentique response was invalid".into()))?;
+        parse_fully_signed(&value)
+    }
+}
+
+fn graphql_data(value: &Value) -> Result<&Value, ApiError> {
+    if value.get("errors").is_some() {
+        return Err(ApiError::ServiceUnavailable(
+            "Autentique GraphQL returned errors".into(),
+        ));
+    }
+    value
+        .get("data")
+        .ok_or_else(|| ApiError::ServiceUnavailable("Autentique data missing".into()))
+}
+
+pub fn parse_created_document(value: &Value) -> Result<CreatedDocument, ApiError> {
+    let doc = graphql_data(value)?
+        .get("createDocument")
+        .ok_or_else(|| ApiError::ServiceUnavailable("createDocument missing".into()))?;
+    let id = doc
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| ApiError::ServiceUnavailable("document id missing".into()))?
+        .to_string();
+    let signature_link = doc
+        .get("signatures")
+        .and_then(Value::as_array)
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("link"))
+        .and_then(|link| link.get("short_link"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    Ok(CreatedDocument { id, signature_link })
+}
+
+pub fn parse_fully_signed(value: &Value) -> Result<bool, ApiError> {
+    let signatures = graphql_data(value)?
+        .get("document")
+        .and_then(|doc| doc.get("signatures"))
+        .and_then(Value::as_array)
+        .ok_or_else(|| ApiError::ServiceUnavailable("document signatures missing".into()))?;
+    Ok(!signatures.is_empty()
+        && signatures.iter().all(|item| {
+            item.get("signed_at").is_some_and(|v| !v.is_null())
+                && item.get("rejected_at").is_none_or(Value::is_null)
+        }))
+}
+
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut key_block = [0u8; 64];
+    if key.len() > 64 {
+        key_block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+    let inner: Vec<u8> = key_block
+        .iter()
+        .map(|b| b ^ 0x36)
+        .chain(message.iter().copied())
+        .collect();
+    let inner_hash = Sha256::digest(&inner);
+    let outer: Vec<u8> = key_block
+        .iter()
+        .map(|b| b ^ 0x5c)
+        .chain(inner_hash.iter().copied())
+        .collect();
+    Sha256::digest(&outer).into()
+}
+
+pub fn verify_webhook_signature(secret: &str, body: &[u8], signature_hex: &str) -> bool {
+    let expected = hmac_sha256(secret.as_bytes(), body);
+    let Ok(provided) = hex::decode(signature_hex.trim()) else {
+        return false;
+    };
+    provided.len() == expected.len() && bool::from(provided.ct_eq(&expected))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_created_document_and_signed_state() {
+        let created = json!({"data":{"createDocument":{"id":"doc-1","signatures":[{"link":{"short_link":"https://example.invalid/sign"}}]}}});
+        assert_eq!(parse_created_document(&created).unwrap().id, "doc-1");
+        let signed = json!({"data":{"document":{"signatures":[{"signed_at":"2026-12-22T00:00:00Z","rejected_at":null}]}}});
+        assert!(parse_fully_signed(&signed).unwrap());
+        let pending = json!({"data":{"document":{"signatures":[{"signed_at":null,"rejected_at":null}]}}});
+        assert!(!parse_fully_signed(&pending).unwrap());
+    }
+
+    #[test]
+    fn webhook_hmac_is_verified() {
+        let body = br#"{"event":"document.finished"}"#;
+        let signature = hex::encode(hmac_sha256(b"synthetic-secret", body));
+        assert!(verify_webhook_signature(
+            "synthetic-secret",
+            body,
+            &signature
+        ));
+        assert!(!verify_webhook_signature("wrong", body, &signature));
+    }
+}

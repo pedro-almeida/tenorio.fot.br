@@ -8,6 +8,7 @@
 */
 
 pub mod ai;
+pub mod autentique;
 pub mod auth;
 pub mod booking;
 pub mod catalog;
