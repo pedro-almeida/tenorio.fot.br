@@ -99,7 +99,9 @@ h3{font-size:1.22rem;line-height:1.2}
 .about-meta dd{margin:var(--sp1) 0 0;font-weight:700}
 .about-mark{border:1px solid var(--line);background:#fff;padding:var(--sp6) var(--sp5);text-align:center}
 .about-mark img{width:min(420px,100%);margin-inline:auto}
-.about-mark p{margin:var(--sp5) 0 0;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.about-mark p,.about-mark figcaption{margin:var(--sp5) 0 0;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.about-photo{margin:0;padding:var(--sp3)}
+.about-photo img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:center top}
 .steps-list{list-style:none;padding:0;margin:0;counter-reset:passo}
 .step-item{padding:var(--sp5)}
 .step-item::before{counter-increment:passo;content:"0" counter(passo);display:inline-block;font-size:1.4rem;font-weight:700;padding-bottom:var(--sp3);margin-bottom:var(--sp4);border-bottom:2px solid var(--ink)}
