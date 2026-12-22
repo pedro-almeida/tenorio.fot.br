@@ -1,0 +1,19 @@
+/*
+[PT-BR]: Estilo celular primeiro, acessível e preto e branco da página de reserva.
+[EN-GB]: Mobile-first accessible black and white booking page style.
+[AI-CTX]:
+@llm-context: Booking page stylesheet at assets/css/reservar.css.
+@llm-invariant: Fibonacci spacing, visible focus, no horizontal overflow.
+@llm-ui: Modelo B pure black and white.
+*/
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; font-family: system-ui, sans-serif; color: #111; background: #fff; }
+main { width: min(100%, 720px); margin: 0 auto; padding: 34px 21px 55px; }
+form, label, fieldset { display: grid; gap: 8px; }
+form { gap: 21px; }
+input, select, textarea, button { width: 100%; max-width: 100%; min-width: 0; padding: 13px; font: inherit; }
+input[type="checkbox"], input[type="radio"] { width: auto; }
+button { background: #111; color: #fff; border: 0; font-weight: 700; cursor: pointer; }
+:focus-visible { outline: 3px solid #111; outline-offset: 3px; }
+fieldset { border: 1px solid #111; padding: 21px; }

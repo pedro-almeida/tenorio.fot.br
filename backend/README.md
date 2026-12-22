@@ -181,3 +181,7 @@ cargo test --all-targets -- --nocapture
 ```
 
 PostgreSQL integration tests (`postgres_*`) run automatically when `DATABASE_URL` is set and skip gracefully otherwise.
+
+## Booking, Autentique contract and 50 percent deposit
+
+Gates default to `false`: `ORDERS_PUBLIC_ENABLED`, `CONTRACT_SIGNATURE_ENABLED`, `DEPOSIT_PAYMENT_ENABLED` and `ORDER_NOTIFICATIONS_ENABLED`. Deposit is exactly 50% of the catalog total. The contract text is Pedro existing Autentique model PDF, configured on the server with `AUTENTIQUE_CONTRACT_PDF_PATH`; `AUTENTIQUE_TOKEN` and `AUTENTIQUE_WEBHOOK_SECRET` live only in the server environment. InfinitePay webhook never confirms alone; server `payment_check` must match order and deposit. See `docs/reserva-contrato-sinal.md`.

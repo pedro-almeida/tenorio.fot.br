@@ -45,6 +45,7 @@ use crate::finance::routes::finance_routes;
 use crate::finance::store::FinanceStore;
 use crate::jobs::routes::job_routes;
 use crate::jobs::store::JobStore;
+use crate::orders::orders_routes;
 use crate::models::{
     GalleryMetadata, SelectionRecord, SelectionsDocument, SubmitSelectionRequest,
     UpsertGalleryRequest,
@@ -79,7 +80,8 @@ pub fn build_router(state: AppState) -> Router {
     let public_routes = Router::new()
         .route("/health", get(health))
         .merge(public_auth_routes())
-        .merge(public_catalog_routes());
+        .merge(public_catalog_routes())
+        .merge(orders_routes());
 
     let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))

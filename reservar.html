@@ -1,0 +1,60 @@
+<!--
+[PT-BR]: Página de reserva Tenório Fotografias com pacote, dados, autorização de imagem SIM ou NÃO, contrato e sinal de 50 por cento.
+[EN-GB]: Tenorio Fotografias booking page with package, details, SIM or NAO image authorization, contract and 50 percent deposit.
+[AI-CTX]:
+@llm-context: Public booking page at reservar.html, mobile first and accessible.
+@llm-invariant: Image authorization has no pre-selection; booking confirms only after signature and confirmed deposit.
+@llm-security: No tracker, no analytics, no secret, form posts only to the configured booking API.
+-->
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservar ensaio | Tenório Fotografias</title>
+  <meta name="description" content="Reserve seu ensaio, assine o contrato e pague o sinal de 50% com segurança.">
+  <link rel="stylesheet" href="assets/css/reservar.css">
+</head>
+<body>
+  <main>
+    <h1>Reservar ensaio</h1>
+    <p>Escolha o pacote, preencha seus dados e responda sobre o uso de imagem. Depois você assina o contrato e paga o sinal de 50%. A data só fica confirmada depois da assinatura e do sinal confirmado.</p>
+    <form id="reserva-form">
+      <label>Pacote
+        <select name="package_id" required>
+          <option value="pacote-essencial">Essencial, 20 fotos tratadas, R$ 299,90 no Pix ou R$ 329,90 no cartão</option>
+          <option value="pacote-completo">Completo, 35 fotos tratadas, R$ 399,90 no Pix ou R$ 439,90 no cartão</option>
+          <option value="pacote-premium">Premium, 50 fotos tratadas, R$ 499,90 no Pix ou R$ 549,90 no cartão</option>
+        </select>
+      </label>
+      <label>Forma de pagamento
+        <select name="payment_method" required>
+          <option value="pix">Pix</option>
+          <option value="card">Cartão</option>
+        </select>
+      </label>
+      <p id="resumo" aria-live="polite"></p>
+      <label>Tipo de ensaio <input name="session_type" required autocomplete="off"></label>
+      <label>Cidade <input name="city" required autocomplete="address-level2"></label>
+      <label>Data desejada <input name="desired_date" type="date" required></label>
+      <label>Horário desejado <input name="desired_time" type="time" required></label>
+      <label>Nome completo <input name="full_name" required autocomplete="name"></label>
+      <label>CPF <input name="cpf" required inputmode="numeric" autocomplete="off"></label>
+      <label>E-mail <input name="email" type="email" required autocomplete="email"></label>
+      <label>Telefone com DDD <input name="phone" type="tel" required autocomplete="tel"></label>
+      <label><input name="is_adult" type="checkbox" required> Sou maior de 18 anos</label>
+      <fieldset>
+        <legend>Você autoriza o uso das suas fotos no portfólio, site e redes sociais da Tenório Fotografias?</legend>
+        <p>Responder NÃO não impede o ensaio e não muda o preço.</p>
+        <label><input name="image_authorization" type="radio" value="true" required> SIM, autorizo</label>
+        <label><input name="image_authorization" type="radio" value="false" required> NÃO autorizo</label>
+      </fieldset>
+      <label>Observações <textarea name="notes" rows="3"></textarea></label>
+      <label><input name="terms_accepted" type="checkbox" required> Conferi os dados e aceito seguir para assinatura do contrato</label>
+      <button type="submit">Continuar para o contrato</button>
+      <p id="estado" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+  <script src="assets/js/reservar.js" defer></script>
+</body>
+</html>
