@@ -1,22 +1,22 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Página principal do portfólio estático Tenório Fotografias (Modelo B), com galeria automática por consentimento, preços de fallback aprovados com leitura opcional do catálogo no backend e modal de transparência de IA.
-[EN-GB]: Main static portfolio page for Tenório Fotografias (Modelo B), featuring a contract-consent gallery, approved fallback pricing with optional backend catalog read, and pt-BR AI transparency modal.
+[PT-BR]: Página principal fluida e móvel da Tenório Fotografias, com galeria por consentimento, valores de reserva aprovados atualizados pela API pública do catálogo e modal de transparência.
+[EN-GB]: Fluid mobile-first Tenório Fotografias homepage with consent-gated gallery, approved fallback prices hydrated from the public catalog API, and transparency modal.
 [AI-CTX]:
-@llm-context: Static root index.html for GitHub Pages deployment on tenorio.fot.br.
-@llm-invariant: Single-line mobile header, uncropped hero photo, visible Pix/card prices and extra photo line, consent-gated portfolio, and pt-BR user copy.
-@llm-ui: Implements pure black/white Modelo B layout, Chakra Petch typography, accessible native <dialog> lightbox, and #modal-ia disclosure.
-@llm-consent: Portfolio photos are never hardcoded as gallery items; rendered exclusively by JS after contract consent verification.
+@llm-context: Static root index.html for GitHub Pages on tenorio.fot.br.
+@llm-invariant: Tenório Fotografias plural, mobile-first with zero horizontal overflow, visible Pix and card prices, extra photo beside packages, consent-gated portfolio, pt-BR copy.
+@llm-ui: Editorial black and white flow: opening, principles, services, dark gallery, values, about, steps, quote, dark footer.
+@llm-consent: Gallery items are rendered only by JS after contract consent verification; about section uses no client photo.
 -->
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tenório Fotografias — Retrato profissional, formatura e gestante no Cariri</title>
-  <meta name="description" content="Pedro Tenório, fotógrafo em Juazeiro do Norte, Crato e Barbalha (Cariri, CE). Retrato profissional, formatura, gestante e família com direção sem pose forçada. Pacotes a partir de R$ 299,90 no Pix.">
+  <title>Tenório Fotografias — Retratos com identidade e clareza no Cariri</title>
+  <meta name="description" content="Pedro Tenório, fotógrafo em Juazeiro do Norte, Crato e Barbalha. Retrato profissional, formatura, gestante e família com direção simples, preço aberto e privacidade. Pacotes a partir de R$ 299,90 no Pix.">
   <link rel="canonical" href="https://tenorio.fot.br/">
   <meta property="og:title" content="Tenório Fotografias — Cariri, CE">
-  <meta property="og:description" content="Retrato profissional, formatura, gestante e família em Juazeiro do Norte, Crato e Barbalha. Direção sem pose forçada e pacotes com preço claro.">
+  <meta property="og:description" content="O que o olho esquece, a luz guarda. Retrato profissional, formatura, gestante e família em Juazeiro do Norte, Crato e Barbalha, com preço claro.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:site_name" content="Tenório Fotografias">
@@ -33,420 +33,220 @@
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
-
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="#inicio" aria-label="Tenório Fotografias — Voltar ao início">
-        <img
-          class="brand-logo"
-          src="assets/img/logo-tenorio.webp"
-          alt="Tenório Fotografias"
-          width="560"
-          height="146"
-          decoding="async"
-        >
+        <img class="brand-logo" src="assets/img/logo-tenorio-fotografias.svg" alt="Tenório Fotografias" width="1032" height="328" decoding="async">
       </a>
-
       <nav class="site-nav" aria-label="Navegação principal">
         <a class="nav-link" href="#servicos">Serviços</a>
-        <a class="nav-link" href="#portfolio">Portfólio</a>
-        <a class="nav-link" href="#pacotes">Pacotes</a>
-        <a class="nav-link nav-link-secondary" href="#sobre">Sobre</a>
+        <a class="nav-link" href="#portfolio">Galeria</a>
+        <a class="nav-link" href="#pacotes">Valores</a>
         <a class="nav-link nav-cta" href="#orcamento">Orçamento</a>
       </nav>
     </div>
   </header>
 
   <main id="conteudo">
-    <!-- Hero -->
     <section class="hero" id="inicio" aria-labelledby="hero-titulo">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="kicker">Juazeiro do Norte · Crato · Barbalha</p>
-          <h1 id="hero-titulo">
-            Retrato com direção,
-            <span class="hero-title-break">sem pose forçada.</span>
-          </h1>
-          <p class="hero-lead">
-            Para quem não sabe posar. Eu dirijo postura, expressão e luz em passos simples — você só precisa chegar.
-          </p>
-          <p class="hero-price-cue">
-            Pacotes a partir de <strong data-catalog-hero-pix>R$ 299,90 no Pix</strong> (<span data-catalog-hero-card>R$ 329,90 no cartão</span>) · <span data-catalog-hero-range>20 a 50 fotos tratadas</span>
-          </p>
+          <p class="kicker">Pedro Tenório · Fotógrafo no Cariri</p>
+          <h1 id="hero-titulo">Retratos com identidade e clareza.</h1>
+          <p class="hero-tagline">O que o olho esquece, a luz guarda.</p>
+          <p class="hero-lead">Fotografia autêntica em Juazeiro do Norte, Crato e Barbalha, com direção simples de postura, expressão e luz, preço aberto antes de fechar e privacidade respeitada.</p>
+          <ul class="city-list" aria-label="Cidades atendidas">
+            <li>Juazeiro do Norte</li><li>Crato</li><li>Barbalha</li>
+          </ul>
+          <p class="hero-price-cue">Pacotes a partir de <strong data-catalog-hero-pix>R$ 299,90 no Pix</strong> (<span data-catalog-hero-card>R$ 329,90 no cartão</span>) · <span data-catalog-hero-range>20 a 50 fotos tratadas</span></p>
           <div class="actions-row">
-            <a class="btn btn-primary" href="#orcamento">Pedir orçamento</a>
-            <a class="btn" href="#portfolio">Ver portfólio</a>
+            <a class="btn btn-primary" href="#orcamento">Falar com Pedro</a>
+            <a class="btn" href="#portfolio">Ver ensaios</a>
           </div>
         </div>
-
         <figure class="hero-media">
-          <img
-            class="hero-photo"
-            src="assets/img/hero-a01.webp"
-            alt="Mulher sorrindo de vestido branco rendado e tiara clara sentada em poltrona sob luz suave"
-            width="864"
-            height="1080"
-            fetchpriority="high"
-            decoding="sync"
-          >
+          <img class="hero-photo" src="assets/img/hero-a01.webp" alt="Mulher sorrindo de vestido branco rendado e tiara clara sentada em poltrona sob luz suave" width="864" height="1080" fetchpriority="high" decoding="sync">
           <figcaption class="hero-caption">Ensaio externo · Cariri Cearense</figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- Serviços -->
-    <section class="section" id="servicos" aria-labelledby="servicos-titulo">
+    <section class="section" id="principios" aria-labelledby="principios-titulo">
       <div class="container">
         <div class="section-header">
-          <p class="kicker">Serviços</p>
-          <h2 id="servicos-titulo">Três frentes, uma direção.</h2>
-          <p class="section-lead">
-            Atendimento em estúdio, ambiente profissional ou externa no Cariri, sempre com orientação direta durante todo o ensaio.
-          </p>
+          <p class="kicker">Como trabalho</p>
+          <h2 id="principios-titulo">Clareza antes, durante e depois.</h2>
         </div>
+        <div class="principles-grid">
+          <article class="principle-card"><h3>Transparência</h3><p>Preço aberto nesta página e confirmação final no atendimento, sem surpresa depois do ensaio.</p></article>
+          <article class="principle-card"><h3>Autenticidade</h3><p>Direção simples para quem não sabe posar. Nada de pose forçada nem personagem inventado.</p></article>
+          <article class="principle-card"><h3>Privacidade</h3><p>Nenhuma foto vai para a galeria ou divulgação sem autorização expressa documentada.</p></article>
+          <article class="principle-card"><h3>Simplicidade</h3><p>Conversa curta, contrato claro, seleção guiada e entrega digital em alta resolução.</p></article>
+        </div>
+      </div>
+    </section>
 
+    <section class="section section-alt" id="servicos" aria-labelledby="servicos-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Serviços e produtos</p>
+          <h2 id="servicos-titulo">Ensaios fotográficos para cada fase.</h2>
+          <p class="section-lead">Atendimento em estúdio, ambiente profissional ou externa no Cariri, sempre com orientação direta durante todo o ensaio.</p>
+        </div>
         <div class="services-grid">
           <article class="service-card">
-            <img
-              class="service-thumb"
-              src="assets/img/portfolio/a07.webp"
-              alt="Retrato profissional em fundo neutro de mulher de blusa preta sorrindo para a câmera"
-              width="1080"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-            >
+            <img class="service-thumb" src="assets/img/portfolio/a07.webp" alt="Retrato profissional em fundo neutro de mulher de blusa preta sorrindo para a câmera" width="1080" height="1080" loading="lazy" decoding="async">
             <div class="service-body">
               <h3>Retrato profissional</h3>
-              <p>
-                Para perfil, currículo, consultório, escritório e redes sociais. Direção clara de postura, mãos e olhar para transmitir segurança sem rigidez.
-              </p>
-              <a class="service-link" href="#orcamento" data-servico="Retrato profissional">
-                Orçar retrato profissional &rarr;
-              </a>
+              <p>Para perfil, currículo, consultório, escritório e redes sociais, com direção de postura, mãos e olhar.</p>
+              <a class="service-link" href="#orcamento" data-servico="Retrato profissional">Orçar retrato profissional</a>
             </div>
           </article>
-
           <article class="service-card">
-            <div class="service-thumb service-thumb-placeholder" aria-hidden="true">
-              <span>Formatura</span>
-              <strong>Colação · Jaleco · Turma · Família</strong>
-            </div>
+            <div class="service-thumb service-thumb-placeholder" aria-hidden="true"><span>Formatura</span><strong>Colação · Jaleco · Turma · Família</strong></div>
             <div class="service-body">
               <h3>Formatura</h3>
-              <p>
-                Colação de grau, cerimônia do jaleco, fotos individuais e com a família. Registro direto da conquista, sem transformar o momento em encenação.
-              </p>
-              <a class="service-link" href="#orcamento" data-servico="Formatura">
-                Orçar formatura &rarr;
-              </a>
+              <p>Colação de grau, cerimônia do jaleco, fotos individuais e com a família, sem transformar a conquista em encenação.</p>
+              <a class="service-link" href="#orcamento" data-servico="Formatura">Orçar formatura</a>
             </div>
           </article>
-
           <article class="service-card">
-            <img
-              class="service-thumb service-thumb-landscape"
-              src="assets/img/portfolio/a11.webp"
-              alt="Casal sorrindo em ensaio gestante ao ar livre na grama sob luz dourada de fim de tarde"
-              width="988"
-              height="658"
-              loading="lazy"
-              decoding="async"
-            >
+            <img class="service-thumb service-thumb-landscape" src="assets/img/portfolio/a11.webp" alt="Casal sorrindo em ensaio gestante ao ar livre na grama sob luz dourada de fim de tarde" width="988" height="658" loading="lazy" decoding="async">
             <div class="service-body">
               <h3>Gestante e família</h3>
-              <p>
-                Ensaio no teu ritmo, com pausas e direção leve para gestante, casal e família. A fase passa rápido; o registro fica limpo e verdadeiro.
-              </p>
-              <a class="service-link" href="#orcamento" data-servico="Gestante e família">
-                Orçar gestante e família &rarr;
-              </a>
+              <p>Ensaio no teu ritmo, com pausas e direção leve para gestante, casal e família.</p>
+              <a class="service-link" href="#orcamento" data-servico="Gestante e família">Agendar ensaio de família</a>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Portfólio (galeria automática controlada por registro de consentimento) -->
-    <section class="section section-alt" id="portfolio" aria-labelledby="portfolio-titulo">
+    <section class="section section-dark" id="portfolio" aria-labelledby="portfolio-titulo">
       <div class="container">
         <div class="section-header">
-          <p class="kicker">Portfólio</p>
+          <p class="kicker">O olhar no Cariri</p>
           <h2 id="portfolio-titulo">Trabalho real, gente real.</h2>
-          <p class="section-lead">
-            Ensaios realizados no Cariri. Mais séries completas no
-            <a data-link="behance" href="https://www.behance.net/tenoriofot" target="_blank" rel="noopener noreferrer">Behance</a>
-            e no
-            <a data-link="instagram" href="https://www.instagram.com/tenorio.fot.br/" target="_blank" rel="noopener noreferrer">Instagram @tenorio.fot.br</a>.
-          </p>
+          <p class="section-lead">Ensaios realizados no Cariri e publicados somente com autorização. Mais séries no <a data-link="behance" href="https://www.behance.net/tenoriofot" target="_blank" rel="noopener noreferrer">Behance</a> e no <a data-link="instagram" href="https://www.instagram.com/tenorio.fot.br/" target="_blank" rel="noopener noreferrer">Instagram @tenorio.fot.br</a>.</p>
         </div>
-
         <div class="portfolio-toolbar">
-          <div class="filter-group" role="group" aria-label="Filtrar portfólio por tipo de ensaio">
+          <div class="filter-group" role="group" aria-label="Filtrar galeria por tipo de ensaio">
             <button class="filter-btn" type="button" data-filter="todos" aria-pressed="true">Todos</button>
             <button class="filter-btn" type="button" data-filter="retrato" aria-pressed="false">Retrato</button>
-            <button class="filter-btn" type="button" data-filter="formatura" aria-pressed="false">Formatura</button>
             <button class="filter-btn" type="button" data-filter="gestante" aria-pressed="false">Gestante e família</button>
-            <button class="filter-btn" type="button" data-filter="casal" aria-pressed="false">Casal e pré-wedding</button>
           </div>
           <div class="consent-bar">
-            <p class="consent-note" id="portfolio-consent-status">
-              Exibição automática somente com aceite de marketing em contrato.
-            </p>
-            <button class="inline-disclosure-btn" type="button" data-open-ai-modal>
-              Transparência sobre IA e consentimento
-            </button>
+            <p class="consent-note" id="portfolio-consent-status">Exibição automática somente com aceite de marketing em contrato.</p>
+            <button class="inline-disclosure-btn" type="button" data-open-ai-modal>Transparência sobre IA e consentimento</button>
           </div>
         </div>
-
         <div class="portfolio-grid" id="portfolio-grid" aria-live="polite"></div>
-
-        <noscript>
-          <p class="portfolio-empty">
-            Ative o JavaScript para carregar a galeria filtrada por registro de consentimento, ou veja os ensaios autorizados no
-            <a href="https://www.behance.net/tenoriofot" target="_blank" rel="noopener noreferrer">Behance</a>
-            e no
-            <a href="https://www.instagram.com/tenorio.fot.br/" target="_blank" rel="noopener noreferrer">Instagram @tenorio.fot.br</a>.
-          </p>
-        </noscript>
+        <noscript><p class="portfolio-empty">Ative o JavaScript para carregar a galeria filtrada por registro de consentimento.</p></noscript>
       </div>
     </section>
 
-    <!-- Como funciona -->
-    <section class="section" id="como-funciona" aria-labelledby="como-titulo">
+    <section class="section" id="pacotes" aria-labelledby="pacotes-titulo">
       <div class="container">
         <div class="section-header">
-          <p class="kicker">Como funciona</p>
-          <h2 id="como-titulo">Direção sem pose forçada.</h2>
-          <p class="section-lead">
-            A maioria dos clientes chega dizendo que não sabe sair bem em foto. O método existe justamente para resolver isso.
-          </p>
-        </div>
-
-        <ol class="steps-list">
-          <li class="step-item">
-            <h3>Conversa curta</h3>
-            <p>
-              Você informa o tipo de ensaio, a data e a cidade. Eu confirmo a disponibilidade, indico o pacote e alinhamos roupa e local.
-            </p>
-          </li>
-          <li class="step-item">
-            <h3>Direção no ensaio</h3>
-            <p>
-              Eu guio luz, ângulo, postura e olhar em comandos curtos e naturais. Nada de decorar pose nem ficar parado sem saber onde pôr as mãos.
-            </p>
-          </li>
-          <li class="step-item">
-            <h3>Seleção e entrega</h3>
-            <p>
-              Você recebe as fotografias tratadas em alta resolução dentro do pacote escolhido, prontas para publicar, imprimir ou enviar.
-            </p>
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <!-- Pacotes -->
-    <section class="section section-alt" id="pacotes" aria-labelledby="pacotes-titulo">
-      <div class="container">
-        <div class="section-header">
-          <p class="kicker">Pacotes</p>
+          <p class="kicker">Valores</p>
           <h2 id="pacotes-titulo">Preço claro, sem surpresa.</h2>
-          <p class="section-lead">
-            Mesmos valores para retrato profissional, formatura, gestante, família e casal. Desconto no Pix ou valor cheio no cartão.
-          </p>
+          <p class="section-lead">Valores atuais dos pacotes, atualizados pelo catálogo público. A confirmação final de data, cidade e pacote acontece no atendimento.</p>
         </div>
-
         <div class="packages-grid">
           <article class="package-card" data-catalog-item="pacote-essencial">
             <h3 class="package-name" data-catalog-name>Essencial</h3>
             <p class="package-deliverable" data-catalog-deliverable>20 fotos tratadas em alta resolução</p>
             <p class="package-price-pix"><data data-catalog-pix>R$ 299,90</data> <span>no Pix</span></p>
             <p class="package-price-card" data-catalog-card>R$ 329,90 no cartão</p>
-            <ul class="package-features">
-              <li>Direção completa de pose e luz</li>
-              <li>Tratamento de cor e pele natural</li>
-              <li>Entrega digital em alta resolução</li>
-            </ul>
+            <ul class="package-features"><li>Direção completa de pose e luz</li><li>Tratamento de cor e pele natural</li><li>Entrega digital em alta resolução</li></ul>
             <a class="btn btn-primary" href="#orcamento" data-pacote="Essencial" data-catalog-cta>Escolher Essencial</a>
           </article>
-
           <article class="package-card is-featured" data-catalog-item="pacote-completo">
             <p class="package-badge">Mais pedido</p>
             <h3 class="package-name" data-catalog-name>Completo</h3>
-            <p class="package-deliverable" data-catalog-deliverable>35 fotos tratadas no total</p>
+            <p class="package-deliverable" data-catalog-deliverable>35 fotos tratadas em alta resolução</p>
             <p class="package-price-pix"><data data-catalog-pix>R$ 399,90</data> <span>no Pix</span></p>
             <p class="package-price-card" data-catalog-card>R$ 439,90 no cartão</p>
-            <ul class="package-features">
-              <li>Direção completa para trocas de roupa ou ângulos</li>
-              <li>Tratamento de cor e pele natural</li>
-              <li>Entrega digital em alta resolução</li>
-            </ul>
+            <ul class="package-features"><li>Direção completa para trocas de roupa ou ângulos</li><li>Tratamento de cor e pele natural</li><li>Entrega digital em alta resolução</li></ul>
             <a class="btn btn-primary" href="#orcamento" data-pacote="Completo" data-catalog-cta>Escolher Completo</a>
           </article>
-
           <article class="package-card" data-catalog-item="pacote-premium">
             <h3 class="package-name" data-catalog-name>Premium</h3>
-            <p class="package-deliverable" data-catalog-deliverable>50 fotos tratadas no total</p>
+            <p class="package-deliverable" data-catalog-deliverable>50 fotos tratadas em alta resolução</p>
             <p class="package-price-pix"><data data-catalog-pix>R$ 499,90</data> <span>no Pix</span></p>
             <p class="package-price-card" data-catalog-card>R$ 549,90 no cartão</p>
-            <ul class="package-features">
-              <li>Ideal para formaturas, equipes e ensaios completos</li>
-              <li>Tratamento de cor e pele natural</li>
-              <li>Entrega digital em alta resolução</li>
-            </ul>
+            <ul class="package-features"><li>Ideal para formaturas, equipes e ensaios completos</li><li>Tratamento de cor e pele natural</li><li>Entrega digital em alta resolução</li></ul>
             <a class="btn btn-primary" href="#orcamento" data-pacote="Premium" data-catalog-cta>Escolher Premium</a>
           </article>
         </div>
-
-        <p class="package-extra-note" data-catalog-extra="foto-extra-tratada">
-          <strong data-catalog-extra-label>Foto extra tratada</strong>: <data data-catalog-extra-price>R$ 10,00</data>
-        </p>
+        <p class="package-extra-note" data-catalog-extra="foto-extra-tratada"><strong data-catalog-extra-label>Foto extra tratada</strong>: <data data-catalog-extra-price>R$ 10,00</data> por foto além do pacote.</p>
       </div>
     </section>
 
-    <!-- Sobre Pedro -->
-    <section class="section" id="sobre" aria-labelledby="sobre-titulo">
+    <section class="section section-alt" id="sobre" aria-labelledby="sobre-titulo">
       <div class="container about-grid">
         <div class="about-copy">
           <p class="kicker">Sobre</p>
           <h2 id="sobre-titulo">Pedro Tenório</h2>
-          <p>
-            Fotógrafo no Cariri, atendendo em Juazeiro do Norte, Crato e Barbalha. Trabalho com retrato profissional, formatura, gestante e família, usando direção simples de postura, expressão e luz para quem prefere naturalidade.
-          </p>
-          <p>
-            Cada ensaio segue contrato claro, preço aberto antes do agendamento e respeito total à privacidade: nenhuma foto vai para o portfólio sem autorização expressa documentada ou aceite de marketing em contrato.
-          </p>
+          <p>Fotógrafo no Cariri, atendendo em Juazeiro do Norte, Crato e Barbalha. Trabalho com retrato profissional, formatura, gestante e família, usando direção simples de postura, expressão e luz para quem prefere naturalidade.</p>
+          <p>Cada ensaio segue contrato claro, preço aberto antes do agendamento e respeito total à privacidade.</p>
           <p class="about-tagline">O que o olho esquece, a luz guarda.</p>
-
           <dl class="about-meta">
-            <div>
-              <dt>Atendimento</dt>
-              <dd>Juazeiro do Norte, Crato e Barbalha</dd>
-            </div>
-            <div>
-              <dt>Registro</dt>
-              <dd>CNPJ 56.152.053/0001-82</dd>
-            </div>
+            <div><dt>Atendimento</dt><dd>Juazeiro do Norte, Crato e Barbalha</dd></div>
+            <div><dt>Registro</dt><dd>CNPJ 56.152.053/0001-82</dd></div>
           </dl>
         </div>
-
-        <figure class="about-figure">
-          <img
-            src="assets/img/portfolio/a12.webp"
-            alt="Mulher sorrindo de vestido verde em ensaio externo entre árvores no Horto sob luz dourada de fim de tarde"
-            width="864"
-            height="1080"
-            loading="lazy"
-            decoding="async"
-          >
-          <figcaption class="hero-caption">Ensaio externo · Horto, Juazeiro do Norte</figcaption>
-        </figure>
+        <div class="about-mark" aria-hidden="true">
+          <img src="assets/img/logo-tenorio-fotografias.svg" alt="" width="1032" height="328" loading="lazy" decoding="async">
+          <p>Retrato · Formatura · Gestante · Família</p>
+        </div>
       </div>
     </section>
 
-    <!-- Formulário de Orçamento -->
-    <section class="section section-alt" id="orcamento" aria-labelledby="orcamento-titulo">
+    <section class="section" id="como-funciona" aria-labelledby="como-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Como funciona o ensaio</p>
+          <h2 id="como-titulo">Do primeiro contato à entrega.</h2>
+        </div>
+        <ol class="steps-list">
+          <li class="step-item"><h3>Contato e escolha</h3><p>Você informa tipo de ensaio, data e cidade. Eu confirmo disponibilidade, pacote, roupa e local.</p></li>
+          <li class="step-item"><h3>Alinhamento e autorização</h3><p>Contrato claro, preço fechado antes e autorização de imagem somente se você quiser publicar.</p></li>
+          <li class="step-item"><h3>Sessão com direção</h3><p>Eu guio luz, ângulo, postura e olhar em comandos curtos e naturais.</p></li>
+          <li class="step-item"><h3>Seleção e entrega</h3><p>Você recebe as fotografias tratadas em alta resolução dentro do pacote escolhido.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section section-dark cta-band" aria-labelledby="cta-titulo">
+      <div class="container">
+        <h2 id="cta-titulo">Vamos guardar sua história pela luz?</h2>
+        <p>Me conta a data e o tipo de ensaio. Eu respondo com disponibilidade e o pacote certo, sem pressão.</p>
+        <a class="btn btn-light" href="#orcamento">Pedir orçamento</a>
+      </div>
+    </section>
+
+    <section class="section" id="orcamento" aria-labelledby="orcamento-titulo">
       <div class="container">
         <div class="section-header">
           <p class="kicker">Orçamento</p>
           <h2 id="orcamento-titulo">Me conta a tua data.</h2>
-          <p class="section-lead">
-            Preenche os campos abaixo para receber disponibilidade e valores. Se preferir, chame direto pelo catálogo no WhatsApp ou pelo Instagram.
-          </p>
+          <p class="section-lead">Preenche os campos para montar a mensagem. Se preferir, chama direto pelo catálogo no WhatsApp ou pelo Instagram.</p>
         </div>
-
         <form class="quote-form" id="form-orcamento" novalidate>
-          <div class="form-field">
-            <label for="nome">Teu nome</label>
-            <input
-              id="nome"
-              name="nome"
-              type="text"
-              autocomplete="name"
-              placeholder="Nome completo"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="contato">
-              WhatsApp para retorno <span class="field-hint">(opcional)</span>
-            </label>
-            <input
-              id="contato"
-              name="contato"
-              type="text"
-              autocomplete="tel"
-              placeholder="(88) 99999-9999"
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="tipo">Tipo de ensaio</label>
-            <select id="tipo" name="tipo" required>
-              <option value="">Escolhe uma opção</option>
-              <option value="Retrato profissional">Retrato profissional</option>
-              <option value="Formatura">Formatura</option>
-              <option value="Gestante e família">Gestante e família</option>
-              <option value="Pré-wedding e casal">Pré-wedding e casal</option>
-              <option value="Outro">Outro</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="pacote">Pacote</label>
-            <select id="pacote" name="pacote">
-              <option value="">Ainda não sei</option>
-              <option value="Essencial" data-catalog-option="pacote-essencial">Essencial — R$ 299,90 Pix / R$ 329,90 cartão</option>
-              <option value="Completo" data-catalog-option="pacote-completo">Completo — R$ 399,90 Pix / R$ 439,90 cartão</option>
-              <option value="Premium" data-catalog-option="pacote-premium">Premium — R$ 499,90 Pix / R$ 549,90 cartão</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="cidade">Cidade</label>
-            <select id="cidade" name="cidade" required>
-              <option value="">Escolhe a cidade</option>
-              <option value="Juazeiro do Norte">Juazeiro do Norte</option>
-              <option value="Crato">Crato</option>
-              <option value="Barbalha">Barbalha</option>
-              <option value="Outra cidade do Cariri">Outra cidade do Cariri</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="data">
-              Data pretendida <span class="field-hint">(opcional)</span>
-            </label>
-            <input id="data" name="data" type="date">
-          </div>
-
-          <div class="form-field form-field-full">
-            <label for="mensagem">
-              Detalhes <span class="field-hint">(opcional)</span>
-            </label>
-            <textarea
-              id="mensagem"
-              name="mensagem"
-              rows="4"
-              placeholder="Ex.: formatura em janeiro, preciso de fotos na colação e com a família em Juazeiro do Norte."
-            ></textarea>
-          </div>
-
+          <div class="form-field"><label for="nome">Teu nome</label><input id="nome" name="nome" type="text" autocomplete="name" placeholder="Nome completo" required></div>
+          <div class="form-field"><label for="contato">WhatsApp para retorno <span class="field-hint">(opcional)</span></label><input id="contato" name="contato" type="tel" autocomplete="tel" inputmode="tel" placeholder="DDD e número"></div>
+          <div class="form-field"><label for="tipo">Tipo de ensaio</label><select id="tipo" name="tipo" required><option value="">Escolhe uma opção</option><option value="Retrato profissional">Retrato profissional</option><option value="Formatura">Formatura</option><option value="Gestante e família">Gestante e família</option><option value="Pré-wedding e casal">Pré-wedding e casal</option><option value="Outro">Outro</option></select></div>
+          <div class="form-field"><label for="pacote">Pacote</label><select id="pacote" name="pacote"><option value="">Ainda não sei</option><option value="Essencial" data-catalog-option="pacote-essencial">Essencial — R$ 299,90 Pix / R$ 329,90 cartão</option><option value="Completo" data-catalog-option="pacote-completo">Completo — R$ 399,90 Pix / R$ 439,90 cartão</option><option value="Premium" data-catalog-option="pacote-premium">Premium — R$ 499,90 Pix / R$ 549,90 cartão</option></select></div>
+          <div class="form-field"><label for="cidade">Cidade</label><select id="cidade" name="cidade" required><option value="">Escolhe a cidade</option><option value="Juazeiro do Norte">Juazeiro do Norte</option><option value="Crato">Crato</option><option value="Barbalha">Barbalha</option><option value="Outra cidade do Cariri">Outra cidade do Cariri</option></select></div>
+          <div class="form-field"><label for="data">Data pretendida <span class="field-hint">(opcional)</span></label><input id="data" name="data" type="date"></div>
+          <div class="form-field form-field-full"><label for="mensagem">Detalhes <span class="field-hint">(opcional)</span></label><textarea id="mensagem" name="mensagem" rows="4" placeholder="Ex.: formatura em janeiro, fotos na colação e com a família em Juazeiro do Norte."></textarea></div>
           <p class="form-privacy">Ao enviar, abre teu WhatsApp com a mensagem pronta. Nada fica salvo neste site.</p>
           <p class="form-feedback" id="form-aviso" role="status" aria-live="polite"></p>
-
           <div class="form-actions">
             <button class="btn btn-primary" id="btn-enviar" type="submit">Enviar orçamento pelo WhatsApp</button>
             <button class="btn" id="btn-copiar" type="button">Copiar mensagem</button>
-            <a
-              class="btn"
-              data-link="whatsapp-catalog"
-              href="https://wa.me/c/558881260225"
-              target="_blank"
-              rel="noopener noreferrer"
-            >Catálogo no WhatsApp</a>
+            <a class="btn" data-link="whatsapp-catalog" href="https://wa.me/c/5588981260225" target="_blank" rel="noopener noreferrer">Catálogo no WhatsApp</a>
           </div>
         </form>
       </div>
@@ -457,56 +257,17 @@
     <div class="container footer-inner">
       <div class="footer-top">
         <a class="brand" href="#inicio" aria-label="Tenório Fotografias — Voltar ao topo">
-          <img
-            class="footer-logo"
-            src="assets/img/logo-tenorio.webp"
-            alt="Tenório Fotografias"
-            width="560"
-            height="146"
-            loading="lazy"
-            decoding="async"
-          >
+          <img class="footer-logo" src="assets/img/logo-tenorio-fotografias-branco.svg" alt="Tenório Fotografias" width="1032" height="328" loading="lazy" decoding="async">
         </a>
-
         <ul class="footer-links" aria-label="Canais oficiais">
-          <li>
-            <a
-              data-link="instagram"
-              href="https://www.instagram.com/tenorio.fot.br/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >Instagram @tenorio.fot.br</a>
-          </li>
-          <li>
-            <a
-              data-link="whatsapp-catalog"
-              href="https://wa.me/c/558881260225"
-              target="_blank"
-              rel="noopener noreferrer"
-            >WhatsApp catálogo</a>
-          </li>
-          <li>
-            <a
-              data-link="behance"
-              href="https://www.behance.net/tenoriofot"
-              target="_blank"
-              rel="noopener noreferrer"
-            >Behance</a>
-          </li>
-          <li>
-            <button class="footer-link-btn" type="button" data-open-ai-modal>
-              IA e consentimento
-            </button>
-          </li>
-          <li>
-            <a href="privacidade.html">Privacidade (rascunho)</a>
-          </li>
-          <li>
-            <a href="termos.html">Termos (rascunho)</a>
-          </li>
+          <li><a data-link="instagram" href="https://www.instagram.com/tenorio.fot.br/" target="_blank" rel="noopener noreferrer">Instagram @tenorio.fot.br</a></li>
+          <li><a data-link="whatsapp-catalog" href="https://wa.me/c/5588981260225" target="_blank" rel="noopener noreferrer">WhatsApp catálogo</a></li>
+          <li><a data-link="behance" href="https://www.behance.net/tenoriofot" target="_blank" rel="noopener noreferrer">Behance</a></li>
+          <li><button class="footer-link-btn" type="button" data-open-ai-modal>IA e consentimento</button></li>
+          <li><a href="privacidade.html">Privacidade (rascunho)</a></li>
+          <li><a href="termos.html">Termos (rascunho)</a></li>
         </ul>
       </div>
-
       <div class="footer-bottom">
         <p>Juazeiro do Norte · Crato · Barbalha — Cariri, CE · CNPJ 56.152.053/0001-82</p>
         <p>&copy; <span id="ano"></span> Tenório Fotografias. O que o olho esquece, a luz guarda.</p>
@@ -514,7 +275,6 @@
     </div>
   </footer>
 
-  <!-- Lightbox nativo acessível -->
   <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-titulo">
     <div class="lightbox-inner">
       <div class="lightbox-bar">
@@ -525,64 +285,25 @@
           <button class="lightbox-btn" id="lightbox-close" type="button" aria-label="Fechar ampliação">Fechar</button>
         </div>
       </div>
-      <figure class="lightbox-figure">
-        <img class="lightbox-img" id="lightbox-img" src="" alt="">
-      </figure>
+      <figure class="lightbox-figure"><img class="lightbox-img" id="lightbox-img" src="" alt=""></figure>
     </div>
   </dialog>
 
-  <!-- Modal nativo de transparência sobre IA, consentimento e atendimento humano -->
   <dialog class="info-modal" id="modal-ia" aria-labelledby="modal-ia-titulo" aria-describedby="modal-ia-subtitulo">
     <div class="info-modal-inner">
       <div class="info-modal-header">
-        <div>
-          <p class="kicker">Transparência</p>
-          <h2 class="info-modal-title" id="modal-ia-titulo">Automação, IA e consentimento</h2>
-        </div>
-        <button class="lightbox-btn" id="modal-ia-fechar" type="button" data-close-ai-modal aria-label="Fechar aviso de IA e consentimento">
-          Fechar
-        </button>
+        <div><p class="kicker">Transparência</p><h2 class="info-modal-title" id="modal-ia-titulo">Automação, IA e consentimento</h2></div>
+        <button class="lightbox-btn" id="modal-ia-fechar" type="button" data-close-ai-modal aria-label="Fechar aviso de IA e consentimento">Fechar</button>
       </div>
-
-      <p class="info-modal-lead" id="modal-ia-subtitulo">
-        Este site funciona com clareza sobre onde entra automação técnica e onde quem responde, dirige e decide é sempre uma pessoa.
-      </p>
-
+      <p class="info-modal-lead" id="modal-ia-subtitulo">Este site funciona com clareza sobre onde entra automação técnica e onde quem responde, dirige e decide é sempre uma pessoa.</p>
       <ul class="info-modal-list">
-        <li class="info-modal-item">
-          <h3>Automação e apoio de IA</h3>
-          <p>
-            Ferramentas de IA e automação auxiliam apenas na organização técnica do site, verificação de regras e pré-preenchimento da sua mensagem de orçamento. Elas não inventam promessas, não criam avaliações falsas e não fecham contrato no lugar do fotógrafo.
-          </p>
-        </li>
-        <li class="info-modal-item">
-          <h3>Consentimento de dados e privacidade</h3>
-          <p>
-            O que você preenche no orçamento é usado somente para responder sobre disponibilidade, pacote e data do ensaio. Não há envio de spam, lista oculta, rastreamento invasivo ou compartilhamento com terceiros.
-          </p>
-        </li>
-        <li class="info-modal-item">
-          <h3>Atendimento humano direto com o Pedro</h3>
-          <p>
-            Conversa inicial, combinação de contrato, direção durante o ensaio e entrega das fotografias são feitos diretamente por Pedro Tenório. Você pode falar direto com ele a qualquer momento.
-          </p>
-        </li>
-        <li class="info-modal-item">
-          <h3>Fotos publicadas só com aceite em contrato</h3>
-          <p>
-            Nenhuma fotografia vai ao ar no portfólio ou em divulgação sem aceite em contrato ou autorização expressa verificada. Fotos com crianças e ensaios sem autorização específica ficam bloqueados automaticamente.
-          </p>
-        </li>
+        <li class="info-modal-item"><h3>Automação e apoio de IA</h3><p>Ferramentas de IA e automação auxiliam apenas na organização técnica do site, verificação de regras e pré-preenchimento da sua mensagem de orçamento. Elas não inventam promessas, não criam avaliações falsas e não fecham contrato no lugar do fotógrafo.</p></li>
+        <li class="info-modal-item"><h3>Consentimento de dados e privacidade</h3><p>O que você preenche no orçamento é usado somente para responder sobre disponibilidade, pacote e data do ensaio. Não há envio de spam, lista oculta, rastreamento invasivo ou compartilhamento com terceiros.</p></li>
+        <li class="info-modal-item"><h3>Atendimento humano direto com o Pedro</h3><p>Conversa inicial, combinação de contrato, direção durante o ensaio e entrega das fotografias são feitos diretamente por Pedro Tenório.</p></li>
+        <li class="info-modal-item"><h3>Fotos publicadas só com aceite em contrato</h3><p>Nenhuma fotografia vai ao ar no portfólio ou em divulgação sem aceite em contrato ou autorização expressa verificada.</p></li>
       </ul>
-
       <div class="info-modal-actions">
-        <a
-          class="btn btn-primary"
-          data-link="whatsapp-human"
-          href="https://wa.me/558881260225"
-          target="_blank"
-          rel="noopener noreferrer"
-        >Falar direto com o Pedro no WhatsApp</a>
+        <a class="btn btn-primary" data-link="whatsapp-human" href="https://wa.me/5588981260225" target="_blank" rel="noopener noreferrer">Falar direto com o Pedro no WhatsApp</a>
         <button class="btn" type="button" data-close-ai-modal>Entendi</button>
       </div>
     </div>
