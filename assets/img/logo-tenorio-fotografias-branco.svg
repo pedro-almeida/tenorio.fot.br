@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1032 328" role="img" aria-label="Tenório Fotografias">
+  <g fill="none" stroke="#ffffff" stroke-width="26">
+    <path d="M28 118 V52 Q28 28 52 28 H118"/>
+    <path d="M214 28 H280 Q304 28 304 52 V118"/>
+    <path d="M304 214 V280 Q304 304 280 304 H214"/>
+    <path d="M118 304 H52 Q28 304 28 280 V214"/>
+  </g>
+  <path fill="#ffffff" d="M104 104 h124 v34 h-45 v118 h-34 V138 h-45 z"/>
+  <text x="356" y="176" font-family="Chakra Petch, Arial, sans-serif" font-size="104" font-weight="700" letter-spacing="4" fill="#ffffff">TENÓRIO</text>
+  <text x="560" y="252" font-family="Chakra Petch, Arial, sans-serif" font-size="42" letter-spacing="14" fill="#ffffff">FOTOGRAFIAS</text>
+</svg>
