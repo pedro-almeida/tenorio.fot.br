@@ -17,6 +17,7 @@ Minimal Rust (`axum` + `sqlx`) backend housing six independent API slices:
 4. **Mistse Booking** (`/api/v1/booking/*`) — bookable resources (`room`, `studio`, `equipment`), weekday availability windows, conflict-checked reservations, cancellation, and day/period/resource listing (no payments, synthetic `holder_id` values only).
 5. **Svitanok Jobs** (`/api/v1/jobs/*`) — photography job registry with optional validated links to Mistse reservations and Zorya galleries, strict workflow transitions (`scheduled -> photographed -> selection_sent -> client_chose -> delivered`, plus `cancelled` from non-final states), and disabled-by-default AI suggestions (no payments, no photo files, synthetic identifiers only).
 6. **Public Catalog** (`/api/publico/catalogo`, `/api/publico/catalogo-meta.csv`, `/api/v1/catalogo/*`) — single source of truth for approved public brand, channels, service areas, hours, services, integer-cent packages, extra treated photo price, Meta catalog CSV feed, and owner-only audited updates.
+7. **Public Booking Flow (Default-OFF)** (`/api/booking/config`, `/api/booking/holds*`, `/api/booking/webhooks/*`) — feature-gated temporary holds, server-authoritative 50% card-base deposits, explicit `SIM`/`NÃO` image-use authorization, `< 18` legal guardian contract signers, Autentique HMAC verification, active InfinitePay `/payment_check` verification, and `--sweep-expired-holds` expiration sweeps (see `../docs/specs/public-booking-flow.spec.md` and `../.env.example`).
 
 ## Environment Variables
 

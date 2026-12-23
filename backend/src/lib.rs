@@ -15,6 +15,7 @@ pub mod error;
 pub mod finance;
 pub mod jobs;
 pub mod models;
+pub mod public_booking;
 pub mod routes;
 pub mod store;
 pub mod study;

@@ -242,6 +242,7 @@ const systemTextFiles = [
   'AGENTS.md',
   'README.md',
   '.gitignore',
+  '.env.example',
   'index.html',
   'galeria.html',
   'painel.html',
@@ -253,6 +254,7 @@ const systemTextFiles = [
   'assets/css/client-gallery.css',
   'assets/css/dashboard.css',
   'assets/js/main.js',
+  'assets/js/public-booking.js',
   'assets/js/client-gallery.js',
   'assets/js/dashboard.js',
   'assets/js/consent-registry.js',
@@ -261,8 +263,11 @@ const systemTextFiles = [
   'scripts/test-client-gallery.mjs',
   'scripts/test-dashboard.mjs',
   'scripts/test-site-catalog.mjs',
+  'scripts/test-public-booking.mjs',
   'scripts/graphify-local.sh',
   'scripts/test-graphify-local.mjs',
+  'docs/AGENT_CONTEXT.md',
+  'docs/specs/public-booking-flow.spec.md',
   'docs/graphify-local.md',
   'docs/graphify-audit-benchmark.md',
   'docs/catalogo-sincronizacao-google.md',
@@ -371,6 +376,11 @@ assert.ok(
   mainJsCode.includes('/api/publico/catalogo'),
   'assets/js/main.js must target /api/publico/catalogo for optional public catalog reads'
 );
+const publicBookingJsContent = fs.readFileSync(path.join(repoRoot, 'assets/js/public-booking.js'), 'utf8');
+const publicBookingJsCode = stripJsComments(publicBookingJsContent);
+for (const forbiddenBookingJs of [/innerHTML/, /window\.location\.href/, /mailto:/i]) {
+  assert.ok(!forbiddenBookingJs.test(publicBookingJsCode), `Forbidden pattern ${forbiddenBookingJs} found in assets/js/public-booking.js`);
+}
 
 assert.ok(htmlContent.includes('id="modal-ia"'), 'index.html must include #modal-ia dialog');
 assert.ok(htmlContent.includes('data-open-ai-modal'), 'index.html must include [data-open-ai-modal] triggers');

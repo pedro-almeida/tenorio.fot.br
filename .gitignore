@@ -10,6 +10,7 @@ Desktop.ini
 # Local secrets and environment variables
 .env
 .env.*
+!.env.example
 
 # Logs and temporary files
 *.log

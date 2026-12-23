@@ -377,6 +377,10 @@ async fn in_memory_svitlo_study_flow() {
     let app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
@@ -396,6 +400,10 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
     let disabled_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
@@ -423,6 +431,10 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
     let local_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
@@ -447,6 +459,10 @@ async fn svitlo_study_ai_suggestions_gate_and_pluggability() {
     let custom_app = build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),
@@ -495,6 +511,10 @@ async fn postgres_svitlo_study_flow() {
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         jobs: Arc::new(InMemoryJobStore::new()),

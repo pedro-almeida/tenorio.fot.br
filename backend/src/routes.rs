@@ -49,6 +49,8 @@ use crate::models::{
     GalleryMetadata, SelectionRecord, SelectionsDocument, SubmitSelectionRequest,
     UpsertGalleryRequest,
 };
+use crate::public_booking::routes::{public_booking_routes, PUBLIC_BOOKING_CONFIG_PATH};
+use crate::public_booking::service::PublicBookingService;
 use crate::store::GalleryStore;
 use crate::study::routes::study_routes;
 use crate::study::store::StudyStore;
@@ -57,6 +59,7 @@ use crate::study::store::StudyStore;
 pub struct AppState {
     pub store: Arc<dyn GalleryStore>,
     pub booking: Arc<dyn BookingStore>,
+    pub public_booking: Arc<PublicBookingService>,
     pub catalog: Arc<dyn CatalogStore>,
     pub catalog_config: CatalogConfig,
     pub finance: Arc<dyn FinanceStore>,
@@ -79,7 +82,8 @@ pub fn build_router(state: AppState) -> Router {
     let public_routes = Router::new()
         .route("/health", get(health))
         .merge(public_auth_routes())
-        .merge(public_catalog_routes());
+        .merge(public_catalog_routes())
+        .merge(public_booking_routes());
 
     let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
@@ -126,7 +130,9 @@ pub fn build_router(state: AppState) -> Router {
 }
 
 fn is_public_catalog_path(path: &str) -> bool {
-    path == PUBLIC_CATALOG_JSON_PATH || path == PUBLIC_CATALOG_META_CSV_PATH
+    path == PUBLIC_CATALOG_JSON_PATH
+        || path == PUBLIC_CATALOG_META_CSV_PATH
+        || path == PUBLIC_BOOKING_CONFIG_PATH
 }
 
 fn is_allowed_origin(origin: &str) -> bool {
@@ -158,7 +164,9 @@ fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &Header
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static("content-type, x-requested-with, x-gallery-token"),
+        HeaderValue::from_static(
+            "content-type, x-requested-with, x-gallery-token, idempotency-key",
+        ),
     );
 }
 

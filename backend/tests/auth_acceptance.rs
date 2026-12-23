@@ -37,6 +37,10 @@ fn build_test_app(auth: Arc<dyn AuthStore>, auth_config: AuthConfig) -> axum::Ro
     build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         finance: Arc::new(InMemoryFinanceStore::new()),
