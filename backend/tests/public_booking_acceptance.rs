@@ -1554,7 +1554,7 @@ async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
     // Still only 1 event created (from the non-conflicting booking); race booking did NOT double-book!
     assert_eq!(cal_mock.created_event_count(), 1);
 
-    let captured = logs.lines().join("\n");
+    let captured = logs.joined();
     assert!(captured.contains("calendar_slot_conflict_on_confirm"));
     assert!(!captured.contains("syn-service-account-secret-json"));
     assert!(!captured.contains("external-race-conflict-event"));
