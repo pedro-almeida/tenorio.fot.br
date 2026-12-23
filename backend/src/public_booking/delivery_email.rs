@@ -23,6 +23,7 @@ use crate::error::ApiError;
 pub enum DeliveryEmailKind {
     Proofs,
     FinalPhotos,
+    TestimonialRequest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -205,6 +206,7 @@ impl DeliveryEmailProvider for MockDeliveryEmailAdapter {
         let kind_label = match req.kind {
             DeliveryEmailKind::Proofs => "proofs",
             DeliveryEmailKind::FinalPhotos => "final",
+            DeliveryEmailKind::TestimonialRequest => "testimonial",
         };
         Ok(DeliveryEmailProviderOutput {
             provider_message_id: format!("mock-{kind_label}-{}", req.order_nsu),
@@ -262,12 +264,15 @@ impl DeliveryEmailService {
         let booking_id = req.booking_id;
         match self.adapter.send_delivery_email(req).await {
             Ok(out) => {
-                let _ = match kind {
-                    DeliveryEmailKind::Proofs => audit_log.record_proofs_sent(out.confirmed_at),
-                    DeliveryEmailKind::FinalPhotos => {
-                        audit_log.record_final_delivery_sent(out.confirmed_at)
+                match kind {
+                    DeliveryEmailKind::Proofs => {
+                        let _ = audit_log.record_proofs_sent(out.confirmed_at);
                     }
-                };
+                    DeliveryEmailKind::FinalPhotos => {
+                        let _ = audit_log.record_final_delivery_sent(out.confirmed_at);
+                    }
+                    DeliveryEmailKind::TestimonialRequest => {}
+                }
                 let rec = DeliveryEmailRecord {
                     booking_id,
                     kind,
@@ -328,6 +333,25 @@ impl DeliveryEmailService {
                 order_nsu: order_nsu.to_string(),
                 kind: DeliveryEmailKind::FinalPhotos,
                 delivery_url: delivery_url.to_string(),
+            },
+        )
+        .await
+    }
+
+    pub async fn request_testimonial_after_delivery(
+        &self,
+        audit_log: &mut DeliveryAuditLog,
+        booking_id: Uuid,
+        order_nsu: &str,
+        form_url: &str,
+    ) -> DeliveryEmailRecord {
+        self.dispatch_dual_guarantee(
+            audit_log,
+            DeliveryEmailRequest {
+                booking_id,
+                order_nsu: order_nsu.to_string(),
+                kind: DeliveryEmailKind::TestimonialRequest,
+                delivery_url: form_url.to_string(),
             },
         )
         .await

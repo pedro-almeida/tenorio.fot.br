@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Modelo estático de página simples estilo Linktree para ensaios corporativos (somente Completo e Premium; desativado por padrão).
+[EN-GB]: Static Linktree-style profile page template for corporate shoots (Completo and Premium only; disabled by default).
+[AI-CTX]:
+@llm-context: Standalone static template at linktree.html with noindex/nofollow.
+@llm-invariant: publicEnabled=false, selfEditEnabled=false, maintenancePriceBrl=null (PENDING_PEDRO_APPROVAL); zero innerHTML; Modelo B black/white editorial.
+@llm-ui: Shows corporate profile structure and disabled self-edit panel with guardrails.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title data-i18n="linktree.pageTitle">Perfil público corporativo — Tenório Fotografias</title>
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <main class="section">
+    <div class="container">
+      <p class="kicker">Tenório Fotografias · Completo &amp; Premium</p>
+      <h1 data-i18n="linktree.heading">Links e contato</h1>
+      <article class="principle-card" aria-label="Prévia de perfil corporativo">
+        <h2>Perfil Exemplo Corporativo</h2>
+        <p>Área de atuação ou cargo · Publicação liberada apenas com contrato autorizando página pública e uso de imagem.</p>
+        <div class="actions-row">
+          <a class="btn btn-primary" href="https://example.invalid" target="_blank" rel="noopener noreferrer">Site profissional</a>
+          <a class="btn" href="https://example.invalid/contato" target="_blank" rel="noopener noreferrer">Contato direto</a>
+        </div>
+      </article>
+      <section class="section" aria-labelledby="self-edit-titulo">
+        <h2 id="self-edit-titulo" data-i18n="linktree.selfEditTitle">Painel de edição simples (desativado por padrão)</h2>
+        <p data-i18n="linktree.selfEditNote">Disponível apenas para pacotes Completo e Premium mediante autorização expressa em contrato. Valor de manutenção pendente de aprovação do Pedro.</p>
+        <form class="quote-form" aria-disabled="true">
+          <div class="form-field"><label for="lt-name">Nome</label><input id="lt-name" type="text" maxlength="80" disabled placeholder="Nome público"></div>
+          <div class="form-field"><label for="lt-role">Cargo / Área</label><input id="lt-role" type="text" maxlength="100" disabled placeholder="Cargo ou especialidade"></div>
+          <div class="form-field"><label for="lt-url">Link (HTTPS)</label><input id="lt-url" type="url" maxlength="300" disabled placeholder="https://example.invalid"></div>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script src="assets/js/i18n-data.js" defer></script>
+  <script src="assets/js/i18n.js" defer></script>
+  <script src="assets/js/linktree.js" defer></script>
+</body>
+</html>

@@ -171,16 +171,12 @@ const servicesSection = html.slice(html.indexOf('id="servicos"'), html.indexOf('
 for (const cardId of ['retrato', 'formatura', 'gestante']) {
   assert.ok(servicesSection.includes(`data-service-card="${cardId}"`), `Missing service card: ${cardId}`);
 }
-for (const expectedImg of ['assets/img/portfolio/a07.webp', 'assets/img/portfolio/a11.webp']) {
+for (const expectedImg of ['assets/img/portfolio/a07.webp', 'assets/img/portfolio/formatura-arthur.webp', 'assets/img/portfolio/a11.webp']) {
   assert.ok(servicesSection.includes(expectedImg), `Service card image reference missing: ${expectedImg}`);
   assert.ok(fs.existsSync(path.join(repoRoot, expectedImg)), `Service card image missing on disk: ${expectedImg}`);
 }
-assert.ok(!servicesSection.includes('service-thumb-placeholder'), 'Black Formatura placeholder box must be replaced');
-assert.ok(servicesSection.includes('service-thumb-fallback'), 'Formatura card must use clean light-editorial fallback');
-assert.ok(servicesSection.includes('data-service-fallback="formatura"'), 'Formatura fallback marker missing');
-assert.ok(servicesSection.includes('role="img"'), 'Formatura fallback must expose role="img"');
-assert.ok(!css.includes('.service-thumb-placeholder'), 'Legacy black placeholder CSS rule must be removed');
-assert.ok(css.includes('.service-thumb-fallback'), 'CSS must style .service-thumb-fallback');
+assert.ok(!servicesSection.includes('service-thumb-placeholder'), 'Black Formatura placeholder box must be gone');
+assert.ok(!servicesSection.includes('service-thumb-fallback'), 'Formatura fallback should be replaced by Arthur authorized photo');
 
-console.log('OK: fluid site plural, corrected phone, section order, alt texts, fallback retention, storefront guard, 6 flags OFF, and Formatura card fallback verified.');
+console.log('OK: fluid site plural, corrected phone, section order, alt texts, fallback retention, storefront guard, 6 flags OFF, and all 3 service card images verified.');
 

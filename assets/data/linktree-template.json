@@ -1,0 +1,29 @@
+{
+  "_mozok": [
+    "[PT-BR]: Modelo de dados para página simples estilo Linktree (somente pacotes Completo e Premium, desativado por padrão).",
+    "[EN-GB]: Template data schema for the Linktree-style simple profile page (Completo and Premium packages only, disabled by default).",
+    "[AI-CTX]: @llm-context: Template schema at assets/data/linktree-template.json. | @llm-invariant: publicEnabled=false, selfEditEnabled=false, maintenancePriceBrl=null (PENDING_PEDRO_APPROVAL); requires contract public-page authorization and photo authorization. | @llm-ui: Powers static preview in linktree.html."
+  ],
+  "config": {
+    "publicEnabled": false,
+    "selfEditEnabled": false,
+    "eligiblePackages": ["completo", "premium"],
+    "maintenancePriceBrl": null,
+    "maintenanceStatus": "PENDING_PEDRO_APPROVAL"
+  },
+  "sampleProfile": {
+    "packageCode": "completo",
+    "contractPublicPageAuthorized": false,
+    "photoAuthorized": false,
+    "name": "Perfil Exemplo Corporativo",
+    "role": "Área de atuação ou cargo",
+    "photoSrc": "",
+    "photoAlt": "",
+    "contactLabel": "Contato direto",
+    "contactUrl": "https://example.invalid/contato",
+    "links": [
+      { "label": "Site profissional", "url": "https://example.invalid" },
+      { "label": "Portfólio", "url": "https://example.invalid/portfolio" }
+    ]
+  }
+}

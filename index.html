@@ -44,6 +44,13 @@
         <a class="nav-link" href="#portfolio">Galeria</a>
         <a class="nav-link" href="#pacotes">Valores</a>
         <a class="nav-link nav-cta" href="#orcamento">Orçamento</a>
+        <select id="site-lang" class="lang-select" aria-label="Idioma" data-i18n-aria-label="nav.langLabel">
+          <option value="pt-BR">PT</option>
+          <option value="en-GB">EN</option>
+          <option value="uk">UK</option>
+          <option value="it">IT</option>
+          <option value="es">ES</option>
+        </select>
       </nav>
     </div>
   </header>
@@ -104,12 +111,7 @@
             </div>
           </article>
           <article class="service-card" data-service-card="formatura">
-            <div class="service-thumb service-thumb-fallback" role="img" aria-label="Formatura: colação de grau, cerimônia do jaleco, turma e família — fotos de portfólio em atualização sob autorização" data-service-fallback="formatura">
-              <svg class="service-fallback-mark" viewBox="0 0 64 48" width="48" height="36" aria-hidden="true" focusable="false"><rect x="3" y="9" width="58" height="36" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M21 9l4-5h14l4 5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="32" cy="27" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
-              <span class="service-fallback-kicker">Formatura</span>
-              <strong class="service-fallback-tags">Colação · Jaleco · Turma · Família</strong>
-              <span class="service-fallback-note">Portfólio em atualização · publicação somente com autorização</span>
-            </div>
+            <img class="service-thumb" src="assets/img/portfolio/formatura-arthur.webp" alt="Arthur sorrindo de capelo preto e beca preta com jabô branco e laço azul, segurando o canudo de formatura da Universidade Federal do Cariri em primeiro plano" width="809" height="1080" loading="lazy" decoding="async" data-i18n-alt="service.formatura.alt">
             <div class="service-body">
               <h3>Formatura</h3>
               <p>Colação de grau, cerimônia do jaleco, fotos individuais e com a família, sem transformar a conquista em encenação.</p>
@@ -137,9 +139,10 @@
         </div>
         <div class="portfolio-toolbar">
           <div class="filter-group" role="group" aria-label="Filtrar galeria por tipo de ensaio">
-            <button class="filter-btn" type="button" data-filter="todos" aria-pressed="true">Todos</button>
-            <button class="filter-btn" type="button" data-filter="retrato" aria-pressed="false">Retrato</button>
-            <button class="filter-btn" type="button" data-filter="gestante" aria-pressed="false">Gestante e família</button>
+            <button class="filter-btn" type="button" data-filter="todos" aria-pressed="true" data-i18n="portfolio.filter.all">Todos</button>
+            <button class="filter-btn" type="button" data-filter="retrato" aria-pressed="false" data-i18n="portfolio.filter.retrato">Retrato</button>
+            <button class="filter-btn" type="button" data-filter="formatura" aria-pressed="false" data-i18n="portfolio.filter.formatura">Formatura</button>
+            <button class="filter-btn" type="button" data-filter="gestante" aria-pressed="false" data-i18n="portfolio.filter.gestante">Gestante e família</button>
           </div>
           <div class="consent-bar">
             <p class="consent-note" id="portfolio-consent-status">Exibição automática somente com aceite de marketing em contrato.</p>
@@ -220,6 +223,19 @@
           <li class="step-item"><h3>Sessão com direção</h3><p>Eu guio luz, ângulo, postura e olhar em comandos curtos e naturais.</p></li>
           <li class="step-item"><h3>Seleção e entrega</h3><p>Você recebe as fotografias tratadas em alta resolução dentro do pacote escolhido.</p></li>
         </ol>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="depoimentos" aria-labelledby="depoimentos-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker" data-i18n="testimonials.kicker">Depoimentos</p>
+          <h2 id="depoimentos-titulo" data-i18n="testimonials.title">Relatos reais, somente com autorização.</h2>
+          <p class="section-lead" data-i18n="testimonials.lead">Apenas comentários reais do Instagram ou enviados após a entrega, publicados com autorização expressa de quem participou do ensaio.</p>
+        </div>
+        <div class="testimonials-list" id="testimonials-list" aria-live="polite">
+          <p class="testimonials-empty" data-i18n="testimonials.empty">Nenhum depoimento autorizado publicado ainda. Esta seção exibe apenas relatos reais com autorização expressa.</p>
+        </div>
       </div>
     </section>
 
@@ -445,6 +461,9 @@
 
   <script src="assets/js/consent-registry.js" defer></script>
   <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/testimonials.js" defer></script>
+  <script src="assets/js/i18n-data.js" defer></script>
+  <script src="assets/js/i18n.js" defer></script>
   <script src="assets/js/public-booking.js" defer></script>
   <script src="assets/js/a11y-panel.js?v=20261222-3" defer></script>
 </body>

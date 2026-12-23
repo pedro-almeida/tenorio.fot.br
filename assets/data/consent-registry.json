@@ -249,6 +249,29 @@
       "src": "assets/img/portfolio/a12.webp",
       "width": 864,
       "height": 1080
+    },
+    {
+      "id": "formatura-arthur",
+      "instagramCode": "IMG_0111",
+      "sourceFile": "IMG_0111.jpg",
+      "client": "Arthur",
+      "contractSigned": false,
+      "pedroAuthorized": true,
+      "marketingConsent": true,
+      "containsMinor": false,
+      "authorizationType": "autorizacao_pedro",
+      "authorizationSource": "Autorização explícita do Pedro para foto de formatura (IMG_0111.jpg)",
+      "consentDate": "PENDENTE_CONFIRMACAO_PEDRO",
+      "consentDocumentRef": "PENDENTE_CONFIRMACAO_PEDRO",
+      "category": "formatura",
+      "service": "Formatura",
+      "city": "Cariri Cearense",
+      "locationSource": "Fallback Cariri Cearense (local específico pendente de confirmação pelo Pedro)",
+      "title": "Formatura · Cariri Cearense",
+      "alt": "Arthur sorrindo de capelo preto e beca preta com jabô branco e laço azul, segurando o canudo de formatura da Universidade Federal do Cariri em primeiro plano",
+      "src": "assets/img/portfolio/formatura-arthur.webp",
+      "width": 809,
+      "height": 1080
     }
   ]
 }
