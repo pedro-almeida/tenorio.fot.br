@@ -386,3 +386,21 @@ html.a11y-cvd-tritanopia footer {
   overflow: hidden;
   pointer-events: none;
 }
+
+html.a11y-dark .service-thumb-fallback {
+  background: #1b1b1b;
+  color: #ffffff;
+  border-bottom-color: #444444;
+  box-shadow: inset 0 0 0 13px #1b1b1b, inset 0 0 0 14px #444444;
+}
+
+html.a11y-dark .service-fallback-mark,
+html.a11y-dark .service-fallback-tags {
+  color: #ffffff;
+}
+
+html.a11y-dark .service-fallback-kicker,
+html.a11y-dark .service-fallback-note {
+  color: #d4d4d4;
+}
+

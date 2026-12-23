@@ -12,7 +12,6 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
-use crate::catalog::models::format_cents_brl_ptbr;
 use crate::public_booking::models::{ContractStatus, PublicBookingConfig};
 use crate::public_booking::providers::{
     verify_hmac_sha256_constant_time, ContractCreationOutput, ContractCreationRequest,
@@ -53,71 +52,10 @@ impl AutentiqueAdapter {
     }
 }
 
-fn escape_html(raw: &str) -> String {
-    raw.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
-}
-
-/// Renders deterministic pt-BR contract HTML attachment carrying server-authoritative package prices,
-/// separate explicit image-use authorization clause, and adult/guardian signer declarations.
+/// Renders deterministic pt-BR contract HTML strictly from the real Ajustado 6 baseline (10 clauses)
+/// plus Clause 11 (cancellation, rescheduling, reciprocity, and exceptions).
 pub fn render_contract_html(req: &ContractCreationRequest) -> String {
-    let mut signers_html = String::new();
-    for signer in &req.signers {
-        let role_label = match signer.role {
-            SignerRole::Client => {
-                if req.is_minor {
-                    "Fotografado(a) menor de 18 anos (assistido/representado)"
-                } else {
-                    "Contratante"
-                }
-            }
-            SignerRole::LegalGuardian => "Responsável legal signatário(a) obrigatório(a)",
-        };
-        let rel = signer
-            .relationship
-            .as_deref()
-            .map(|r| format!(" ({})", escape_html(r)))
-            .unwrap_or_default();
-        signers_html.push_str(&format!(
-            "<li><strong>{role_label}{rel}:</strong> {} — CPF informado no cadastro</li>",
-            escape_html(&signer.name),
-        ));
-    }
-
-    format!(
-        "<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Contrato de Prestação de Serviços Fotográficos — {order_nsu}</title></head>\
-<body>\
-<h1>Contrato de Prestação de Serviços Fotográficos — Tenório Fotografias</h1>\
-<p><strong>Referência da reserva:</strong> {order_nsu}</p>\
-<p><strong>Serviço e cidade:</strong> {service} · {city}</p>\
-<p><strong>Data/horário reservado (UTC):</strong> {start} até {end}</p>\
-<p><strong>Pacote contratado:</strong> {pkg} ({photos} fotos tratadas em alta resolução)</p>\
-<p><strong>Valor integral tabela Pix:</strong> {pix} | <strong>Valor integral tabela Cartão:</strong> {card}</p>\
-<p><strong>Sinal de reserva (50% base cartão):</strong> {deposit} (a reserva só é confirmada após assinatura deste contrato e compensação verificada do sinal)</p>\
-<p><strong>Foto extra tratada (opcional pós-ensaio):</strong> {extra} por foto adicional escolhida na seleção</p>\
-<h2>Cláusula Separada de Uso de Imagem</h2>\
-<p><strong>Autorização de uso de imagem selecionada expressamente:</strong> {consent} (registrada em {consent_at})</p>\
-<h2>Partes e Signatários</h2>\
-<ul>{signers}</ul>\
-</body></html>",
-        order_nsu = escape_html(&req.order_nsu),
-        service = escape_html(&req.service_kind),
-        city = escape_html(&req.slot_city),
-        start = req.slot_start_at.to_rfc3339(),
-        end = req.slot_end_at.to_rfc3339(),
-        pkg = req.package_code.display_name_ptbr(),
-        photos = req.treated_photos,
-        pix = format_cents_brl_ptbr(req.catalog_pix_cents),
-        card = format_cents_brl_ptbr(req.catalog_card_cents),
-        deposit = format_cents_brl_ptbr(req.expected_deposit_cents),
-        extra = format_cents_brl_ptbr(req.extra_photo_cents),
-        consent = escape_html(req.image_use_consent.as_contract_ptbr()),
-        consent_at = req.image_use_consent_at.to_rfc3339(),
-        signers = signers_html,
-    )
+    crate::public_booking::contract_generator::render_contract_from_autentique_request(req)
 }
 
 fn build_graphql_multipart_body(

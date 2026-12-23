@@ -7,10 +7,13 @@
 @llm-workflow: Exposes models, redaction, isolated provider traits/adapters, in-memory & PostgreSQL stores, orchestration service, and HTTP routes.
 */
 
+pub mod contract_generator;
+pub mod delivery_email;
 pub mod models;
 pub mod postgres;
 pub mod providers;
 pub mod redaction;
 pub mod routes;
+pub mod ruleset;
 pub mod service;
 pub mod store;

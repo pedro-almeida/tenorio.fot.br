@@ -195,6 +195,8 @@ impl PublicBookingService {
                 && self.config.infinitepay_enabled,
             google_calendar_enabled: self.config.booking_public_enabled
                 && self.config.google_calendar_enabled,
+            delivery_email_enabled: self.config.booking_public_enabled
+                && self.config.delivery_email_enabled,
             pix_discount_configured: self.config.infinitepay_pix_discount_bps.is_some(),
             hold_signature_ttl_hours: self.config.hold_signature_ttl_hours,
             hold_deposit_ttl_hours: self.config.hold_deposit_ttl_hours,

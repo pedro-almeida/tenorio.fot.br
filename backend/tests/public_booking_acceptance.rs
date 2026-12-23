@@ -112,6 +112,7 @@ fn enabled_test_config(pix_discount_bps: Option<i32>) -> PublicBookingConfig {
         hold_signature_ttl_hours: 24,
         hold_deposit_ttl_hours: 24,
         expiration_sweep_enabled: false,
+        delivery_email_enabled: false,
     }
 }
 

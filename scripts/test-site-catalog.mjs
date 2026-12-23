@@ -146,4 +146,41 @@ assert.strictEqual(liveDoc.cards['pacote-completo']['[data-catalog-pix]'].textCo
 assert.strictEqual(liveDoc.extra['[data-catalog-extra-price]'].textContent, 'R$ 10,00');
 assert.strictEqual(liveDoc.hero['[data-catalog-hero-range]'].textContent, '20 a 50 fotos tratadas');
 
-console.log('OK: fluid site plural, corrected phone, section order, alt texts, fallback retention and public catalog hydration verified.');
+// Storefront pricing guard: new internal booking table (449,90 / 599,90) must NOT be published without approval.
+const packagesSection = html.slice(html.indexOf('id="pacotes"'), html.indexOf('id="sobre"'));
+assert.ok(packagesSection.includes('R$ 399,90'), 'Storefront Completo must remain R$ 399,90 until approved');
+assert.ok(packagesSection.includes('R$ 499,90'), 'Storefront Premium must remain R$ 499,90 until approved');
+assert.ok(!packagesSection.includes('R$ 449,90'), 'New Completo price must NOT be published on storefront without approval');
+assert.ok(!packagesSection.includes('R$ 599,90'), 'New Premium price must NOT be published on storefront without approval');
+
+// Feature flag guard: all 6 real gates must default to false in .env.example.
+const envExample = fs.readFileSync(path.join(repoRoot, '.env.example'), 'utf8');
+for (const flag of [
+  'BOOKING_PUBLIC_ENABLED=false',
+  'AUTENTIQUE_ENABLED=false',
+  'INFINITEPAY_ENABLED=false',
+  'GOOGLE_CALENDAR_ENABLED=false',
+  'EXPIRATION_SWEEP_ENABLED=false',
+  'DELIVERY_EMAIL_ENABLED=false'
+]) {
+  assert.ok(envExample.includes(flag), `.env.example must keep ${flag}`);
+}
+
+// Service cards bug guard (Retrato profissional, Formatura, Gestante e família):
+const servicesSection = html.slice(html.indexOf('id="servicos"'), html.indexOf('id="portfolio"'));
+for (const cardId of ['retrato', 'formatura', 'gestante']) {
+  assert.ok(servicesSection.includes(`data-service-card="${cardId}"`), `Missing service card: ${cardId}`);
+}
+for (const expectedImg of ['assets/img/portfolio/a07.webp', 'assets/img/portfolio/a11.webp']) {
+  assert.ok(servicesSection.includes(expectedImg), `Service card image reference missing: ${expectedImg}`);
+  assert.ok(fs.existsSync(path.join(repoRoot, expectedImg)), `Service card image missing on disk: ${expectedImg}`);
+}
+assert.ok(!servicesSection.includes('service-thumb-placeholder'), 'Black Formatura placeholder box must be replaced');
+assert.ok(servicesSection.includes('service-thumb-fallback'), 'Formatura card must use clean light-editorial fallback');
+assert.ok(servicesSection.includes('data-service-fallback="formatura"'), 'Formatura fallback marker missing');
+assert.ok(servicesSection.includes('role="img"'), 'Formatura fallback must expose role="img"');
+assert.ok(!css.includes('.service-thumb-placeholder'), 'Legacy black placeholder CSS rule must be removed');
+assert.ok(css.includes('.service-thumb-fallback'), 'CSS must style .service-thumb-fallback');
+
+console.log('OK: fluid site plural, corrected phone, section order, alt texts, fallback retention, storefront guard, 6 flags OFF, and Formatura card fallback verified.');
+
