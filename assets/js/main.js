@@ -11,7 +11,6 @@
   'use strict';
   var SITE_CONFIG = {
     brand: 'Tenório Fotografias',
-    cnpj: '56.152.053/0001-82',
     domain: 'tenorio.fot.br',
     whatsappNumber: '5588981260225',
     whatsappCatalogUrl: 'https://wa.me/c/5588981260225',
