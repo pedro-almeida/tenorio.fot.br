@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS public_bookings (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_public_bookings_active_slot_start
     ON public_bookings (slot_start_at)
-    WHERE booking_status IN ('draft', 'pending_signature', 'awaiting_deposit', 'confirmed', 'manual_review');
+    WHERE booking_status IN ('draft', 'pending_signature', 'awaiting_deposit', 'confirmed');
 
 CREATE INDEX IF NOT EXISTS idx_public_bookings_active_slot_window
     ON public_bookings (slot_start_at, slot_end_at)

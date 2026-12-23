@@ -1059,7 +1059,7 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
         "transaction_nsu": "syn-tx-late-after-exp"
     })
     .to_string();
-    let (_, late_pay_ack) = send_req(
+    let (st_late_pay, late_pay_ack) = send_req(
         &harness.app,
         Method::POST,
         "/api/booking/webhooks/infinitepay",
@@ -1067,6 +1067,7 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
         Some(late_pay_wh),
     )
     .await;
+    assert_eq!(st_late_pay, StatusCode::OK);
     assert_eq!(late_pay_ack["booking_status"], "manual_review");
 
     // --- 7d. Refunded payment on `confirmed` booking -> moves to `manual_review` and logs redacted alert ---
