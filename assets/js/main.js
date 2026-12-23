@@ -19,8 +19,13 @@
     instagramUrl: 'https://www.instagram.com/tenorio.fot.br/',
     behanceUrl: 'https://www.behance.net/tenoriofot',
     catalogApiUrl: 'https://www.espectroipe.com.br/projeto',
-    catalogTimeoutMs: 2500
+    catalogTimeoutMs: 2500,
+    bookingApiUrl: '',
+    bookingTimeoutMs: 4000
   };
+  if (typeof window !== 'undefined') {
+    window.TENORIO_SITE_CONFIG = SITE_CONFIG;
+  }
   var activePhotos = [];
   var activeLightboxIndex = -1;
   var lastLightboxTrigger = null;

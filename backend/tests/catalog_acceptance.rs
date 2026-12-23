@@ -88,6 +88,10 @@ async fn build_test_app(
     build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
         catalog,
         catalog_config: CatalogConfig { meta_image_url },
         finance: Arc::new(InMemoryFinanceStore::new()),

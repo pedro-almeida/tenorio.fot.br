@@ -249,6 +249,135 @@
             <a class="btn" data-link="whatsapp-catalog" href="https://wa.me/c/5588981260225" target="_blank" rel="noopener noreferrer">Catálogo no WhatsApp</a>
           </div>
         </form>
+
+        <div class="booking-panel" id="reserva-online" hidden aria-labelledby="reserva-online-titulo">
+          <div class="section-header booking-panel-header">
+            <p class="kicker">Reserva online (contrato + sinal de 50%)</p>
+            <h3 id="reserva-online-titulo">Pré-reservar horário com contrato digital</h3>
+            <p class="section-lead">O horário fica bloqueado temporariamente e só é confirmado após assinatura do contrato e confirmação do sinal de 50%. Todos os valores são calculados diretamente pelo servidor.</p>
+          </div>
+          <form class="quote-form booking-form" id="form-reserva-publica" novalidate>
+            <div class="form-field">
+              <label for="reserva-pacote">Pacote</label>
+              <select id="reserva-pacote" name="package_code" required>
+                <option value="essencial" data-booking-option="essencial">Essencial — R$ 299,90 Pix / R$ 329,90 cartão</option>
+                <option value="completo" data-booking-option="completo">Completo — R$ 399,90 Pix / R$ 439,90 cartão</option>
+                <option value="premium" data-booking-option="premium">Premium — R$ 499,90 Pix / R$ 549,90 cartão</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="reserva-servico">Tipo de ensaio</label>
+              <select id="reserva-servico" name="service_kind" required>
+                <option value="">Escolhe uma opção</option>
+                <option value="Retrato profissional">Retrato profissional</option>
+                <option value="Formatura">Formatura</option>
+                <option value="Gestante e família">Gestante e família</option>
+                <option value="Fotografia corporativa">Fotografia corporativa</option>
+                <option value="Outro">Outro</option>
+              </select>
+            </div>
+            <div class="booking-summary form-field-full" id="reserva-resumo" aria-live="polite">
+              <p class="booking-summary-title">Resumo calculado pelo servidor (somente leitura)</p>
+              <dl class="booking-summary-grid">
+                <div><dt>Pacote e entrega</dt><dd id="resumo-pacote">Essencial (20 fotos tratadas em alta resolução)</dd></div>
+                <div><dt>Valor integral de tabela</dt><dd id="resumo-tabela">R$ 299,90 no Pix / R$ 329,90 no cartão</dd></div>
+                <div><dt>Sinal de 50% para reserva</dt><dd id="resumo-sinal">R$ 164,95 (50% calculado pelo servidor sobre a tabela cartão)</dd></div>
+                <div><dt>Foto extra tratada</dt><dd id="resumo-extra">R$ 10,00 por foto extra (somente no acerto pós-ensaio)</dd></div>
+              </dl>
+            </div>
+            <div class="form-field">
+              <label for="reserva-cidade">Cidade do ensaio</label>
+              <select id="reserva-cidade" name="city" required>
+                <option value="">Escolhe a cidade</option>
+                <option value="Juazeiro do Norte">Juazeiro do Norte</option>
+                <option value="Crato">Crato</option>
+                <option value="Barbalha">Barbalha</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="reserva-inicio">Data e horário pretendidos</label>
+              <input id="reserva-inicio" name="slot_start" type="datetime-local" required>
+            </div>
+            <div class="form-field">
+              <label for="reserva-nome">Nome completo</label>
+              <input id="reserva-nome" name="client_name" type="text" autocomplete="name" required>
+            </div>
+            <div class="form-field">
+              <label for="reserva-cpf">CPF <span class="field-hint">(11 dígitos, protegido)</span></label>
+              <input id="reserva-cpf" name="client_cpf" type="text" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" required>
+            </div>
+            <div class="form-field">
+              <label for="reserva-email">E-mail para contrato</label>
+              <input id="reserva-email" name="client_email" type="email" autocomplete="email" required>
+            </div>
+            <div class="form-field">
+              <label for="reserva-telefone">WhatsApp / telefone</label>
+              <input id="reserva-telefone" name="client_phone" type="tel" autocomplete="tel" inputmode="tel" required>
+            </div>
+            <div class="form-field">
+              <label for="reserva-nascimento">Data de nascimento</label>
+              <input id="reserva-nascimento" name="client_birth_date" type="date" required>
+            </div>
+            <div class="form-field">
+              <label for="reserva-observacoes">Observações <span class="field-hint">(opcional)</span></label>
+              <textarea id="reserva-observacoes" name="notes" rows="2"></textarea>
+            </div>
+
+            <fieldset class="booking-fieldset form-field-full" id="reserva-responsavel-grupo" hidden>
+              <legend>Responsável legal (obrigatório para menores de 18 anos)</legend>
+              <p class="form-privacy">Menores de 18 anos não contratam sozinhos: o responsável legal assina obrigatoriamente o contrato digital.</p>
+              <div class="booking-guardian-grid">
+                <div class="form-field">
+                  <label for="responsavel-nome">Nome completo do responsável</label>
+                  <input id="responsavel-nome" name="guardian_name" type="text">
+                </div>
+                <div class="form-field">
+                  <label for="responsavel-cpf">CPF do responsável</label>
+                  <input id="responsavel-cpf" name="guardian_cpf" type="text" inputmode="numeric" maxlength="14">
+                </div>
+                <div class="form-field">
+                  <label for="responsavel-parentesco">Vínculo / parentesco</label>
+                  <input id="responsavel-parentesco" name="guardian_relationship" type="text" placeholder="Ex.: mãe, pai, representante legal">
+                </div>
+                <div class="form-field">
+                  <label for="responsavel-email">E-mail do responsável</label>
+                  <input id="responsavel-email" name="guardian_email" type="email">
+                </div>
+                <div class="form-field">
+                  <label for="responsavel-telefone">Telefone / WhatsApp do responsável</label>
+                  <input id="responsavel-telefone" name="guardian_phone" type="tel" inputmode="tel">
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="booking-fieldset form-field-full" id="reserva-consentimento-imagem">
+              <legend>Autorização de uso de imagem (escolha explícita obrigatória)</legend>
+              <div class="booking-choices">
+                <label class="booking-choice" for="imagem-sim">
+                  <input id="imagem-sim" name="image_use_consent" type="radio" value="SIM">
+                  <span><strong>SIM</strong> — Autorizo o uso de fotografias selecionadas em portfólio e divulgação institucional da Tenório Fotografias.</span>
+                </label>
+                <label class="booking-choice" for="imagem-nao">
+                  <input id="imagem-nao" name="image_use_consent" type="radio" value="NÃO">
+                  <span><strong>NÃO</strong> — Não autorizo publicação ou divulgação; entrega estritamente privada.</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="booking-fieldset form-field-full">
+              <label class="booking-choice" for="reserva-termos">
+                <input id="reserva-termos" name="terms_accepted" type="checkbox" value="true">
+                <span>Li e aceito as condições de bloqueio temporário (a reserva só é confirmada após contrato assinado e sinal de 50% confirmado pelo servidor).</span>
+              </label>
+            </div>
+
+            <p class="form-feedback" id="reserva-aviso" role="status" aria-live="polite"></p>
+            <div class="booking-next-steps form-field-full" id="reserva-etapas" hidden></div>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="btn-reservar-horario" type="submit">Iniciar pré-reserva online</button>
+            </div>
+          </form>
+        </div>
       </div>
     </section>
   </main>
@@ -311,5 +440,6 @@
 
   <script src="assets/js/consent-registry.js" defer></script>
   <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/public-booking.js" defer></script>
 </body>
 </html>
