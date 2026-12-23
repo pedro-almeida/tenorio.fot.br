@@ -564,12 +564,14 @@ impl PublicBookingService {
         let outcome = self
             .store
             .apply_signature_webhook(
-                &dedup_key,
-                &parsed.document_id,
-                &parsed.event_kind,
-                parsed.target_status,
-                &payload_hash,
-                self.config.hold_deposit_ttl_hours,
+                crate::public_booking::store::SignatureWebhookUpdate {
+                    dedup_key: &dedup_key,
+                    document_id: &parsed.document_id,
+                    event_kind: &parsed.event_kind,
+                    target_status: parsed.target_status,
+                    payload_sha256: &payload_hash,
+                    hold_deposit_ttl_hours: self.config.hold_deposit_ttl_hours,
+                },
                 now,
             )
             .await?;

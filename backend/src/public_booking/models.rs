@@ -784,64 +784,56 @@ impl fmt::Debug for PublicBookingConfig {
 
 impl PublicBookingConfig {
     pub fn from_env() -> Self {
-        let mut cfg = Self::default();
-        cfg.booking_public_enabled = parse_bool_env("BOOKING_PUBLIC_ENABLED", false);
-        cfg.autentique_enabled = parse_bool_env("AUTENTIQUE_ENABLED", false);
-        cfg.autentique_sandbox = parse_bool_env("AUTENTIQUE_SANDBOX", true);
-        if let Some(url) = read_non_placeholder_env("AUTENTIQUE_API_URL") {
-            cfg.autentique_api_url = url;
+        let default = Self::default();
+        Self {
+            booking_public_enabled: parse_bool_env("BOOKING_PUBLIC_ENABLED", false),
+            autentique_enabled: parse_bool_env("AUTENTIQUE_ENABLED", false),
+            autentique_sandbox: parse_bool_env("AUTENTIQUE_SANDBOX", true),
+            autentique_api_url: read_non_placeholder_env("AUTENTIQUE_API_URL")
+                .unwrap_or(default.autentique_api_url),
+            autentique_api_key: read_non_placeholder_env("AUTENTIQUE_API_KEY"),
+            autentique_webhook_secret: read_non_placeholder_env("AUTENTIQUE_WEBHOOK_SECRET"),
+            infinitepay_enabled: parse_bool_env("INFINITEPAY_ENABLED", false),
+            infinitepay_api_base_url: read_non_placeholder_env("INFINITEPAY_API_BASE_URL")
+                .unwrap_or(default.infinitepay_api_base_url),
+            infinitepay_handle: read_non_placeholder_env("INFINITEPAY_HANDLE")
+                .map(|h| h.trim_start_matches('$').trim().to_string())
+                .filter(|h| !h.is_empty()),
+            infinitepay_api_key: read_non_placeholder_env("INFINITEPAY_API_KEY"),
+            infinitepay_pix_discount_bps: std::env::var("INFINITEPAY_PIX_DISCOUNT_PERCENT")
+                .ok()
+                .and_then(|raw| parse_percent_to_bps(&raw)),
+            infinitepay_assured_installments: std::env::var("INFINITEPAY_ASSURED_INSTALLMENTS")
+                .ok()
+                .and_then(|raw| raw.trim().parse::<u8>().ok())
+                .map(|parsed| parsed.min(12))
+                .unwrap_or(default.infinitepay_assured_installments),
+            google_calendar_enabled: parse_bool_env("GOOGLE_CALENDAR_ENABLED", false),
+            google_calendar_api_base_url: read_non_placeholder_env("GOOGLE_CALENDAR_API_BASE_URL")
+                .unwrap_or(default.google_calendar_api_base_url),
+            google_calendar_id: read_non_placeholder_env("GOOGLE_CALENDAR_ID"),
+            google_calendar_name: read_non_placeholder_env("GOOGLE_CALENDAR_NAME")
+                .unwrap_or(default.google_calendar_name),
+            google_calendar_timezone: read_non_placeholder_env("GOOGLE_CALENDAR_TIMEZONE")
+                .unwrap_or(default.google_calendar_timezone),
+            google_calendar_service_account_json: read_non_placeholder_env(
+                "GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON",
+            ),
+            public_base_url: read_non_placeholder_env("PUBLIC_BASE_URL")
+                .map(|base| base.trim_end_matches('/').to_string())
+                .unwrap_or(default.public_base_url),
+            hold_signature_ttl_hours: std::env::var("HOLD_SIGNATURE_TTL_HOURS")
+                .ok()
+                .and_then(|raw| raw.trim().parse::<i64>().ok())
+                .filter(|hours| (1..=720).contains(hours))
+                .unwrap_or(default.hold_signature_ttl_hours),
+            hold_deposit_ttl_hours: std::env::var("HOLD_DEPOSIT_TTL_HOURS")
+                .ok()
+                .and_then(|raw| raw.trim().parse::<i64>().ok())
+                .filter(|hours| (1..=720).contains(hours))
+                .unwrap_or(default.hold_deposit_ttl_hours),
+            expiration_sweep_enabled: parse_bool_env("EXPIRATION_SWEEP_ENABLED", false),
         }
-        cfg.autentique_api_key = read_non_placeholder_env("AUTENTIQUE_API_KEY");
-        cfg.autentique_webhook_secret = read_non_placeholder_env("AUTENTIQUE_WEBHOOK_SECRET");
-
-        cfg.infinitepay_enabled = parse_bool_env("INFINITEPAY_ENABLED", false);
-        if let Some(url) = read_non_placeholder_env("INFINITEPAY_API_BASE_URL") {
-            cfg.infinitepay_api_base_url = url;
-        }
-        cfg.infinitepay_handle = read_non_placeholder_env("INFINITEPAY_HANDLE")
-            .map(|h| h.trim_start_matches('$').trim().to_string())
-            .filter(|h| !h.is_empty());
-        cfg.infinitepay_api_key = read_non_placeholder_env("INFINITEPAY_API_KEY");
-        cfg.infinitepay_pix_discount_bps = std::env::var("INFINITEPAY_PIX_DISCOUNT_PERCENT")
-            .ok()
-            .and_then(|raw| parse_percent_to_bps(&raw));
-        if let Ok(raw) = std::env::var("INFINITEPAY_ASSURED_INSTALLMENTS") {
-            if let Ok(parsed) = raw.trim().parse::<u8>() {
-                cfg.infinitepay_assured_installments = parsed.min(12);
-            }
-        }
-        cfg.google_calendar_enabled = parse_bool_env("GOOGLE_CALENDAR_ENABLED", false);
-        if let Some(url) = read_non_placeholder_env("GOOGLE_CALENDAR_API_BASE_URL") {
-            cfg.google_calendar_api_base_url = url;
-        }
-        cfg.google_calendar_id = read_non_placeholder_env("GOOGLE_CALENDAR_ID");
-        if let Some(name) = read_non_placeholder_env("GOOGLE_CALENDAR_NAME") {
-            cfg.google_calendar_name = name;
-        }
-        if let Some(tz) = read_non_placeholder_env("GOOGLE_CALENDAR_TIMEZONE") {
-            cfg.google_calendar_timezone = tz;
-        }
-        cfg.google_calendar_service_account_json =
-            read_non_placeholder_env("GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON");
-        if let Some(base) = read_non_placeholder_env("PUBLIC_BASE_URL") {
-            cfg.public_base_url = base.trim_end_matches('/').to_string();
-        }
-        if let Ok(raw) = std::env::var("HOLD_SIGNATURE_TTL_HOURS") {
-            if let Ok(hours) = raw.trim().parse::<i64>() {
-                if (1..=720).contains(&hours) {
-                    cfg.hold_signature_ttl_hours = hours;
-                }
-            }
-        }
-        if let Ok(raw) = std::env::var("HOLD_DEPOSIT_TTL_HOURS") {
-            if let Ok(hours) = raw.trim().parse::<i64>() {
-                if (1..=720).contains(&hours) {
-                    cfg.hold_deposit_ttl_hours = hours;
-                }
-            }
-        }
-        cfg.expiration_sweep_enabled = parse_bool_env("EXPIRATION_SWEEP_ENABLED", false);
-        cfg
     }
 
     pub fn configured_secrets(&self) -> Vec<String> {

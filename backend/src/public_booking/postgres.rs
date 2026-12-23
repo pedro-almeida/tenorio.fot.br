@@ -723,14 +723,17 @@ impl PublicBookingStore for PgPublicBookingStore {
 
     async fn apply_signature_webhook(
         &self,
-        dedup_key: &str,
-        document_id: &str,
-        event_kind: &str,
-        target_status: ContractStatus,
-        payload_sha256: &str,
-        hold_deposit_ttl_hours: i64,
+        update: crate::public_booking::store::SignatureWebhookUpdate<'_>,
         now: DateTime<Utc>,
     ) -> Result<WebhookApplyOutcome, ApiError> {
+        let crate::public_booking::store::SignatureWebhookUpdate {
+            dedup_key,
+            document_id,
+            event_kind,
+            target_status,
+            payload_sha256,
+            hold_deposit_ttl_hours,
+        } = update;
         let mut tx = self.pool.begin().await?;
 
         let existing_wh = sqlx::query(

@@ -68,6 +68,16 @@ pub enum CheckoutActionPlan {
 }
 
 #[derive(Debug, Clone)]
+pub struct SignatureWebhookUpdate<'a> {
+    pub dedup_key: &'a str,
+    pub document_id: &'a str,
+    pub event_kind: &'a str,
+    pub target_status: ContractStatus,
+    pub payload_sha256: &'a str,
+    pub hold_deposit_ttl_hours: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct VerifiedPaymentUpdate {
     pub transaction_nsu: String,
     pub invoice_slug: String,
@@ -328,12 +338,7 @@ pub trait PublicBookingStore: Send + Sync {
 
     async fn apply_signature_webhook(
         &self,
-        dedup_key: &str,
-        document_id: &str,
-        event_kind: &str,
-        target_status: ContractStatus,
-        payload_sha256: &str,
-        hold_deposit_ttl_hours: i64,
+        update: SignatureWebhookUpdate<'_>,
         now: DateTime<Utc>,
     ) -> Result<WebhookApplyOutcome, ApiError>;
 
@@ -810,14 +815,17 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
 
     async fn apply_signature_webhook(
         &self,
-        dedup_key: &str,
-        document_id: &str,
-        event_kind: &str,
-        target_status: ContractStatus,
-        payload_sha256: &str,
-        hold_deposit_ttl_hours: i64,
+        update: SignatureWebhookUpdate<'_>,
         now: DateTime<Utc>,
     ) -> Result<WebhookApplyOutcome, ApiError> {
+        let SignatureWebhookUpdate {
+            dedup_key,
+            document_id,
+            event_kind,
+            target_status,
+            payload_sha256,
+            hold_deposit_ttl_hours,
+        } = update;
         let mut state = self.inner.write().await;
         let wh_key = (
             WebhookProvider::Autentique.as_str().to_string(),
@@ -1212,20 +1220,14 @@ pub fn apply_derived_lifecycle_fields(
         booking.manual_review_reason = Some(reason.to_string());
     }
     match next_status {
-        BookingStatus::Confirmed => {
-            if booking.confirmed_at.is_none() {
-                booking.confirmed_at = Some(now);
-            }
+        BookingStatus::Confirmed if booking.confirmed_at.is_none() => {
+            booking.confirmed_at = Some(now);
         }
-        BookingStatus::Expired => {
-            if booking.expired_at.is_none() {
-                booking.expired_at = Some(now);
-            }
+        BookingStatus::Expired if booking.expired_at.is_none() => {
+            booking.expired_at = Some(now);
         }
-        BookingStatus::Canceled => {
-            if booking.canceled_at.is_none() {
-                booking.canceled_at = Some(now);
-            }
+        BookingStatus::Canceled if booking.canceled_at.is_none() => {
+            booking.canceled_at = Some(now);
         }
         _ => {}
     }
