@@ -696,6 +696,7 @@ pub struct PublicBookingConfig {
     pub hold_signature_ttl_hours: i64,
     pub hold_deposit_ttl_hours: i64,
     pub expiration_sweep_enabled: bool,
+    pub delivery_email_enabled: bool,
 }
 
 impl Default for PublicBookingConfig {
@@ -723,6 +724,7 @@ impl Default for PublicBookingConfig {
             hold_signature_ttl_hours: DEFAULT_HOLD_SIGNATURE_TTL_HOURS,
             hold_deposit_ttl_hours: DEFAULT_HOLD_DEPOSIT_TTL_HOURS,
             expiration_sweep_enabled: false,
+            delivery_email_enabled: false,
         }
     }
 }
@@ -778,6 +780,7 @@ impl fmt::Debug for PublicBookingConfig {
             .field("hold_signature_ttl_hours", &self.hold_signature_ttl_hours)
             .field("hold_deposit_ttl_hours", &self.hold_deposit_ttl_hours)
             .field("expiration_sweep_enabled", &self.expiration_sweep_enabled)
+            .field("delivery_email_enabled", &self.delivery_email_enabled)
             .finish()
     }
 }
@@ -833,6 +836,7 @@ impl PublicBookingConfig {
                 .filter(|hours| (1..=720).contains(hours))
                 .unwrap_or(default.hold_deposit_ttl_hours),
             expiration_sweep_enabled: parse_bool_env("EXPIRATION_SWEEP_ENABLED", false),
+            delivery_email_enabled: parse_bool_env("DELIVERY_EMAIL_ENABLED", false),
         }
     }
 
@@ -998,7 +1002,7 @@ pub struct ActionIdempotencyRequest {
     pub idempotency_key: Option<String>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValidatedGuardian {
     pub name: String,
     pub cpf: String,
@@ -1158,6 +1162,7 @@ pub struct PublicBookingConfigResponse {
     pub autentique_enabled: bool,
     pub infinitepay_enabled: bool,
     pub google_calendar_enabled: bool,
+    pub delivery_email_enabled: bool,
     pub pix_discount_configured: bool,
     pub hold_signature_ttl_hours: i64,
     pub hold_deposit_ttl_hours: i64,
