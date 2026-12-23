@@ -38,6 +38,11 @@ pub const FREE_RESCHEDULE_MIN_NOTICE_DAYS: i64 = 3;
 pub const RESCHEDULE_CREDIT_VALIDITY_MONTHS: u32 = 12;
 pub const LATE_RESCHEDULE_FEE_BPS: i32 = 3_000;
 pub const SYMMETRIC_REFUND_BUSINESS_DAYS: u8 = 10;
+pub const LINKTREE_MAINTENANCE_PRICE_BRL_CENTS: Option<i64> = None;
+
+pub fn is_linktree_eligible(code: PackageCode) -> bool {
+    matches!(code, PackageCode::Completo | PackageCode::Premium)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackageSpec {

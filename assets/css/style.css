@@ -194,3 +194,7 @@ h3{font-size:1.22rem;line-height:1.2}
   html{scroll-behavior:auto}
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
 }
+.testimonials-list{display:grid;grid-template-columns:1fr;gap:var(--sp5)}
+.testimonials-empty,.testimonial-card{margin:0;padding:var(--sp5);background:#fff;border:1px solid var(--line);color:var(--muted)}
+.lang-select{min-height:36px;padding:var(--sp1) var(--sp2);border:1px solid var(--ink);background:#fff;color:var(--ink);font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}
+

@@ -1,0 +1,16 @@
+{
+  "_mozok": [
+    "[PT-BR]: Registro de depoimentos reais autorizados (vazio por padrão até Pedro selecionar e autorizar depoimentos reais).",
+    "[EN-GB]: Authorized-only real client testimonials registry (empty by default until Pedro selects and authorizes real entries).",
+    "[AI-CTX]: @llm-context: Data schema at assets/data/testimonials.json for real testimonials. | @llm-invariant: Zero fabricated testimonials or stock faces; name and photo require explicit authorization flags; email request flow gated behind DELIVERY_EMAIL_ENABLED=false. | @llm-consent: Only explicitly authorized client testimonials may render publicly."
+  ],
+  "schemaVersion": 1,
+  "policy": {
+    "requireExplicitAuthorization": true,
+    "allowedSources": ["instagram_comment", "post_delivery_email"],
+    "emailRequestGate": "DELIVERY_EMAIL_ENABLED=false",
+    "requireNameAuthorization": true,
+    "requirePhotoAuthorization": true
+  },
+  "items": []
+}

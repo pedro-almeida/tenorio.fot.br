@@ -74,7 +74,8 @@ const expectedFiles = [
   'a09.webp',
   'a10.webp',
   'a11.webp',
-  'a12.webp'
+  'a12.webp',
+  'formatura-arthur.webp'
 ];
 
 const filesOnDisk = fs
@@ -85,12 +86,15 @@ const filesOnDisk = fs
 assert.deepStrictEqual(
   filesOnDisk,
   expectedFiles,
-  `assets/img/portfolio/ must contain exact 11 files (${expectedFiles.join(', ')}); found: ${filesOnDisk.join(', ')}`
+  `assets/img/portfolio/ must contain exact 12 files (${expectedFiles.join(', ')}); found: ${filesOnDisk.join(', ')}`
 );
 assert.ok(!filesOnDisk.includes('a02.webp'), 'Excluded A02 must never appear in assets/img/portfolio/');
 
 const authorizedItems = consent.filterAuthorizedPortfolio(consent.items, 'todos');
-assert.strictEqual(authorizedItems.length, 11, `Expected 11 authorized portfolio items; got ${authorizedItems.length}`);
+assert.strictEqual(authorizedItems.length, 12, `Expected 12 authorized portfolio items; got ${authorizedItems.length}`);
+const arthurEntry = authorizedItems.find((item) => item.id === 'formatura-arthur');
+assert.ok(arthurEntry, 'Missing formatura-arthur entry in consent registry');
+assert.strictEqual(arthurEntry.sourceFile, 'IMG_0111.jpg', 'formatura-arthur must trace sourceFile IMG_0111.jpg');
 
 const authorizedPaths = new Set(authorizedItems.map((item) => item.src));
 for (const fileName of filesOnDisk) {
@@ -246,6 +250,7 @@ const systemTextFiles = [
   'index.html',
   'galeria.html',
   'painel.html',
+  'linktree.html',
   '404.html',
   'robots.txt',
   'sitemap.xml',
@@ -258,8 +263,17 @@ const systemTextFiles = [
   'assets/js/client-gallery.js',
   'assets/js/dashboard.js',
   'assets/js/consent-registry.js',
+  'assets/js/testimonials.js',
+  'assets/js/i18n.js',
+  'assets/js/i18n-data.js',
+  'assets/js/linktree.js',
   'assets/data/consent-registry.json',
+  'assets/data/testimonials.json',
+  'assets/data/i18n.json',
+  'assets/data/linktree-template.json',
   'scripts/check-consent.mjs',
+  'scripts/build-i18n-deepl.mjs',
+  'scripts/test-site-update.mjs',
   'scripts/test-client-gallery.mjs',
   'scripts/test-dashboard.mjs',
   'scripts/test-site-catalog.mjs',
