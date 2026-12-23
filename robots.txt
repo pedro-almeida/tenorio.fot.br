@@ -4,4 +4,8 @@
 
 User-agent: *
 Allow: /
+Disallow: /painel
+Disallow: /painel.html
+Disallow: /galeria
+Disallow: /galeria.html
 Sitemap: https://tenorio.fot.br/sitemap.xml

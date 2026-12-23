@@ -1,0 +1,301 @@
+/*
+[PT-BR]: Painel local de acessibilidade (Svitlo parity) e suporte a VLibras sob clique, alinhado ao Modelo B e espaçamento Fibonacci.
+[EN-GB]: Local accessibility panel styles (Svitlo parity) and click-gated VLibras trigger styles following Modelo B and Fibonacci spacing.
+[AI-CTX]:
+@llm-context: Standalone stylesheet assets/css/a11y-panel.css loaded by index.html.
+@llm-invariant: Pure black/white Modelo B defaults, Fibonacci spacing (3/5/8/13/21/34px), WCAG 2.1 AA contrast, zero external CDN dependencies.
+@llm-design: Supports dark mode, dyslexia-friendly typography, font scaling, color-vision SVG filters, reduced motion, and reading focus aid.
+*/
+
+.a11y-fab-group {
+  position: fixed;
+  right: 13px;
+  bottom: 13px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.a11y-fab {
+  appearance: none;
+  border: 2px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 8px 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.a11y-fab:hover,
+.a11y-fab:focus-visible {
+  background: #111111;
+  color: #ffffff;
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+
+.a11y-panel {
+  position: fixed;
+  right: 13px;
+  bottom: 89px;
+  z-index: 950;
+  width: min(320px, calc(100vw - 26px));
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  background: #ffffff;
+  color: #111111;
+  border: 2px solid #111111;
+  padding: 21px;
+  box-sizing: border-box;
+}
+
+.a11y-panel[hidden] {
+  display: none;
+}
+
+.a11y-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 13px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #d4d4d4;
+}
+
+.a11y-panel-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.a11y-close-btn {
+  border: 1px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.a11y-close-btn:hover,
+.a11y-close-btn:focus-visible {
+  background: #111111;
+  color: #ffffff;
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+
+.a11y-group {
+  margin-bottom: 13px;
+}
+
+.a11y-group-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 5px;
+}
+
+.a11y-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.a11y-toggle-btn,
+.a11y-reset-btn,
+.a11y-libras-btn {
+  width: 100%;
+  border: 1px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 8px 13px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.a11y-toggle-btn[aria-pressed='true'] {
+  background: #111111;
+  color: #ffffff;
+}
+
+.a11y-toggle-btn:focus-visible,
+.a11y-reset-btn:focus-visible,
+.a11y-libras-btn:focus-visible,
+.a11y-select:focus-visible {
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+
+.a11y-select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 8px;
+}
+
+.a11y-scale-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.a11y-scale-btn {
+  border: 1px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px;
+  cursor: pointer;
+}
+
+.a11y-scale-btn[aria-pressed='true'] {
+  background: #111111;
+  color: #ffffff;
+}
+
+.a11y-scale-btn:focus-visible {
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+
+.a11y-status {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #4a4a4a;
+}
+
+.a11y-reset-btn {
+  justify-content: center;
+  margin-top: 8px;
+  background: #f5f5f5;
+}
+
+/* Applied accessibility modes */
+html.a11y-dark {
+  filter: none;
+  color-scheme: dark;
+}
+
+html.a11y-dark body {
+  background: #111111;
+  color: #f5f5f5;
+}
+
+html.a11y-dark .site-header,
+html.a11y-dark .section,
+html.a11y-dark .section-alt,
+html.a11y-dark .hero,
+html.a11y-dark .a11y-panel,
+html.a11y-dark .a11y-fab,
+html.a11y-dark .a11y-close-btn,
+html.a11y-dark .a11y-toggle-btn,
+html.a11y-dark .a11y-select,
+html.a11y-dark .a11y-scale-btn,
+html.a11y-dark .a11y-reset-btn,
+html.a11y-dark .a11y-libras-btn {
+  background: #111111;
+  color: #f5f5f5;
+  border-color: #f5f5f5;
+}
+
+html.a11y-dark .a11y-toggle-btn[aria-pressed='true'],
+html.a11y-dark .a11y-scale-btn[aria-pressed='true'] {
+  background: #f5f5f5;
+  color: #111111;
+}
+
+html.a11y-dark .a11y-status {
+  color: #e5e5e5;
+}
+
+html.a11y-dyslexia,
+html.a11y-dyslexia body,
+html.a11y-dyslexia button,
+html.a11y-dyslexia input,
+html.a11y-dyslexia select,
+html.a11y-dyslexia textarea {
+  font-family: Verdana, Arial, Helvetica, sans-serif;
+  letter-spacing: 0.04em;
+  word-spacing: 0.12em;
+  line-height: 1.7;
+}
+
+html.a11y-reduced-motion *,
+html.a11y-reduced-motion *::before,
+html.a11y-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+html.a11y-reading-focus p,
+html.a11y-reading-focus li {
+  line-height: 1.85;
+  max-width: 68ch;
+}
+
+html.a11y-reading-focus p:hover,
+html.a11y-reading-focus p:focus-within,
+html.a11y-reading-focus li:hover,
+html.a11y-reading-focus li:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+html.a11y-cvd-deuteranopia main,
+html.a11y-cvd-deuteranopia header,
+html.a11y-cvd-deuteranopia footer {
+  filter: url('#a11y-filter-deuteranopia');
+}
+
+html.a11y-cvd-protanopia main,
+html.a11y-cvd-protanopia header,
+html.a11y-cvd-protanopia footer {
+  filter: url('#a11y-filter-protanopia');
+}
+
+html.a11y-cvd-tritanopia main,
+html.a11y-cvd-tritanopia header,
+html.a11y-cvd-tritanopia footer {
+  filter: url('#a11y-filter-tritanopia');
+}
+
+.a11y-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
