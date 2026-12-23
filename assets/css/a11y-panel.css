@@ -47,14 +47,17 @@
   right: 13px;
   bottom: 89px;
   z-index: 950;
-  width: min(320px, calc(100vw - 26px));
+  width: min(340px, calc(100vw - 26px));
+  max-width: calc(100vw - 26px);
   max-height: calc(100vh - 110px);
+  overflow-x: hidden;
   overflow-y: auto;
   background: #ffffff;
   color: #111111;
   border: 2px solid #111111;
   padding: 21px;
   box-sizing: border-box;
+  overflow-wrap: break-word;
 }
 
 .a11y-panel[hidden] {
@@ -63,9 +66,10 @@
 
 .a11y-panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 13px;
+  gap: 8px 13px;
   margin-bottom: 13px;
   padding-bottom: 8px;
   border-bottom: 1px solid #d4d4d4;
@@ -73,11 +77,14 @@
 
 .a11y-panel-title {
   margin: 0;
+  min-width: 0;
   font-size: 1.05rem;
   font-weight: 700;
 }
 
 .a11y-close-btn {
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid #111111;
   background: #ffffff;
   color: #111111;
@@ -98,6 +105,8 @@
 
 .a11y-group {
   margin-bottom: 13px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .a11y-group-label {
@@ -111,6 +120,7 @@
 
 .a11y-toggle-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -121,6 +131,9 @@
 .a11y-reset-btn,
 .a11y-libras-btn {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   border: 1px solid #111111;
   background: #ffffff;
   color: #111111;
@@ -131,8 +144,10 @@
   text-align: left;
   cursor: pointer;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 5px 8px;
 }
 
 .a11y-toggle-btn[aria-pressed='true'] {
@@ -163,19 +178,24 @@
 
 .a11y-scale-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
+  max-width: 100%;
 }
 
 .a11y-scale-btn {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid #111111;
   background: #ffffff;
   color: #111111;
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 700;
-  padding: 5px;
+  padding: 5px 8px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .a11y-scale-btn[aria-pressed='true'] {
@@ -203,6 +223,11 @@
 
 /* Applied accessibility modes */
 html.a11y-dark {
+  --bg: #111111;
+  --surface: #1e1e1e;
+  --ink: #f5f5f5;
+  --muted: #d4d4d4;
+  --line: #3a3a3a;
   filter: none;
   color-scheme: dark;
 }
@@ -229,14 +254,68 @@ html.a11y-dark .a11y-libras-btn {
   border-color: #f5f5f5;
 }
 
+html.a11y-dark .hero-lead,
+html.a11y-dark .kicker,
+html.a11y-dark .field-hint,
+html.a11y-dark .a11y-status {
+  color: #e0e0e0;
+}
+
+html.a11y-dark .hero-price-cue,
+html.a11y-dark .package-card,
+html.a11y-dark .service-card,
+html.a11y-dark .principle-card {
+  background: #1e1e1e;
+  color: #f5f5f5;
+  border-color: #f5f5f5;
+}
+
+html.a11y-dark .btn {
+  border-color: #f5f5f5;
+  background: transparent;
+  color: #f5f5f5;
+}
+
+html.a11y-dark .btn:hover,
+html.a11y-dark .btn:focus-visible {
+  background: #2b2b2b;
+  color: #ffffff;
+}
+
+html.a11y-dark .btn-primary,
+html.a11y-dark .nav-cta,
+html.a11y-dark .skip-link {
+  background: #f5f5f5;
+  color: #111111;
+  border-color: #f5f5f5;
+}
+
+html.a11y-dark .btn-primary:hover,
+html.a11y-dark .btn-primary:focus-visible,
+html.a11y-dark .nav-cta:hover,
+html.a11y-dark .nav-cta:focus-visible {
+  background: #e0e0e0;
+  color: #111111;
+}
+
+html.a11y-dark .btn-light {
+  background: #f5f5f5;
+  color: #111111;
+  border-color: #f5f5f5;
+}
+
+html.a11y-dark .quote-form input,
+html.a11y-dark .quote-form select,
+html.a11y-dark .quote-form textarea {
+  background: #1e1e1e;
+  color: #f5f5f5;
+  border-color: #d4d4d4;
+}
+
 html.a11y-dark .a11y-toggle-btn[aria-pressed='true'],
 html.a11y-dark .a11y-scale-btn[aria-pressed='true'] {
   background: #f5f5f5;
   color: #111111;
-}
-
-html.a11y-dark .a11y-status {
-  color: #e5e5e5;
 }
 
 html.a11y-dyslexia,
