@@ -139,6 +139,20 @@ const valid = await main.loadPublicCatalog(
   }
 );
 assert.strictEqual(valid.updated, true);
+
+// Stale catalog guard: old Completo/Premium prices must not overwrite the front.
+const staleDoc = mockDocument();
+const stale = await main.loadPublicCatalog(
+  { catalogApiUrl: 'https://www.espectroipe.com.br/projeto', catalogTimeoutMs: 500 },
+  staleDoc,
+  async () => ({ status: 200, json: async () => ({ version: 1, packages: [
+    { item_id: 'pacote-essencial', name: 'Essencial', treated_photos: 20, pix_price_cents: 29990, card_price_cents: 32990 },
+    { item_id: 'pacote-completo', name: 'Completo', treated_photos: 35, pix_price_cents: 39990, card_price_cents: 43990 },
+    { item_id: 'pacote-premium', name: 'Premium', treated_photos: 50, pix_price_cents: 49990, card_price_cents: 54990 }
+  ], extra_photo: { item_id: 'foto-extra-tratada', name: 'Foto extra tratada', price_cents: 1000 } }) })
+);
+assert.strictEqual(stale.updated, false, 'stale catalog must be rejected');
+assert.strictEqual(staleDoc.cards['pacote-completo']['[data-catalog-pix]'].textContent, 'R$ 449,90');
 assert.strictEqual(capturedEndpoint, 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(capturedOptions.method, 'GET');
 assert.strictEqual(capturedOptions.credentials, 'omit');
