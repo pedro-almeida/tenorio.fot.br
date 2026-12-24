@@ -17,7 +17,7 @@ This specification defines the production-safe, **default-OFF** public booking s
 
 1. **Default-OFF Gates**: `BOOKING_PUBLIC_ENABLED`, `AUTENTIQUE_ENABLED`, `INFINITEPAY_ENABLED`, `GOOGLE_CALENDAR_ENABLED`, and `EXPIRATION_SWEEP_ENABLED` all default to `false`. When disabled, booking action endpoints fail closed (`503 Service Unavailable`) with zero external network calls, and `index.html` preserves the existing client-side WhatsApp quote flow (`#form-orcamento`).
 2. **Server-Authoritative Pricing**: Every package price and deposit amount is computed exclusively on the server in `i64` integer cents from the authoritative catalog (`CatalogStore` / server constants). Any monetary or discount field injected by a client payload is ignored and logged as a redacted warning.
-3. **50% Card-Base Deposit Rule**: Because InfinitePay Checkout always keeps `credit_card` enabled on payment links, `items[0].price` sent to InfinitePay `/links` is **always** 50% of the **card** package price (`16495`, `21995`, or `27495` cents) — never the cheaper Pix price. Optional Pix discounting is delegated solely to `INFINITEPAY_PIX_DISCOUNT_PERCENT` (`options.discounts.pix`) when an API key is configured.
+3. **50% Card-Base Deposit Rule**: Because InfinitePay Checkout always keeps `credit_card` enabled on payment links, `items[0].price` sent to InfinitePay `/links` is **always** 50% of the **card** package price (`16495`, `24995`, or `32995` cents) — never the cheaper Pix price. Optional Pix discounting is delegated solely to `INFINITEPAY_PIX_DISCOUNT_PERCENT` (`options.discounts.pix`) when an API key is configured.
 4. **Dual Confirmation + Calendar Race Rule**: A booking reaches `confirmed` **only** when `contract_status == signed` **and** `payment_status == paid` (verified via active `POST /payment_check`, never from an unverified webhook body alone) while the hold has not expired, **and** (when `GOOGLE_CALENDAR_ENABLED=true`) an immediate pre-confirmation availability re-check on agenda `"Fotografias"` succeeds before creating the idempotent calendar event. If the slot became occupied in the meantime, the booking transitions to sticky `manual_review` instead of double-booking.
 5. **Explicit Image-Use Authorization**: `image_use_consent` is a required explicit choice (`yes` / `no`, corresponding to UI `SIM` / `NÃO` with **no** default pre-selection), persisted with its own `image_use_consent_at` timestamp separately from general contract/terms acceptance (`terms_accepted`, `terms_accepted_at`, `terms_version`).
 6. **Minor Protection (`< 18` Years)**: Age is computed on the server from `client_birth_date`. Clients under 18 cannot book alone: `guardian` metadata (`name`, 11-digit `cpf`, `email` and/or `phone`, `relationship`) is mandatory, and the legal guardian is included as a required signer (`SIGN`) in the contract payload.
@@ -32,8 +32,8 @@ All amounts are positive `i64` integer cents (`BRL`):
 | Package Code | Catalog `item_id` | Treated Photos | Pix Total (`cents`) | Card Total (`cents`) | 50% Base Deposit (`cents`) | Extra Photo (`cents`, post-shoot only) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `essencial` | `pacote-essencial` | `20` | `29990` | `32990` | `16495` | `1000` |
-| `completo` | `pacote-completo` | `35` | `39990` | `43990` | `21995` | `1000` |
-| `premium` | `pacote-premium` | `50` | `49990` | `54990` | `27495` | `1000` |
+| `completo` | `pacote-completo` | `35` | `44990` | `49990` | `24995` | `1000` |
+| `premium` | `pacote-premium` | `50` | `59990` | `65990` | `32995` | `1000` |
 
 - `expected_deposit_cents = (catalog_card_cents + 1) / 2`.
 - Extra photos (`1000` cents each) are snapshot on the booking record for post-shoot balance reconciliation and are **never** included in the initial 50% deposit link.

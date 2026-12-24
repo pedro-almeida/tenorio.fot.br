@@ -75,8 +75,8 @@ impl PackageCode {
     pub fn authoritative_fallback_pricing(&self) -> AuthoritativePackagePricing {
         let (treated_photos, pix_cents, card_cents) = match self {
             PackageCode::Essencial => (20, 29_990, 32_990),
-            PackageCode::Completo => (35, 39_990, 43_990),
-            PackageCode::Premium => (50, 49_990, 54_990),
+            PackageCode::Completo => (35, 44_990, 49_990),
+            PackageCode::Premium => (50, 59_990, 65_990),
         };
         AuthoritativePackagePricing {
             package_code: *self,

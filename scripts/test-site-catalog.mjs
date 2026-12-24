@@ -39,11 +39,11 @@ for (const snippet of [
   '<data data-catalog-pix>R$ 299,90</data>',
   'data-catalog-card>R$ 329,90 no cartão</p>',
   'data-catalog-item="pacote-completo"',
-  '<data data-catalog-pix>R$ 399,90</data>',
-  'data-catalog-card>R$ 439,90 no cartão</p>',
+  '<data data-catalog-pix>R$ 449,90</data>',
+  'data-catalog-card>R$ 499,90 no cartão</p>',
   'data-catalog-item="pacote-premium"',
-  '<data data-catalog-pix>R$ 499,90</data>',
-  'data-catalog-card>R$ 549,90 no cartão</p>',
+  '<data data-catalog-pix>R$ 599,90</data>',
+  'data-catalog-card>R$ 659,90 no cartão</p>',
   'data-catalog-extra="foto-extra-tratada"',
   '<strong data-catalog-extra-label>Foto extra tratada</strong>: <data data-catalog-extra-price>R$ 10,00</data>',
   'Ensaios fotográficos para cada fase.',
@@ -80,13 +80,13 @@ function el(text, value) {
 function mockDocument() {
   const cards = {
     'pacote-essencial': { '[data-catalog-name]': el('Essencial'), '[data-catalog-deliverable]': el('20 fotos tratadas em alta resolução'), '[data-catalog-pix]': el('R$ 299,90'), '[data-catalog-card]': el('R$ 329,90 no cartão'), '[data-catalog-cta]': el('Escolher Essencial') },
-    'pacote-completo': { '[data-catalog-name]': el('Completo'), '[data-catalog-deliverable]': el('35 fotos tratadas em alta resolução'), '[data-catalog-pix]': el('R$ 399,90'), '[data-catalog-card]': el('R$ 439,90 no cartão'), '[data-catalog-cta]': el('Escolher Completo') },
-    'pacote-premium': { '[data-catalog-name]': el('Premium'), '[data-catalog-deliverable]': el('50 fotos tratadas em alta resolução'), '[data-catalog-pix]': el('R$ 499,90'), '[data-catalog-card]': el('R$ 549,90 no cartão'), '[data-catalog-cta]': el('Escolher Premium') }
+    'pacote-completo': { '[data-catalog-name]': el('Completo'), '[data-catalog-deliverable]': el('35 fotos tratadas em alta resolução'), '[data-catalog-pix]': el('R$ 449,90'), '[data-catalog-card]': el('R$ 499,90 no cartão'), '[data-catalog-cta]': el('Escolher Completo') },
+    'pacote-premium': { '[data-catalog-name]': el('Premium'), '[data-catalog-deliverable]': el('50 fotos tratadas em alta resolução'), '[data-catalog-pix]': el('R$ 599,90'), '[data-catalog-card]': el('R$ 659,90 no cartão'), '[data-catalog-cta]': el('Escolher Premium') }
   };
   const options = {
     'pacote-essencial': el('Essencial — R$ 299,90 Pix / R$ 329,90 cartão', 'Essencial'),
-    'pacote-completo': el('Completo — R$ 399,90 Pix / R$ 439,90 cartão', 'Completo'),
-    'pacote-premium': el('Premium — R$ 499,90 Pix / R$ 549,90 cartão', 'Premium')
+    'pacote-completo': el('Completo — R$ 449,90 Pix / R$ 499,90 cartão', 'Completo'),
+    'pacote-premium': el('Premium — R$ 599,90 Pix / R$ 659,90 cartão', 'Premium')
   };
   const extra = { '[data-catalog-extra-label]': el('Foto extra tratada'), '[data-catalog-extra-price]': el('R$ 10,00') };
   const hero = { '[data-catalog-hero-pix]': el('R$ 299,90 no Pix'), '[data-catalog-hero-card]': el('R$ 329,90 no cartão'), '[data-catalog-hero-range]': el('20 a 50 fotos tratadas') };
@@ -110,8 +110,8 @@ assert.strictEqual(fetchCalls, 0);
 
 const validPackages = [
   { item_id: 'pacote-essencial', name: 'Essencial', treated_photos: 20, pix_price_cents: 29990, card_price_cents: 32990 },
-  { item_id: 'pacote-completo', name: 'Completo', treated_photos: 35, pix_price_cents: 39990, card_price_cents: 43990 },
-  { item_id: 'pacote-premium', name: 'Premium', treated_photos: 50, pix_price_cents: 49990, card_price_cents: 54990 }
+  { item_id: 'pacote-completo', name: 'Completo', treated_photos: 35, pix_price_cents: 44990, card_price_cents: 49990 },
+  { item_id: 'pacote-premium', name: 'Premium', treated_photos: 50, pix_price_cents: 59990, card_price_cents: 65990 }
 ];
 const invalidCases = [
   async () => ({ status: 503, json: async () => ({ error: 'unavailable' }) }),
@@ -142,16 +142,16 @@ assert.strictEqual(valid.updated, true);
 assert.strictEqual(capturedEndpoint, 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(capturedOptions.method, 'GET');
 assert.strictEqual(capturedOptions.credentials, 'omit');
-assert.strictEqual(liveDoc.cards['pacote-completo']['[data-catalog-pix]'].textContent, 'R$ 399,90');
+assert.strictEqual(liveDoc.cards['pacote-completo']['[data-catalog-pix]'].textContent, 'R$ 449,90');
 assert.strictEqual(liveDoc.extra['[data-catalog-extra-price]'].textContent, 'R$ 10,00');
 assert.strictEqual(liveDoc.hero['[data-catalog-hero-range]'].textContent, '20 a 50 fotos tratadas');
 
-// Storefront pricing guard: new internal booking table (449,90 / 599,90) must NOT be published without approval.
+// Storefront pricing: Pedro approved publishing the new table on the front on 2026-12-23.
 const packagesSection = html.slice(html.indexOf('id="pacotes"'), html.indexOf('id="sobre"'));
-assert.ok(packagesSection.includes('R$ 399,90'), 'Storefront Completo must remain R$ 399,90 until approved');
-assert.ok(packagesSection.includes('R$ 499,90'), 'Storefront Premium must remain R$ 499,90 until approved');
-assert.ok(!packagesSection.includes('R$ 449,90'), 'New Completo price must NOT be published on storefront without approval');
-assert.ok(!packagesSection.includes('R$ 599,90'), 'New Premium price must NOT be published on storefront without approval');
+assert.ok(packagesSection.includes('R$ 449,90'), 'Storefront Completo Pix must be R$ 449,90');
+assert.ok(packagesSection.includes('R$ 499,90'), 'Storefront Completo card must be R$ 499,90');
+assert.ok(packagesSection.includes('R$ 599,90'), 'Storefront Premium Pix must be R$ 599,90');
+assert.ok(packagesSection.includes('R$ 659,90'), 'Storefront Premium card must be R$ 659,90');
 
 // Feature flag guard: all 6 real gates must default to false in .env.example.
 const envExample = fs.readFileSync(path.join(repoRoot, '.env.example'), 'utf8');

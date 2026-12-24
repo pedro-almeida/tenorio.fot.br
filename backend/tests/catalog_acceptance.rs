@@ -232,14 +232,14 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     assert_eq!(packages[1]["item_id"], "pacote-completo");
     assert_eq!(packages[1]["name"], "Completo");
     assert_eq!(packages[1]["treated_photos"], 35);
-    assert_eq!(packages[1]["pix_price_cents"].as_i64(), Some(39_990));
-    assert_eq!(packages[1]["card_price_cents"].as_i64(), Some(43_990));
+    assert_eq!(packages[1]["pix_price_cents"].as_i64(), Some(44_990));
+    assert_eq!(packages[1]["card_price_cents"].as_i64(), Some(49_990));
 
     assert_eq!(packages[2]["item_id"], "pacote-premium");
     assert_eq!(packages[2]["name"], "Premium");
     assert_eq!(packages[2]["treated_photos"], 50);
-    assert_eq!(packages[2]["pix_price_cents"].as_i64(), Some(49_990));
-    assert_eq!(packages[2]["card_price_cents"].as_i64(), Some(54_990));
+    assert_eq!(packages[2]["pix_price_cents"].as_i64(), Some(59_990));
+    assert_eq!(packages[2]["card_price_cents"].as_i64(), Some(65_990));
 
     assert_eq!(catalog["extra_photo"]["item_id"], "foto-extra-tratada");
     assert_eq!(catalog["extra_photo"]["name"], "Foto extra tratada");
@@ -281,12 +281,12 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     assert!(lines[1].ends_with(",Tenório Fotografias"));
 
     assert!(lines[2].starts_with("pacote-completo,Pacote Completo,"));
-    assert!(lines[2].contains("399.90 BRL"));
-    assert!(lines[2].contains("R$ 439,90"));
+    assert!(lines[2].contains("449.90 BRL"));
+    assert!(lines[2].contains("R$ 499,90"));
 
     assert!(lines[3].starts_with("pacote-premium,Pacote Premium,"));
-    assert!(lines[3].contains("499.90 BRL"));
-    assert!(lines[3].contains("R$ 549,90"));
+    assert!(lines[3].contains("599.90 BRL"));
+    assert!(lines[3].contains("R$ 659,90"));
 
     assert!(lines[4].starts_with("foto-extra-tratada,Foto extra tratada,"));
     assert!(lines[4].contains("10.00 BRL"));
