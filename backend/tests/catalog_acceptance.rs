@@ -3,7 +3,7 @@
 [EN-GB]: Acceptance tests for the public catalog single-source-of-truth module (public JSON, Meta CSV, CORS, cache headers, owner-only RBAC, audit history, and PostgreSQL).
 [AI-CTX]:
 @llm-context: Integration test suite at backend/tests/catalog_acceptance.rs.
-@llm-invariant: Verifies exact approved seed data, integer-cent prices, fail-closed Meta image URL, owner-only writes with CSRF and audit, and idempotent PostgreSQL seeding.
+@llm-invariant: Verifies exact approved seed data, integer-cent prices, Meta CSV with only the 3 packages and Pedro-approved photos, owner-only writes with CSRF and audit, and idempotent PostgreSQL seeding.
 @llm-workflow: Covers both InMemoryCatalogStore and PgCatalogStore (runs when DATABASE_URL is set, skips gracefully otherwise).
 */
 
@@ -44,7 +44,6 @@ const OWNER_TOKEN: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const MEMBER_TOKEN: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const VIEWER_TOKEN: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 const DUMMY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$YWFhYWFhYWFhYWFhYWFhYQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-const TEST_META_IMAGE_URL: &str = "https://tenorio.fot.br/assets/img/meta-catalog-test.png";
 
 async fn seed_auth_users(auth: &dyn AuthStore) {
     let owner = auth
@@ -80,11 +79,7 @@ async fn seed_auth_users(auth: &dyn AuthStore) {
     .expect("create viewer session");
 }
 
-async fn build_test_app(
-    catalog: Arc<dyn CatalogStore>,
-    auth: Arc<dyn AuthStore>,
-    meta_image_url: Option<String>,
-) -> axum::Router {
+async fn build_test_app(catalog: Arc<dyn CatalogStore>, auth: Arc<dyn AuthStore>) -> axum::Router {
     build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
@@ -93,7 +88,7 @@ async fn build_test_app(
             ),
         ),
         catalog,
-        catalog_config: CatalogConfig { meta_image_url },
+        catalog_config: CatalogConfig::default(),
         finance: Arc::new(InMemoryFinanceStore::new()),
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
@@ -245,7 +240,9 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     assert_eq!(catalog["extra_photo"]["name"], "Foto extra tratada");
     assert_eq!(catalog["extra_photo"]["price_cents"].as_i64(), Some(1_000));
 
-    // 2. Public Meta CSV read without auth: exact header, 4 rows, exact Pix prices, card prices in description, brand plural, image URL.
+    // 2. Public Meta CSV read without auth: exact header with additional_image_link,
+    //    only the 3 packages, exact Pix prices, full approved descriptions with the
+    //    extra photo price inside, Pedro-approved photos per package, brand plural.
     let (csv_status, csv_headers, csv_text) = send_request(
         app,
         Method::GET,
@@ -267,31 +264,63 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
         csv_headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
         Some("\"catalogo-meta-v1\"")
     );
-    let lines: Vec<&str> = csv_text.lines().collect();
-    assert_eq!(lines.len(), 5);
-    assert_eq!(
-        lines[0],
-        "id,title,description,availability,condition,price,link,image_link,brand"
+    assert!(
+        !csv_text.contains("foto-extra-tratada"),
+        "extra photo must not be its own Meta CSV row"
     );
-    assert!(lines[1].starts_with("pacote-essencial,Pacote Essencial,"));
-    assert!(lines[1].contains("299.90 BRL"));
-    assert!(lines[1].contains("R$ 329,90"));
-    assert!(lines[1].contains(",in stock,new,299.90 BRL,https://tenorio.fot.br/#pacotes,"));
-    assert!(lines[1].contains(TEST_META_IMAGE_URL));
-    assert!(lines[1].ends_with(",Tenório Fotografias"));
+    // Descriptions carry quoted line breaks, so count records by item id at line start.
+    let record_starts: Vec<&str> = csv_text
+        .lines()
+        .filter(|line| line.starts_with("pacote-"))
+        .collect();
+    assert_eq!(record_starts.len(), 3);
+    assert!(record_starts[0].starts_with("pacote-essencial,Pacote Essencial,"));
+    assert!(record_starts[1].starts_with("pacote-completo,Pacote Completo,"));
+    assert!(record_starts[2].starts_with("pacote-premium,Pacote Premium,"));
+    let header = csv_text.lines().next().expect("csv header");
+    assert_eq!(
+        header,
+        "id,title,description,availability,condition,price,link,image_link,additional_image_link,brand"
+    );
 
-    assert!(lines[2].starts_with("pacote-completo,Pacote Completo,"));
-    assert!(lines[2].contains("449.90 BRL"));
-    assert!(lines[2].contains("R$ 499,90"));
+    // Only the 10 Pedro-approved portfolio photos may appear in the feed.
+    let approved_photos = [
+        "a01.webp", "a03.webp", "a05.webp", "a06.webp", "a07.webp", "a08.webp", "a09.webp",
+        "a10.webp", "a11.webp", "a12.webp",
+    ];
+    for token in csv_text.split([',', '"', '/', '\n']) {
+        if token.ends_with(".webp") {
+            assert!(
+                approved_photos.contains(&token),
+                "unapproved photo in Meta CSV: {token}"
+            );
+        }
+    }
 
-    assert!(lines[3].starts_with("pacote-premium,Pacote Premium,"));
-    assert!(lines[3].contains("599.90 BRL"));
-    assert!(lines[3].contains("R$ 659,90"));
+    // Exact approved descriptions, values assembled from catalog data.
+    assert!(csv_text.contains(
+        "1 hora · 1 pessoa · 20 fotos tratadas\n\nUm ensaio tranquilo e sem pressa para você ter fotos bonitas e com a sua cara, mesmo que não tenha costume de posar. Durante a sessão, eu conduzo a luz, a postura e as expressões de um jeito simples e respeitoso.\n\nO tratamento cuida da luz, das cores reais e de um aspecto natural de pele. Você recebe as fotos em alta resolução, em formato digital, prontas para baixar e compartilhar.\n\nValor: R$ 299,90 no Pix ou R$ 329,90 no cartão.\nBônus de portfólio: com autorização de uso das fotos no meu portfólio, você ganha 10 fotos a mais (total de 30 fotos tratadas).\n\nAdicionais opcionais:\n- Foto extra tratada: R$ 10,00 cada\n- Pessoa a mais: R$ 50,00 (ganha 5 fotos)\n- 30 minutos a mais: R$ 50,00 (ganha 5 fotos)"
+    ));
+    assert!(csv_text.contains(",in stock,new,299.90 BRL,https://tenorio.fot.br/#pacotes,"));
+    assert!(csv_text.contains(
+        "https://tenorio.fot.br/assets/img/portfolio/a01.webp,\"https://tenorio.fot.br/assets/img/portfolio/a03.webp,https://tenorio.fot.br/assets/img/portfolio/a09.webp\",Tenório Fotografias"
+    ));
 
-    assert!(lines[4].starts_with("foto-extra-tratada,Foto extra tratada,"));
-    assert!(lines[4].contains("10.00 BRL"));
-    assert!(lines[4].contains(TEST_META_IMAGE_URL));
-    assert!(lines[4].ends_with(",Tenório Fotografias"));
+    assert!(csv_text.contains(
+        "1 hora e meia · 1 pessoa · 35 fotos tratadas\n\nIndicado para quem quer mais respiro durante o ensaio, testar poses e ângulos diferentes e sair com uma seleção mais variada. Você não precisa saber posar: eu vou orientando a luz e os movimentos ao longo de toda a sessão.\n\nO tratamento cuida da luz, das cores reais e da textura natural da sua pele. Você recebe todas as fotos em alta resolução, em entrega digital.\n\nValor: R$ 449,90 no Pix ou R$ 499,90 no cartão.\nBônus de portfólio: com autorização de uso das fotos no meu portfólio, você ganha 10 fotos a mais (total de 45 fotos tratadas).\n\nAdicionais opcionais:\n- Foto extra tratada: R$ 10,00 cada\n- Pessoa a mais: R$ 50,00 (ganha 5 fotos)\n- 30 minutos a mais: R$ 50,00 (ganha 5 fotos)"
+    ));
+    assert!(csv_text.contains(",in stock,new,449.90 BRL,https://tenorio.fot.br/#pacotes,"));
+    assert!(csv_text.contains(
+        "https://tenorio.fot.br/assets/img/portfolio/a07.webp,\"https://tenorio.fot.br/assets/img/portfolio/a10.webp,https://tenorio.fot.br/assets/img/portfolio/a05.webp\",Tenório Fotografias"
+    ));
+
+    assert!(csv_text.contains(
+        "2 horas · 2 pessoas · 50 fotos tratadas\n\nFeito para duplas, formaturas, pequenas equipes ou para quem quer um ensaio completo sem olhar o relógio. A condução é tranquila do início ao fim, respeitando o jeito e o tempo de cada pessoa.\n\nO tratamento cuida da luz, das cores reais e da pele natural, sem artificialidade. A entrega é digital, em alta resolução, pronta para guardar e usar como quiser.\n\nValor: R$ 599,90 no Pix ou R$ 659,90 no cartão.\nBônus de portfólio: com autorização de uso das fotos no meu portfólio, você ganha 10 fotos a mais (total de 60 fotos tratadas).\n\nAdicionais opcionais:\n- Foto extra tratada: R$ 10,00 cada\n- Pessoa a mais: R$ 50,00 (ganha 5 fotos)\n- 30 minutos a mais: R$ 50,00 (ganha 5 fotos)"
+    ));
+    assert!(csv_text.contains(",in stock,new,599.90 BRL,https://tenorio.fot.br/#pacotes,"));
+    assert!(csv_text.contains(
+        "https://tenorio.fot.br/assets/img/portfolio/a11.webp,\"https://tenorio.fot.br/assets/img/portfolio/a12.webp,https://tenorio.fot.br/assets/img/portfolio/a06.webp,https://tenorio.fot.br/assets/img/portfolio/a08.webp\",Tenório Fotografias"
+    ));
 
     // 3. RBAC & CSRF enforcement on catalog writes and audit reads.
     // Unauthenticated -> 401
@@ -574,6 +603,21 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     assert_eq!(extra_val["version"], 3);
     assert_eq!(extra_val["extra_photo"]["price_cents"], 1_200);
 
+    // The Meta CSV description follows the extra photo price from catalog data.
+    let (csv3_status, _, csv3_text) = send_request(
+        app,
+        Method::GET,
+        PUBLIC_CATALOG_META_CSV_PATH,
+        None,
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(csv3_status, StatusCode::OK);
+    assert!(csv3_text.contains("- Foto extra tratada: R$ 12,00 cada"));
+    assert!(!csv3_text.contains("foto-extra-tratada"));
+
     let (prof_status, _, prof_text) = send_request(
         app,
         Method::PUT,
@@ -601,55 +645,42 @@ async fn in_memory_catalog_acceptance_flow() {
     let auth = Arc::new(InMemoryAuthStore::new());
     seed_auth_users(auth.as_ref()).await;
     let catalog = Arc::new(InMemoryCatalogStore::new());
-    let app = build_test_app(catalog, auth, Some(TEST_META_IMAGE_URL.to_string())).await;
+    let app = build_test_app(catalog, auth).await;
     run_catalog_flow_assertions(&app).await;
 }
 
 #[tokio::test]
-async fn meta_csv_fails_closed_without_valid_https_image_url() {
+async fn meta_csv_needs_no_image_configuration() {
+    // Package images are the fixed Pedro-approved portfolio photos in code,
+    // so the CSV serves with no CATALOG_META_IMAGE_URL configured at all.
     let auth = Arc::new(InMemoryAuthStore::new());
-    for invalid_url in [
+    let app = build_test_app(Arc::new(InMemoryCatalogStore::new()), auth).await;
+    let (status, _, body) = send_request(
+        &app,
+        Method::GET,
+        PUBLIC_CATALOG_META_CSV_PATH,
         None,
-        Some(String::new()),
-        Some("http://tenorio.fot.br/logo.png".to_string()),
-        Some("https://tenorio.fot.br/bad url.png".to_string()),
-        Some("/assets/img/logo.png".to_string()),
-    ] {
-        let app = build_test_app(
-            Arc::new(InMemoryCatalogStore::new()),
-            auth.clone(),
-            invalid_url,
-        )
-        .await;
-        let (status, _, body) = send_request(
-            &app,
-            Method::GET,
-            PUBLIC_CATALOG_META_CSV_PATH,
-            None,
-            false,
-            None,
-            None,
-        )
-        .await;
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-        let err_json: Value = serde_json::from_str(&body).expect("503 json error");
-        assert!(err_json["error"]
-            .as_str()
-            .unwrap_or_default()
-            .contains("CATALOG_META_IMAGE_URL"));
-    }
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body.lines()
+            .filter(|line| line.starts_with("pacote-"))
+            .count(),
+        3
+    );
+    assert!(body.contains("additional_image_link"));
+    assert!(!body.contains("foto-extra-tratada"));
 }
 
 #[tokio::test]
 async fn cors_stays_restricted_on_protected_routes_while_public_catalog_allows_non_credentialed_cors(
 ) {
     let auth = Arc::new(InMemoryAuthStore::new());
-    let app = build_test_app(
-        Arc::new(InMemoryCatalogStore::new()),
-        auth,
-        Some(TEST_META_IMAGE_URL.to_string()),
-    )
-    .await;
+    let app = build_test_app(Arc::new(InMemoryCatalogStore::new()), auth).await;
 
     // External origin on public catalog OPTIONS preflight -> allowed without credentials
     let (opt_status, opt_headers, _) = send_request(
@@ -717,12 +748,7 @@ async fn postgres_catalog_flow() {
     let auth_store = Arc::new(PgAuthStore::new(pool.clone()));
     seed_auth_users(auth_store.as_ref()).await;
 
-    let app = build_test_app(
-        Arc::new(catalog_store.clone()),
-        auth_store,
-        Some(TEST_META_IMAGE_URL.to_string()),
-    )
-    .await;
+    let app = build_test_app(Arc::new(catalog_store.clone()), auth_store).await;
     run_catalog_flow_assertions(&app).await;
 
     // Seed idempotency check: re-running ensure_seeded() after owner edits MUST NOT overwrite edits or duplicate rows.
