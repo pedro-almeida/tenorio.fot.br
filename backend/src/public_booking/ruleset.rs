@@ -3,7 +3,7 @@
 [EN-GB]: Dynamic ruleset for packages, add-ons, children, groups, travel distance, portfolio bonus, discount codes, and Clause 11 (cancellation, rescheduling, reciprocity, and exceptions).
 [AI-CTX]:
 @llm-context: Pure integer-cent domain ruleset at backend/src/public_booking/ruleset.rs based on Pedro's closed decisions.
-@llm-invariant: Internal ruleset only (never modifies storefront prices without explicit approval); 50% deposit recalculated after valid discount; zero 30% deposit; zero Fortaleza venue; zero equivalent substitute photographer promise; all PII redacted in Debug.
+@llm-invariant: Storefront prices published with Pedro explicit approval on 2026-12-23; 50% deposit recalculated after valid discount; zero 30% deposit; zero Fortaleza venue; zero equivalent substitute photographer promise; all PII redacted in Debug.
 @llm-workflow: Feeds pre-signature quotes and Ajustado 6 + Clause 11 contract rendering.
 */
 
@@ -48,6 +48,7 @@ pub fn is_linktree_eligible(code: PackageCode) -> bool {
 pub struct PackageSpec {
     pub package_code: PackageCode,
     pub base_pix_cents: i64,
+    pub base_card_cents: i64,
     pub base_photos: i32,
     pub portfolio_bonus_photos: i32,
     pub included_people: usize,
@@ -65,6 +66,7 @@ pub fn package_spec(code: PackageCode) -> PackageSpec {
         PackageCode::Essencial => PackageSpec {
             package_code: code,
             base_pix_cents: 29_990,
+            base_card_cents: 32_990,
             base_photos: 20,
             portfolio_bonus_photos: PORTFOLIO_BONUS_PHOTOS,
             included_people: 1,
@@ -73,6 +75,7 @@ pub fn package_spec(code: PackageCode) -> PackageSpec {
         PackageCode::Completo => PackageSpec {
             package_code: code,
             base_pix_cents: 44_990,
+            base_card_cents: 49_990,
             base_photos: 35,
             portfolio_bonus_photos: PORTFOLIO_BONUS_PHOTOS,
             included_people: 1,
@@ -81,6 +84,7 @@ pub fn package_spec(code: PackageCode) -> PackageSpec {
         PackageCode::Premium => PackageSpec {
             package_code: code,
             base_pix_cents: 59_990,
+            base_card_cents: 65_990,
             base_photos: 50,
             portfolio_bonus_photos: PORTFOLIO_BONUS_PHOTOS,
             included_people: 2,

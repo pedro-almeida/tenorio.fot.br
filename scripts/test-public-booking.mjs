@@ -154,8 +154,8 @@ const serverConfigPayload = {
   extra_photo_cents: 1000,
   packages: [
     { package_code: 'essencial', item_id: 'pacote-essencial', name: 'Essencial', treated_photos: 20, pix_price_cents: 29990, card_price_cents: 32990, deposit_card_base_cents: 16495 },
-    { package_code: 'completo', item_id: 'pacote-completo', name: 'Completo', treated_photos: 35, pix_price_cents: 39990, card_price_cents: 43990, deposit_card_base_cents: 21995 },
-    { package_code: 'premium', item_id: 'pacote-premium', name: 'Premium', treated_photos: 50, pix_price_cents: 49990, card_price_cents: 54990, deposit_card_base_cents: 27495 }
+    { package_code: 'completo', item_id: 'pacote-completo', name: 'Completo', treated_photos: 35, pix_price_cents: 44990, card_price_cents: 49990, deposit_card_base_cents: 24995 },
+    { package_code: 'premium', item_id: 'pacote-premium', name: 'Premium', treated_photos: 50, pix_price_cents: 59990, card_price_cents: 65990, deposit_card_base_cents: 32995 }
   ]
 };
 const flagOffRes = await publicBooking.loadBookingConfig(

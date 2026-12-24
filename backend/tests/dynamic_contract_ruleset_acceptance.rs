@@ -289,36 +289,39 @@ fn t06_packages_addons_and_delay_tolerance() {
     assert_eq!(
         (
             ess.base_pix_cents,
+            ess.base_card_cents,
             ess.base_photos,
             ess.photos_with_portfolio_bonus(),
             ess.included_people,
             ess.base_duration_minutes
         ),
-        (29_990, 20, 30, 1, 60)
+        (29_990, 32_990, 20, 30, 1, 60)
     );
 
     let com = package_spec(PackageCode::Completo);
     assert_eq!(
         (
             com.base_pix_cents,
+            com.base_card_cents,
             com.base_photos,
             com.photos_with_portfolio_bonus(),
             com.included_people,
             com.base_duration_minutes
         ),
-        (44_990, 35, 45, 1, 90)
+        (44_990, 49_990, 35, 45, 1, 90)
     );
 
     let pre = package_spec(PackageCode::Premium);
     assert_eq!(
         (
             pre.base_pix_cents,
+            pre.base_card_cents,
             pre.base_photos,
             pre.photos_with_portfolio_bonus(),
             pre.included_people,
             pre.base_duration_minutes
         ),
-        (59_990, 50, 60, 2, 120)
+        (59_990, 65_990, 50, 60, 2, 120)
     );
 
     assert_eq!(STANDALONE_EXTRA_PHOTO_CENTS, 1_000);
