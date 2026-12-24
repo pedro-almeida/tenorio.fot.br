@@ -3,7 +3,7 @@
 [EN-GB]: Axum HTTP routes for public catalog reads (JSON and Meta CSV) and owner-only protected writes and audit history.
 [AI-CTX]:
 @llm-context: Catalog HTTP routing layer at backend/src/catalog/routes.rs.
-@llm-invariant: Public routes require no cookie, gallery token, or CSRF header and return short cache headers plus versioned ETag; Meta CSV fails closed with 503 if CATALOG_META_IMAGE_URL is unset or invalid.
+@llm-invariant: Public routes require no cookie, gallery token, or CSRF header and return short cache headers plus versioned ETag; Meta CSV lists only the 3 packages with fixed Pedro-approved portfolio photos, no image configuration needed.
 @llm-security: Protected write and audit endpoints require authenticated owner role (401 unauthenticated, 403 member/viewer or missing CSRF header).
 */
 
@@ -64,9 +64,8 @@ async fn get_public_catalog(
 }
 
 async fn get_public_catalog_meta_csv(State(state): State<AppState>) -> Result<Response, ApiError> {
-    let image_url = state.catalog_config.validated_meta_image_url()?;
     let catalog = state.catalog.get_public_catalog().await?;
-    let csv_body = render_meta_catalog_csv(&catalog, image_url);
+    let csv_body = render_meta_catalog_csv(&catalog);
 
     let mut headers = HeaderMap::new();
     headers.insert(
