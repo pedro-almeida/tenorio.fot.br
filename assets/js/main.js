@@ -251,6 +251,13 @@
   }
 
   var KNOWN_PACKAGE_IDS = ['pacote-essencial', 'pacote-completo', 'pacote-premium'];
+  // Approved table published 2026-12-23. A stale catalog response below these
+  // floors must never overwrite the front fallback with old prices.
+  var MINIMUM_APPROVED_PRICES = {
+    'pacote-essencial': { pix: 29990, card: 32990 },
+    'pacote-completo': { pix: 44990, card: 49990 },
+    'pacote-premium': { pix: 59990, card: 65990 }
+  };
   var EXTRA_PHOTO_ID = 'foto-extra-tratada';
   function formatCentsBrl(cents) {
     if (typeof cents !== 'number' || !Number.isInteger(cents) || cents <= 0) return null;
@@ -270,6 +277,8 @@
       if (KNOWN_PACKAGE_IDS.indexOf(pkg.item_id) === -1 || packageMap[pkg.item_id]) return null;
       var name = typeof pkg.name === 'string' ? pkg.name.trim() : '';
       if (!name || !isNonNegativeInt(pkg.treated_photos) || !isPositiveInt(pkg.pix_price_cents) || !isPositiveInt(pkg.card_price_cents)) return null;
+      var floor = MINIMUM_APPROVED_PRICES[pkg.item_id];
+      if (pkg.pix_price_cents < floor.pix || pkg.card_price_cents < floor.card) return null;
       packageMap[pkg.item_id] = { item_id: pkg.item_id, name: name, treated_photos: pkg.treated_photos, pix_price_cents: pkg.pix_price_cents, card_price_cents: pkg.card_price_cents };
     }
     for (var j = 0; j < KNOWN_PACKAGE_IDS.length; j += 1) if (!packageMap[KNOWN_PACKAGE_IDS[j]]) return null;
