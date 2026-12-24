@@ -291,14 +291,14 @@ async fn server_pricing_ignores_tampered_client_amounts_and_uses_50_percent_card
             "completo",
             44_990i64,
             49_990i64,
-            21_995i64,
+            24_995i64,
             "2027-01-11T10:00:00Z",
         ),
         (
             "premium",
             59_990i64,
             65_990i64,
-            27_495i64,
+            32_995i64,
             "2027-01-12T10:00:00Z",
         ),
     ];
@@ -345,8 +345,8 @@ async fn server_pricing_ignores_tampered_client_amounts_and_uses_50_percent_card
     let checkouts = harness.pay_mock.recorded_checkouts();
     assert_eq!(checkouts.len(), 3);
     assert_eq!(checkouts[0].deposit_amount_cents, 16_495);
-    assert_eq!(checkouts[1].deposit_amount_cents, 21_995);
-    assert_eq!(checkouts[2].deposit_amount_cents, 27_495);
+    assert_eq!(checkouts[1].deposit_amount_cents, 24_995);
+    assert_eq!(checkouts[2].deposit_amount_cents, 32_995);
 
     // Also verify InfinitePayAdapter JSON body builder sets single_payment=true, valid_until, and options.discounts.pix.
     let adapter = InfinitePayAdapter::from_config(harness.service.config()).expect("build adapter");
@@ -865,8 +865,8 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
             success: true,
             paid: true,
             order_nsu: Some(ooo_nsu.clone()),
-            amount_cents: 21_995,
-            paid_amount_cents: 21_995,
+            amount_cents: 24_995,
+            paid_amount_cents: 24_995,
             installments: Some(1),
             capture_method: DepositCaptureMethod::Pix,
             receipt_url: None,
@@ -1047,8 +1047,8 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
             success: true,
             paid: true,
             order_nsu: Some(exp_nsu.clone()),
-            amount_cents: 27_495,
-            paid_amount_cents: 27_495,
+            amount_cents: 32_995,
+            paid_amount_cents: 32_995,
             installments: Some(1),
             capture_method: DepositCaptureMethod::Pix,
             receipt_url: None,
@@ -1535,8 +1535,8 @@ async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
             success: true,
             paid: true,
             order_nsu: Some(race_nsu.clone()),
-            amount_cents: 21_995,
-            paid_amount_cents: 21_995,
+            amount_cents: 24_995,
+            paid_amount_cents: 24_995,
             installments: Some(1),
             capture_method: DepositCaptureMethod::Pix,
             receipt_url: None,
