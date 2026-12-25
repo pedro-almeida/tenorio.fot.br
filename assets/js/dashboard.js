@@ -1122,7 +1122,7 @@
             await refreshAll();
           }
         } catch (err) {
-          setAuthUiState(null, err && err.message ? err.message : 'Falha ao autenticar.');
+          setAuthUiState(null, formatFriendlyErrorPtBr(err));
         }
       });
     }
@@ -2536,6 +2536,26 @@
     return { valid: true, missingBefore: null, error: '' };
   }
 
+  function formatFriendlyErrorPtBr(err) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    if (status === 401) {
+      return 'Usuário ou senha inválidos, ou sessão expirada. Entre novamente.';
+    }
+    if (status === 403) {
+      return 'Você não tem permissão para realizar esta ação.';
+    }
+    if (status === 404) {
+      return 'O recurso solicitado não foi encontrado.';
+    }
+    if (status === 409) {
+      return 'Não foi possível concluir a ação porque há um conflito com os dados atuais.';
+    }
+    if (status === 429) {
+      return 'Muitas tentativas em sequência. Aguarde alguns minutos e tente novamente.';
+    }
+    return 'Não foi possível concluir a operação agora. Tente novamente em instantes.';
+  }
+
   return {
     JOB_STATES,
     JOB_STATE_LABELS,
@@ -2579,6 +2599,7 @@
     canPerformAdminAction,
     createPostponeFallbackDraft,
     validateSocialDraftStepOrder,
+    formatFriendlyErrorPtBr,
     createDashboardApiClient,
     createDashboardStore,
     initDashboardPage

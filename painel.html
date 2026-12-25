@@ -40,6 +40,8 @@
         <a class="nav-link nav-link-secondary" href="index.html">Site principal</a>
         <a class="nav-link" href="#secao-jobs">Trabalhos</a>
         <a class="nav-link" href="#secao-booking">Reservas</a>
+        <a class="nav-link" href="#secao-catalogo">Catálogo e preços</a>
+        <a class="nav-link" href="#secao-galerias">Galerias</a>
         <a class="nav-link nav-cta" href="#secao-social-drafts">Rascunhos</a>
       </nav>
     </div>
@@ -50,29 +52,28 @@
       <div class="container">
         <div class="studio-intro-grid">
           <div class="section-header">
-            <p class="kicker">Acesso Tailscale · Fotografia apenas</p>
-            <h1 id="painel-titulo">Painel operacional de fotografia</h1>
+            <p class="kicker">Tenório Fotografia · Acesso privado</p>
+            <h1 id="painel-titulo">Painel de fotografia</h1>
             <p class="section-lead">
-              Acompanhamento dos trabalhos fotográficos (<strong>Svitanok</strong>), reservas (<strong>Mistse</strong>) e rascunhos sociais em fila manual assistida. Requisições sempre na mesma origem com data e mês atuais automáticos.
+              Acompanhamento de trabalhos, reservas, catálogo e preços, galerias de seleção e rascunhos sociais em fila manual assistida.
             </p>
           </div>
 
-          <form class="dashboard-config-form" id="dashboard-config-form" novalidate>
+          <form class="dashboard-config-form" id="dashboard-config-form" hidden novalidate>
             <div class="dashboard-config-actions">
-              <button class="btn btn-primary" id="btn-refresh-all" type="submit">Atualizar painel</button>
               <p class="health-indicator" id="health-status" role="status" aria-live="polite">
-                Verificando sessão e servidor.
+                Verificando sessão.
               </p>
             </div>
           </form>
         </div>
         <div class="auth-section" id="auth-section" aria-labelledby="auth-titulo">
-          <h2 id="auth-titulo" class="auth-title">Autenticação local</h2>
-          <p class="panel-meta">Entre com sua conta local para acessar o painel operacional.</p>
+          <h2 id="auth-titulo" class="auth-title">Entrar no painel</h2>
+          <p class="panel-meta">Informe usuário e senha para acessar o painel de fotografia.</p>
           <form class="panel-write-form auth-login-form" id="login-form" novalidate>
             <div class="form-field">
               <label for="login-username">Usuário</label>
-              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="usuario-local" required>
+              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="Seu usuário" required>
             </div>
             <div class="form-field">
               <label for="login-password">Senha</label>
@@ -93,7 +94,7 @@
         </div>
 
         <p class="tailscale-guard-notice" id="tailscale-guard-notice" role="status" aria-live="polite">
-          Verificação local de Tailscale/sessão no navegador é apenas defesa em profundidade; a restrição real de acesso deve ser aplicada no proxy reverso ou firewall.
+          Verificação de Tailscale e sessão no navegador é apenas defesa em profundidade; a restrição real de acesso ocorre no proxy reverso ou firewall.
         </p>
       </div>
     </section>
@@ -563,14 +564,48 @@
       </div>
     </section>
 
-    <section class="section panel-section-alt" id="secao-social-drafts" aria-labelledby="social-drafts-titulo">
+    <section class="section" id="secao-catalogo" aria-labelledby="catalogo-titulo">
       <div class="container">
         <div class="panel-toolbar">
           <div>
-            <p class="kicker">Postpone (fallback manual) · Auto-publicação desativada</p>
-            <h2 id="social-drafts-titulo">Rascunhos sociais e fila manual assistida</h2>
+            <p class="kicker">Pacotes e valores</p>
+            <h2 id="catalogo-titulo">Catálogo e preços</h2>
             <p class="panel-meta">
-              Preparação local sem envio automático. Contas isoladas: <strong>@tenorio.fot.br</strong> (somente entrada), <strong>@espectroipe</strong>, <strong>@loading.psi</strong> e <strong>@inhain_pedro</strong>.
+              Consulta pública em <code>/api/publico/catalogo</code>. Alterações de itens, perfil e auditoria são exclusivas do proprietário.
+            </p>
+          </div>
+          <div class="panel-controls">
+            <a class="btn" href="index.html#pacotes">Ver pacotes no site</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section panel-section-alt" id="secao-galerias" aria-labelledby="galerias-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Seleção de fotos</p>
+            <h2 id="galerias-titulo">Galerias</h2>
+            <p class="panel-meta">
+              Acesso do cliente protegido por token individual com validade definida e opção de revogação.
+            </p>
+          </div>
+          <div class="panel-controls">
+            <a class="btn" href="galeria.html">Abrir galeria de seleção</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="secao-social-drafts" aria-labelledby="social-drafts-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Fila manual assistida · Publicação automática desativada</p>
+            <h2 id="social-drafts-titulo">Rascunhos sociais</h2>
+            <p class="panel-meta">
+              Preparação sem envio automático. Contas isoladas: <strong>@tenorio.fot.br</strong> (somente entrada), <strong>@espectroipe</strong>, <strong>@loading.psi</strong> e <strong>@inhain_pedro</strong>.
             </p>
           </div>
         </div>
@@ -589,12 +624,12 @@
           </div>
 
           <div class="form-field">
-            <label for="social-draft-text">Texto / legenda (rascunho local)</label>
+            <label for="social-draft-text">Texto / legenda</label>
             <input
               id="social-draft-text"
               name="text"
               type="text"
-              placeholder="Texto do rascunho (sem dados pessoais)"
+              placeholder="Escreva a legenda do rascunho"
               required
             >
           </div>
@@ -650,9 +685,9 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p class="footer-note">
-        Tenório Fotografias — Painel operacional local (dados sintéticos apenas).
+        Tenório Fotografia — Painel privado de fotografia.
         <a href="index.html">Site principal</a> ·
-        <a href="galeria.html">Galeria de seleção</a>.
+        <a href="galeria.html">Galerias</a>.
       </p>
     </div>
   </footer>
