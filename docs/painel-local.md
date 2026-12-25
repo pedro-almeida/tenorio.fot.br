@@ -188,4 +188,13 @@ sudo systemctl restart tenorio-projeto
 - Do **not** add a live `POSTPONE_API_TOKEN` or enable live GraphQL calls until Pedro explicitly confirms in writing that the Postpone plan supports GraphQL API.
 - Until then, `POST /api/v1/postpone/draft` degrades cleanly to `MANUAL_ASSISTED_QUEUE` with `auto_publish: false`.
 
+### 6. Same-Origin Reverse Proxy Checklist (Code Alone Cannot Resolve)
+
+- [ ] Forward `/api/` (all `/api/v1/*` admin endpoints) on the **same origin** as `painel.html` to `http://127.0.0.1:8091`, keeping `espectroipe.com.br/projeto` strictly on public `GET` routes.
+- [ ] Preserve `Cookie`, `Set-Cookie`, `X-Requested-With`, `Host`, and `X-Forwarded-Proto` headers so `tenorio_session` (`HttpOnly; SameSite=Lax`) and CSRF checks work cleanly.
+- [ ] Bind the admin server block strictly to the Tailscale interface (`<TAILSCALE_IP>` / `<TAILSCALE_HOST>`) with `allow 100.64.0.0/10; deny all;`.
+- [ ] Confirm `/health` returns `200 OK` on the same Tailscale origin before signing in.
+- [ ] Do **not** alter DNS or enable public admin links.
+
+
 

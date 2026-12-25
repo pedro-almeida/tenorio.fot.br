@@ -1088,11 +1088,24 @@ assert.strictEqual(
 for (const removedId of ['api-base-url', 'dashboard-date', 'dashboard-month']) {
   assert.ok(!dashboardHtml.includes(`id="${removedId}"`), `painel.html must not expose #${removedId}`);
 }
-for (const hiddenId of ['overview-study', 'overview-finance', 'secao-study', 'secao-finance']) {
+for (const hiddenId of ['overview-study', 'overview-finance', 'secao-study', 'secao-finance', 'dashboard-config-form']) {
   const re = new RegExp(`id="${hiddenId}"[^>]*\\bhidden\\b`);
   assert.ok(re.test(dashboardHtml), `painel.html must hide #${hiddenId}`);
 }
+for (const visibleId of ['secao-catalogo', 'secao-galerias', 'secao-social-drafts']) {
+  assert.ok(dashboardHtml.includes(`id="${visibleId}"`), `painel.html must define #${visibleId}`);
+}
+assert.ok(!dashboardHtml.includes('id="btn-refresh-all"'), 'painel.html must not show Atualizar painel button');
+
+const { formatFriendlyErrorPtBr } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+for (const status of [401, 403, 404, 409, 429, 500]) {
+  const msg = formatFriendlyErrorPtBr({ status, message: `raw HTTP ${status}` });
+  assert.ok(!/HTTP\s*\d{3}/i.test(msg), `friendly error for ${status} must not contain raw HTTP code`);
+}
+assert.ok(dashboardJs.includes('social-draft-form'), 'dashboard.js must wire #social-draft-form');
+assert.ok(dashboardJs.includes('MANUAL_ASSISTED_QUEUE'), 'dashboard.js must enforce MANUAL_ASSISTED_QUEUE');
+assert.ok(!/autoPublish\s*:\s*true/.test(stripJsComments(dashboardJs)), 'dashboard.js must never enable autoPublish');
 
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, photography-only UI simplification, and 400/404/409 error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, and friendly error handling verified.'
 );
