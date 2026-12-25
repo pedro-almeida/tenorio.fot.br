@@ -2371,6 +2371,132 @@
     renderFinance();
   }
 
+  /*
+  [PT-BR]: Helpers puros de guarda Tailscale/sessão (defesa em profundidade no navegador apenas; a aplicação real do Tailscale deve ocorrer no proxy reverso/firewall).
+  [EN-GB]: Pure Tailscale/session guard helpers (browser defense-in-depth only; real Tailscale enforcement must sit at the reverse proxy/firewall).
+  [AI-CTX]:
+  @llm-context: Non-breaking access guard helpers in assets/js/dashboard.js.
+  @llm-invariant: Browser checks are defense-in-depth only and never replace reverse proxy/firewall or server-side HttpOnly session/RBAC enforcement.
+  @llm-security: Recognizes loopback, *.ts.net MagicDNS, and 100.64.0.0/10 CGNAT Tailscale hosts without embedding secrets.
+  */
+  function isLocalOrTailscaleHost(hostname) {
+    const raw = String(hostname || '').trim().toLowerCase();
+    if (!raw) {
+      return false;
+    }
+    const clean = raw.replace(/^\[|\]$/g, '');
+    if (clean === 'localhost' || clean === '127.0.0.1' || clean === '::1') {
+      return true;
+    }
+    if (clean.endsWith('.ts.net')) {
+      return true;
+    }
+    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(clean);
+    if (ipv4) {
+      const a = Number(ipv4[1]);
+      const b = Number(ipv4[2]);
+      const c = Number(ipv4[3]);
+      const d = Number(ipv4[4]);
+      if (a <= 255 && b <= 255 && c <= 255 && d <= 255) {
+        return a === 100 && b >= 64 && b <= 127;
+      }
+    }
+    return false;
+  }
+
+  function evaluateAdminAccessGuard(options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const hostAllowed = isLocalOrTailscaleHost(opts.hostname);
+    const hasSession = Boolean(opts.user && opts.user.username);
+    const enforcementNote = 'Defense-in-depth only; real Tailscale enforcement must sit at reverse proxy/firewall.';
+    if (!hostAllowed) {
+      return {
+        allowed: false,
+        reason: 'non_tailscale_host',
+        hostAllowed: false,
+        hasSession,
+        enforcementNote
+      };
+    }
+    if (!hasSession) {
+      return {
+        allowed: false,
+        reason: 'missing_session',
+        hostAllowed: true,
+        hasSession: false,
+        enforcementNote
+      };
+    }
+    return {
+      allowed: true,
+      reason: 'ok',
+      hostAllowed: true,
+      hasSession: true,
+      enforcementNote
+    };
+  }
+
+  const ROLE_LABELS_PT_BR = {
+    owner: 'Proprietário',
+    member: 'Membro',
+    viewer: 'Visualizador'
+  };
+
+  function formatRoleLabelPtBr(role) {
+    const key = String(role || '').trim().toLowerCase();
+    return ROLE_LABELS_PT_BR[key] || 'Não identificado';
+  }
+
+  function canPerformAdminAction(role, scope, action) {
+    const r = String(role || '').trim().toLowerCase();
+    const s = String(scope || '').trim().toLowerCase();
+    const a = String(action || 'read').trim().toLowerCase();
+    if (r !== 'owner' && r !== 'member' && r !== 'viewer') {
+      return false;
+    }
+    if (s === 'users' || s === 'catalog' || s === 'audit') {
+      return r === 'owner';
+    }
+    if (s === 'jobs' || s === 'booking') {
+      if (a === 'read') {
+        return true;
+      }
+      return r === 'owner' || r === 'member';
+    }
+    return false;
+  }
+
+  /*
+  [PT-BR]: Fila manual assistida de fallback para o Postpone (auto-publicação desativada; contas isoladas; ordem de aprovação fixa).
+  [EN-GB]: Manual-assisted Postpone fallback draft queue helper (auto-publish hard-disabled; isolated accounts; fixed approval order).
+  [AI-CTX]:
+  @llm-context: Postpone fallback draft helper in assets/js/dashboard.js (zero API tokens in frontend).
+  @llm-invariant: @tenorio.fot.br is inbound-only; approval order is always image -> text -> account -> schedule; autoPublish is always false.
+  */
+  const POSTPONE_ACCOUNTS = Object.freeze([
+    '@tenorio.fot.br',
+    '@espectroipe',
+    '@loading.psi',
+    '@inhain_pedro'
+  ]);
+  const POSTPONE_APPROVAL_ORDER = Object.freeze(['image', 'text', 'account', 'schedule']);
+
+  function createPostponeFallbackDraft(input) {
+    const src = input && typeof input === 'object' ? input : {};
+    const account = String(src.account || '').trim().toLowerCase();
+    const allowed = POSTPONE_ACCOUNTS.includes(account);
+    const inboundOnly = account === '@tenorio.fot.br';
+    return {
+      account: allowed ? account : '',
+      inboundOnly,
+      approvedOrder: POSTPONE_APPROVAL_ORDER.slice(),
+      publishMode: 'MANUAL_ASSISTED_QUEUE',
+      autoPublish: false,
+      apiFallback: true,
+      validAccount: allowed
+    };
+  }
+
   return {
     JOB_STATES,
     JOB_STATE_LABELS,
@@ -2381,6 +2507,9 @@
     FINANCE_CATEGORY_KIND_LABELS,
     FINANCE_ACCOUNT_TYPES,
     FINANCE_ACCOUNT_TYPE_LABELS,
+    ROLE_LABELS_PT_BR,
+    POSTPONE_ACCOUNTS,
+    POSTPONE_APPROVAL_ORDER,
     formatCentsBrl,
     parseBrlToCents,
     filterCategoriesByKind,
@@ -2405,6 +2534,11 @@
     formatFinanceSetupError,
     formatFinanceActionSuccess,
     formatFinanceActionError,
+    isLocalOrTailscaleHost,
+    evaluateAdminAccessGuard,
+    formatRoleLabelPtBr,
+    canPerformAdminAction,
+    createPostponeFallbackDraft,
     createDashboardApiClient,
     createDashboardStore,
     initDashboardPage

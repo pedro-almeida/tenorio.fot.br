@@ -85,3 +85,10 @@ node scripts/test-dashboard.mjs
 ```
 
 All three run with zero external npm dependencies.
+
+## Tailscale, RBAC & Postpone Fallback Caveats
+
+- **Defense-in-depth only:** Browser helpers [`isLocalOrTailscaleHost`](../assets/js/dashboard.js) and [`evaluateAdminAccessGuard`](../assets/js/dashboard.js) recognize loopback (`localhost`, `127.0.0.1`, `::1`), `*.ts.net` MagicDNS, and `100.64.0.0/10` CGNAT IPv4 addresses. They are defense-in-depth only; real Tailscale enforcement **must** sit at the reverse proxy/firewall, and real auth/RBAC remains enforced server-side by `backend/src/auth/middleware.rs`.
+- **RBAC helper parity:** `canPerformAdminAction` and `formatRoleLabelPtBr` mirror backend rules (`owner`-only for `users`, `catalog`, and `audit`; `owner`/`member` write and `viewer` read-only for `jobs` and `booking`).
+- **Postpone manual-assisted draft queue:** `POSTPONE_ENABLED=false` and `POSTPONE_AUTO_PUBLISH=false` default OFF in `.env.example` (tokens are env-var only, never in frontend/repo). `createPostponeFallbackDraft` enforces isolated accounts (`@tenorio.fot.br` inbound-only, `@espectroipe`, `@loading.psi`, `@inhain_pedro`), fixed approval order (`image -> text -> account -> schedule`), `publishMode: "MANUAL_ASSISTED_QUEUE"`, and `autoPublish: false`.
+
