@@ -92,3 +92,100 @@ All three run with zero external npm dependencies.
 - **RBAC helper parity:** `canPerformAdminAction` and `formatRoleLabelPtBr` mirror backend rules (`owner`-only for `users`, `catalog`, and `audit`; `owner`/`member` write and `viewer` read-only for `jobs` and `booking`).
 - **Postpone manual-assisted draft queue:** `POSTPONE_ENABLED=false` and `POSTPONE_AUTO_PUBLISH=false` default OFF in `.env.example` (tokens are env-var only, never in frontend/repo). `createPostponeFallbackDraft` enforces isolated accounts (`@tenorio.fot.br` inbound-only, `@espectroipe`, `@loading.psi`, `@inhain_pedro`), fixed approval order (`image -> text -> account -> schedule`), `publishMode: "MANUAL_ASSISTED_QUEUE"`, and `autoPublish: false`.
 
+## Controlled VPS Tailscale-Only Deployment Runbook
+
+> **Execution boundary:** Run manually over SSH as `obi-two` (`sudo` password typed by Pedro). Do **not** alter DNS records, do **not** expose `painel.html` or `/api/v1/*` on the public vhost (`espectroipe.com.br/projeto`, which must stay public `GET` only), and do **not** enable `POSTPONE_ENABLED` until Pedro confirms the Postpone plan supports GraphQL API.
+
+### Verified Environment Facts (No Secrets)
+- Systemd service: `tenorio-projeto`
+- Backend bind address: `127.0.0.1:8091`
+- Repo clone: `/opt/tenorio-projeto`
+- Environment file: `/etc/tenorio-projeto.env` (mode `600`)
+- Public Nginx vhost: `espectroipe.com.br/projeto` (public `GET` routes only)
+- PostgreSQL database: `tenorio_projeto`
+- Operator user: `obi-two` (`sudo` with password typed by Pedro)
+
+### 1. Mandatory Pre-Deploy Backup (Before Any Restart or Deploy)
+
+```bash
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+BACKUP_DIR="/var/backups/tenorio-projeto/${STAMP}"
+sudo install -d -m 700 "${BACKUP_DIR}"
+
+# PostgreSQL full dump
+sudo -u postgres pg_dump -Fc tenorio_projeto | sudo tee "${BACKUP_DIR}/tenorio_projeto.dump" > /dev/null
+
+# Env file (preserve mode 600) and current binary/repo metadata
+sudo cp -a /etc/tenorio-projeto.env "${BACKUP_DIR}/tenorio-projeto.env"
+sudo chmod 600 "${BACKUP_DIR}/tenorio-projeto.env"
+git -C /opt/tenorio-projeto rev-parse HEAD | sudo tee "${BACKUP_DIR}/git-head.txt" > /dev/null
+sudo cp -a /opt/tenorio-projeto/backend/target/release/tenorio-zorya-backend "${BACKUP_DIR}/tenorio-zorya-backend" 2>/dev/null || true
+```
+
+### 2. Tailscale-Only Nginx Server Block (Admin UI + Admin API)
+
+Keep `espectroipe.com.br/projeto` strictly on public `GET` routes. Bind the admin block **only** to `<TAILSCALE_IP>` (replace `<TAILSCALE_IP>` and `<TAILSCALE_HOST>` locally on the VPS; never commit real IPs or tokens):
+
+```nginx
+server {
+    listen <TAILSCALE_IP>:8443 ssl;
+    server_name <TAILSCALE_HOST>;
+
+    # Restrict strictly to Tailscale CGNAT range in addition to interface bind
+    allow 100.64.0.0/10;
+    deny all;
+
+    root /opt/tenorio-projeto;
+    index painel.html;
+
+    location = /painel.html {
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        try_files $uri =404;
+    }
+
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    location /api/v1/ {
+        proxy_pass http://127.0.0.1:8091;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /health {
+        proxy_pass http://127.0.0.1:8091/health;
+    }
+}
+```
+
+### 3. Controlled Reload & Verification
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+sudo systemctl restart tenorio-projeto
+sudo systemctl status tenorio-projeto --no-pager
+curl -fsS http://127.0.0.1:8091/health
+```
+
+### 4. Rollback Steps
+
+```bash
+# Restore previous binary and env file from ${BACKUP_DIR}, then restart
+sudo cp -a "${BACKUP_DIR}/tenorio-projeto.env" /etc/tenorio-projeto.env
+sudo chmod 600 /etc/tenorio-projeto.env
+sudo cp -a "${BACKUP_DIR}/tenorio-zorya-backend" /opt/tenorio-projeto/backend/target/release/tenorio-zorya-backend 2>/dev/null || true
+sudo systemctl restart tenorio-projeto
+# Database restore (only if migrations/data must be reverted)
+# sudo -u postgres pg_restore --clean --if-exists -d tenorio_projeto "${BACKUP_DIR}/tenorio_projeto.dump"
+```
+
+### 5. Explicit Postpone API Activation Gate
+
+- Keep `POSTPONE_ENABLED=false` and `POSTPONE_AUTO_PUBLISH=false` in `/etc/tenorio-projeto.env`.
+- Do **not** add a live `POSTPONE_API_TOKEN` or enable live GraphQL calls until Pedro explicitly confirms in writing that the Postpone plan supports GraphQL API.
+- Until then, `POST /api/v1/postpone/draft` degrades cleanly to `MANUAL_ASSISTED_QUEUE` with `auto_publish: false`.
+
+

@@ -124,6 +124,10 @@
           <p class="session-user-label" id="session-user-label" role="status" aria-live="polite"></p>
           <button class="btn" id="btn-logout" type="button" hidden>Sair</button>
         </div>
+
+        <p class="tailscale-guard-notice" id="tailscale-guard-notice" role="status" aria-live="polite">
+          Verificação local de Tailscale/sessão no navegador é apenas defesa em profundidade; a restrição real de acesso deve ser aplicada no proxy reverso ou firewall.
+        </p>
       </div>
     </section>
 
@@ -589,6 +593,88 @@
         </div>
 
         <div class="finance-content" id="finance-content" hidden></div>
+      </div>
+    </section>
+
+    <section class="section panel-section-alt" id="secao-social-drafts" aria-labelledby="social-drafts-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Postpone (fallback manual) · Auto-publicação desativada</p>
+            <h2 id="social-drafts-titulo">Rascunhos sociais e fila manual assistida</h2>
+            <p class="panel-meta">
+              Preparação local sem envio automático. Contas isoladas: <strong>@tenorio.fot.br</strong> (somente entrada), <strong>@espectroipe</strong>, <strong>@loading.psi</strong> e <strong>@inhain_pedro</strong>.
+            </p>
+          </div>
+        </div>
+
+        <form class="panel-write-form" id="social-draft-form" novalidate>
+          <p class="panel-write-form-title">Novo rascunho na fila manual</p>
+
+          <div class="form-field">
+            <label for="social-draft-account">Conta de destino</label>
+            <select id="social-draft-account" name="account" required>
+              <option value="@tenorio.fot.br">@tenorio.fot.br (somente entrada)</option>
+              <option value="@espectroipe">@espectroipe</option>
+              <option value="@loading.psi">@loading.psi</option>
+              <option value="@inhain_pedro">@inhain_pedro</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="social-draft-text">Texto / legenda (rascunho local)</label>
+            <input
+              id="social-draft-text"
+              name="text"
+              type="text"
+              placeholder="Texto do rascunho (sem dados pessoais)"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="social-draft-schedule">Previsão de agenda (opcional)</label>
+            <input
+              id="social-draft-schedule"
+              name="schedule"
+              type="datetime-local"
+            >
+          </div>
+
+          <fieldset class="social-approval-steps">
+            <legend>Ordem obrigatória de aprovação</legend>
+            <label class="social-approval-step" for="social-approve-image">
+              <input id="social-approve-image" type="checkbox">
+              <span>1. Imagem</span>
+            </label>
+            <label class="social-approval-step" for="social-approve-text">
+              <input id="social-approve-text" type="checkbox">
+              <span>2. Texto</span>
+            </label>
+            <label class="social-approval-step" for="social-approve-account">
+              <input id="social-approve-account" type="checkbox">
+              <span>3. Conta</span>
+            </label>
+            <label class="social-approval-step" for="social-approve-schedule">
+              <input id="social-approve-schedule" type="checkbox">
+              <span>4. Agenda</span>
+            </label>
+          </fieldset>
+
+          <div class="panel-form-actions">
+            <button class="btn btn-primary" id="btn-social-draft-add" type="submit">Adicionar à fila manual</button>
+          </div>
+        </form>
+
+        <div class="state-box state-success" id="social-draft-status" role="status" aria-live="polite" hidden>
+          <p id="social-draft-status-text"></p>
+        </div>
+
+        <div class="state-box state-error" id="social-draft-error" role="alert" aria-live="assertive" hidden>
+          <p id="social-draft-error-text"></p>
+        </div>
+
+        <ul class="social-queue-list" id="social-draft-queue" aria-label="Fila manual de rascunhos sociais"></ul>
       </div>
     </section>
     </div>
