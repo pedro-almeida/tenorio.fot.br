@@ -519,3 +519,86 @@ async fn expired_session_returns_401_and_rate_limiter_locks_out() {
     .await;
     assert_eq!(locked_status, StatusCode::TOO_MANY_REQUESTS);
 }
+
+#[tokio::test]
+async fn production_mode_secure_cookie_allows_authenticated_admin_routes() {
+    let auth = Arc::new(InMemoryAuthStore::new());
+    let owner_hash = hash_password(SYN_OWNER_PASS).expect("owner hash");
+    auth.create_user("syn-prod-owner", &owner_hash, Role::Owner)
+        .await
+        .expect("create owner");
+
+    let app = build_test_app(
+        auth,
+        AuthConfig {
+            cookie_secure: true,
+            ..AuthConfig::default()
+        },
+    );
+
+    let (login_status, login_headers, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-prod-owner", "password": SYN_OWNER_PASS })),
+    )
+    .await;
+    assert_eq!(login_status, StatusCode::OK);
+
+    let set_cookie = login_headers
+        .get(header::SET_COOKIE)
+        .expect("set-cookie header")
+        .to_str()
+        .expect("utf8 cookie");
+    assert!(set_cookie.starts_with("tenorio_session="));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("SameSite=Lax"));
+    assert!(set_cookie.contains("Path=/"));
+    assert!(set_cookie.contains("Secure"));
+
+    let cookie = cookie_pair_from_headers(&login_headers);
+
+    for path in [
+        "/api/v1/auth/me",
+        "/api/v1/jobs",
+        "/api/v1/booking/resources",
+        "/api/v1/booking/reservations",
+        "/api/publico/catalogo",
+        "/api/v1/catalogo/auditoria",
+    ] {
+        let (st, _, _) = send_req(&app, "GET", path, Some(&cookie), false, None, None).await;
+        assert_eq!(st, StatusCode::OK, "expected 200 OK for {path}");
+    }
+
+    let (gallery_create_status, _, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/galleries",
+        Some(&cookie),
+        true,
+        None,
+        Some(json!({
+            "gallery_id": "syn-prod-gallery",
+            "title": "Galeria sintética teste",
+            "package_limit": 5,
+            "items": [{ "item_id": "a01", "filename": "a01.webp", "label": "Foto 01" }]
+        })),
+    )
+    .await;
+    assert_eq!(gallery_create_status, StatusCode::CREATED);
+
+    let (gallery_get_status, _, _) = send_req(
+        &app,
+        "GET",
+        "/api/v1/galleries/syn-prod-gallery",
+        Some(&cookie),
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(gallery_get_status, StatusCode::OK);
+}
