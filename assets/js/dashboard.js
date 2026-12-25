@@ -2389,6 +2389,128 @@
     renderBooking();
     renderStudy();
     renderFinance();
+
+    // Consolidate manual-assisted social draft queue (isolated accounts, strict approval order, no auto-publish).
+    const socialDraftForm = doc.getElementById('social-draft-form');
+    if (socialDraftForm) {
+      const accountEl = doc.getElementById('social-draft-account');
+      const textEl = doc.getElementById('social-draft-text');
+      const scheduleEl = doc.getElementById('social-draft-schedule');
+      const approveEls = {
+        image: doc.getElementById('social-approve-image'),
+        text: doc.getElementById('social-approve-text'),
+        account: doc.getElementById('social-approve-account'),
+        schedule: doc.getElementById('social-approve-schedule')
+      };
+      const statusBox = doc.getElementById('social-draft-status');
+      const statusText = doc.getElementById('social-draft-status-text');
+      const errorBox = doc.getElementById('social-draft-error');
+      const errorText = doc.getElementById('social-draft-error-text');
+      const queueList = doc.getElementById('social-draft-queue');
+      const manualQueue = [];
+
+      function showSocialStatus(msg) {
+        if (errorBox) errorBox.hidden = true;
+        if (statusText) statusText.textContent = msg;
+        if (statusBox) statusBox.hidden = !msg;
+      }
+
+      function showSocialError(msg) {
+        if (statusBox) statusBox.hidden = true;
+        if (errorText) errorText.textContent = msg;
+        if (errorBox) errorBox.hidden = !msg;
+      }
+
+      function readApprovals() {
+        return {
+          image: Boolean(approveEls.image && approveEls.image.checked),
+          text: Boolean(approveEls.text && approveEls.text.checked),
+          account: Boolean(approveEls.account && approveEls.account.checked),
+          schedule: Boolean(approveEls.schedule && approveEls.schedule.checked)
+        };
+      }
+
+      function renderSocialQueue() {
+        if (!queueList) return;
+        clearElement(queueList);
+        for (const item of manualQueue) {
+          const li = doc.createElement('li');
+          li.className = 'social-queue-item';
+          const title = doc.createElement('strong');
+          title.textContent = item.inboundOnly
+            ? `${item.account} · Somente entrada`
+            : item.account;
+          const body = doc.createElement('p');
+          body.textContent = item.text;
+          const meta = doc.createElement('p');
+          meta.className = 'panel-meta';
+          const schedLabel = item.schedule ? ` · Agenda: ${item.schedule}` : '';
+          meta.textContent = `Fila manual assistida · Publicação automática desativada${schedLabel}`;
+          li.appendChild(title);
+          li.appendChild(body);
+          li.appendChild(meta);
+          queueList.appendChild(li);
+        }
+      }
+
+      POSTPONE_APPROVAL_ORDER.forEach((step, idx) => {
+        const el = approveEls[step];
+        if (!el) return;
+        el.addEventListener('change', () => {
+          if (!el.checked) {
+            for (let j = idx + 1; j < POSTPONE_APPROVAL_ORDER.length; j += 1) {
+              const nextEl = approveEls[POSTPONE_APPROVAL_ORDER[j]];
+              if (nextEl) nextEl.checked = false;
+            }
+            return;
+          }
+          const check = validateSocialDraftStepOrder(readApprovals());
+          if (!check.valid) {
+            el.checked = false;
+            showSocialError(check.error);
+          } else if (errorBox) {
+            errorBox.hidden = true;
+          }
+        });
+      });
+
+      socialDraftForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const draft = createPostponeFallbackDraft({
+          account: accountEl ? accountEl.value : '',
+          autoPublish: false
+        });
+        if (!draft.validAccount) {
+          showSocialError('Selecione uma conta válida e isolada.');
+          return;
+        }
+        const text = textEl ? textEl.value.trim() : '';
+        if (!text) {
+          showSocialError('Escreva o texto ou legenda do rascunho.');
+          return;
+        }
+        const check = validateSocialDraftStepOrder(readApprovals());
+        if (!check.valid) {
+          showSocialError(check.error);
+          return;
+        }
+        manualQueue.push({
+          account: draft.account,
+          inboundOnly: draft.inboundOnly,
+          text,
+          schedule: scheduleEl ? scheduleEl.value.trim() : '',
+          publishMode: draft.publishMode,
+          autoPublish: false
+        });
+        renderSocialQueue();
+        if (textEl) textEl.value = '';
+        if (scheduleEl) scheduleEl.value = '';
+        for (const step of POSTPONE_APPROVAL_ORDER) {
+          if (approveEls[step]) approveEls[step].checked = false;
+        }
+        showSocialStatus('Rascunho adicionado à fila manual assistida (sem envio automático).');
+      });
+    }
   }
 
   /*

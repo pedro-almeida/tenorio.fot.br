@@ -1102,6 +1102,9 @@ for (const status of [401, 403, 404, 409, 429, 500]) {
   const msg = formatFriendlyErrorPtBr({ status, message: `raw HTTP ${status}` });
   assert.ok(!/HTTP\s*\d{3}/i.test(msg), `friendly error for ${status} must not contain raw HTTP code`);
 }
+assert.ok(dashboardJs.includes('social-draft-form'), 'dashboard.js must wire #social-draft-form');
+assert.ok(dashboardJs.includes('MANUAL_ASSISTED_QUEUE'), 'dashboard.js must enforce MANUAL_ASSISTED_QUEUE');
+assert.ok(!/autoPublish\s*:\s*true/.test(stripJsComments(dashboardJs)), 'dashboard.js must never enable autoPublish');
 
 console.log(
   'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, and friendly error handling verified.'
