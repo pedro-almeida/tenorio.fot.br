@@ -350,7 +350,7 @@
     var timeoutMs = typeof activeConfig.catalogTimeoutMs === 'number' && activeConfig.catalogTimeoutMs > 0 ? activeConfig.catalogTimeoutMs : 2500;
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var timerId = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : null;
-    var options = { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } };
+    var options = { method: 'GET', credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' } };
     if (controller) options.signal = controller.signal;
     return Promise.resolve()
       .then(function () { return fn(endpoint, options); })

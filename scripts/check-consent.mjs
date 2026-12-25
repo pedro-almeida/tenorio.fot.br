@@ -272,6 +272,7 @@ const systemTextFiles = [
   'assets/data/i18n.json',
   'assets/data/linktree-template.json',
   'scripts/check-consent.mjs',
+  'scripts/stamp-assets.mjs',
   'scripts/build-i18n-deepl.mjs',
   'scripts/test-site-update.mjs',
   'scripts/test-client-gallery.mjs',
@@ -405,6 +406,25 @@ for (const phrase of ['Automação', 'Consentimento', 'Atendimento humano', 'ace
   );
 }
 
+// 9. Cache-busting: every local CSS, JavaScript and favicon reference in root
+// HTML must carry a ?v= version, so phones fetch fresh files after a publish
+// without Ctrl+F5. Bump it with: node scripts/stamp-assets.mjs <new-version>
+const rootHtmlFiles = fs.readdirSync(repoRoot).filter((name) => name.endsWith('.html')).sort();
+let versionedAssetRefs = 0;
+for (const htmlName of rootHtmlFiles) {
+  const page = fs.readFileSync(path.join(repoRoot, htmlName), 'utf8');
+  const assetRefs = page.match(/(?:href|src)="\/?assets\/(?:(?:css|js)\/[^"]+\.(?:css|js)|img\/favicon\.(?:png|svg))(?:\?v=[^"]*)?"/g) || [];
+  for (const ref of assetRefs) {
+    assert.ok(ref.includes('?v='), `${htmlName} has an unversioned asset reference: ${ref}. Run node scripts/stamp-assets.mjs <new-version>.`);
+    versionedAssetRefs += 1;
+  }
+  assert.ok(page.includes('favicon.svg?v='), `${htmlName} must reference the white-background favicon.svg with a ?v= version.`);
+}
+assert.ok(
+  mainJsCode.includes("cache: 'no-store'"),
+  'assets/js/main.js catalog read must use cache no-store so prices are always fresh'
+);
+
 console.log(
-  `OK: ${authorizedItems.length} authorized photos verified (A01, A03-A12; A02 excluded), 0 unconsented photos, EXIF-free <=1080px WebP verified, ${rejectedFixtures.length} negative consent cases blocked, ${systemTextFiles.length} Mozok headers verified, WhatsApp-only/SEO/MCP/sole-agent/AI-modal verified.`
+  `OK: ${authorizedItems.length} authorized photos verified (A01, A03-A12; A02 excluded), 0 unconsented photos, EXIF-free <=1080px WebP verified, ${rejectedFixtures.length} negative consent cases blocked, ${systemTextFiles.length} Mozok headers verified, WhatsApp-only/SEO/MCP/sole-agent/AI-modal verified, ${versionedAssetRefs} versioned CSS/JS/favicon references verified.`
 );
