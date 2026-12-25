@@ -73,9 +73,6 @@ assert.ok(!/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(stripHtmlComments(dashbo
 
 const requiredIds = [
   'dashboard-config-form',
-  'api-base-url',
-  'dashboard-date',
-  'dashboard-month',
   'jobs-state-filter',
   'job-create-form',
   'job-create-code',
@@ -1087,6 +1084,15 @@ assert.strictEqual(
   false
 );
 
+// 12. Photography-only simplification: removed config inputs & hidden Study/Finance UI
+for (const removedId of ['api-base-url', 'dashboard-date', 'dashboard-month']) {
+  assert.ok(!dashboardHtml.includes(`id="${removedId}"`), `painel.html must not expose #${removedId}`);
+}
+for (const hiddenId of ['overview-study', 'overview-finance', 'secao-study', 'secao-finance']) {
+  const re = new RegExp(`id="${hiddenId}"[^>]*\\bhidden\\b`);
+  assert.ok(re.test(dashboardHtml), `painel.html must hide #${hiddenId}`);
+}
+
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, and 400/404/409 error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, photography-only UI simplification, and 400/404/409 error handling verified.'
 );
