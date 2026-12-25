@@ -133,9 +133,7 @@ const requiredIds = [
   'finance-empty',
   'finance-content',
   'overview-jobs',
-  'overview-booking',
-  'overview-study',
-  'overview-finance'
+  'overview-booking'
 ];
 for (const id of requiredIds) {
   assert.ok(dashboardHtml.includes(`id="${id}"`), `painel.html must define #${id}`);
@@ -1085,10 +1083,10 @@ assert.strictEqual(
 );
 
 // 12. Photography-only simplification: removed config inputs & hidden Study/Finance UI
-for (const removedId of ['api-base-url', 'dashboard-date', 'dashboard-month']) {
+for (const removedId of ['api-base-url', 'dashboard-date', 'dashboard-month', 'overview-study', 'overview-finance']) {
   assert.ok(!dashboardHtml.includes(`id="${removedId}"`), `painel.html must not expose #${removedId}`);
 }
-for (const hiddenId of ['overview-study', 'overview-finance', 'secao-study', 'secao-finance', 'dashboard-config-form']) {
+for (const hiddenId of ['secao-study', 'secao-finance', 'dashboard-config-form']) {
   const re = new RegExp(`id="${hiddenId}"[^>]*\\bhidden\\b`);
   assert.ok(re.test(dashboardHtml), `painel.html must hide #${hiddenId}`);
 }

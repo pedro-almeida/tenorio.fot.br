@@ -191,7 +191,8 @@ sudo systemctl restart tenorio-projeto
 ### 6. Same-Origin Reverse Proxy Checklist (Code Alone Cannot Resolve)
 
 - [ ] Forward `/api/` (all `/api/v1/*` admin endpoints) on the **same origin** as `painel.html` to `http://127.0.0.1:8091`, keeping `espectroipe.com.br/projeto` strictly on public `GET` routes.
-- [ ] Preserve `Cookie`, `Set-Cookie`, `X-Requested-With`, `Host`, and `X-Forwarded-Proto` headers so `tenorio_session` (`HttpOnly; SameSite=Lax`) and CSRF checks work cleanly.
+- [ ] **HTTPS / `Secure` cookie match (`tenorio_session`):** `backend/src/auth/models.rs` sets `cookie_secure = true` whenever `AUTH_COOKIE_SECURE=true` **or** `APP_ENV=production`. Over plain HTTP, browsers silently drop `; Secure` cookies and subsequent `/api/v1/jobs` and `/api/v1/booking/*` calls return `401 authentication required`. Serve the Tailscale admin block over HTTPS (TLS) **or** keep `AUTH_COOKIE_SECURE=false` and `APP_ENV` non-production only inside an encrypted Tailscale tunnel.
+- [ ] Preserve `Cookie`, `Set-Cookie`, `X-Requested-With`, `Host`, and `X-Forwarded-Proto` headers so `tenorio_session` (`HttpOnly; SameSite=Lax; Path=/`) and CSRF checks work cleanly.
 - [ ] Bind the admin server block strictly to the Tailscale interface (`<TAILSCALE_IP>` / `<TAILSCALE_HOST>`) with `allow 100.64.0.0/10; deny all;`.
 - [ ] Confirm `/health` returns `200 OK` on the same Tailscale origin before signing in.
 - [ ] Do **not** alter DNS or enable public admin links.
