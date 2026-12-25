@@ -973,6 +973,86 @@ try {
   await new Promise((resolve) => server.close(resolve));
 }
 
+// 9. Tailscale/session guard & RBAC / pt-BR role helpers
+const {
+  isLocalOrTailscaleHost,
+  evaluateAdminAccessGuard,
+  formatRoleLabelPtBr,
+  canPerformAdminAction
+} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+
+assert.strictEqual(isLocalOrTailscaleHost('localhost'), true);
+assert.strictEqual(isLocalOrTailscaleHost('127.0.0.1'), true);
+assert.strictEqual(isLocalOrTailscaleHost('::1'), true);
+assert.strictEqual(isLocalOrTailscaleHost('studio.tailnet.ts.net'), true);
+assert.strictEqual(isLocalOrTailscaleHost('100.64.0.1'), true);
+assert.strictEqual(isLocalOrTailscaleHost('100.127.255.254'), true);
+assert.strictEqual(isLocalOrTailscaleHost('100.63.0.1'), false);
+assert.strictEqual(isLocalOrTailscaleHost('tenorio.fot.br'), false);
+
+assert.strictEqual(
+  evaluateAdminAccessGuard({ hostname: 'tenorio.fot.br', user: { username: 'owner' } }).reason,
+  'non_tailscale_host'
+);
+assert.strictEqual(
+  evaluateAdminAccessGuard({ hostname: '100.64.0.10', user: null }).reason,
+  'missing_session'
+);
+assert.strictEqual(
+  evaluateAdminAccessGuard({ hostname: '100.64.0.10', user: { username: 'owner' } }).allowed,
+  true
+);
+
+assert.strictEqual(formatRoleLabelPtBr('owner'), 'Proprietário');
+assert.strictEqual(formatRoleLabelPtBr('member'), 'Membro');
+assert.strictEqual(formatRoleLabelPtBr('viewer'), 'Visualizador');
+assert.strictEqual(formatRoleLabelPtBr('unknown'), 'Não identificado');
+
+assert.strictEqual(canPerformAdminAction('owner', 'users', 'read'), true);
+assert.strictEqual(canPerformAdminAction('owner', 'catalog', 'write'), true);
+assert.strictEqual(canPerformAdminAction('owner', 'audit', 'read'), true);
+assert.strictEqual(canPerformAdminAction('member', 'users', 'read'), false);
+assert.strictEqual(canPerformAdminAction('member', 'catalog', 'write'), false);
+assert.strictEqual(canPerformAdminAction('member', 'audit', 'read'), false);
+assert.strictEqual(canPerformAdminAction('member', 'jobs', 'write'), true);
+assert.strictEqual(canPerformAdminAction('member', 'booking', 'write'), true);
+assert.strictEqual(canPerformAdminAction('viewer', 'jobs', 'read'), true);
+assert.strictEqual(canPerformAdminAction('viewer', 'jobs', 'write'), false);
+assert.strictEqual(canPerformAdminAction('viewer', 'booking', 'read'), true);
+assert.strictEqual(canPerformAdminAction('viewer', 'booking', 'write'), false);
+
+// 10. Postpone manual-assisted draft queue fallback (account isolation & approval order)
+const {
+  POSTPONE_ACCOUNTS,
+  POSTPONE_APPROVAL_ORDER,
+  createPostponeFallbackDraft
+} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+
+assert.deepStrictEqual(POSTPONE_ACCOUNTS, [
+  '@tenorio.fot.br',
+  '@espectroipe',
+  '@loading.psi',
+  '@inhain_pedro'
+]);
+assert.deepStrictEqual(POSTPONE_APPROVAL_ORDER, ['image', 'text', 'account', 'schedule']);
+
+const inboundDraft = createPostponeFallbackDraft({ account: '@tenorio.fot.br', autoPublish: true });
+assert.strictEqual(inboundDraft.account, '@tenorio.fot.br');
+assert.strictEqual(inboundDraft.inboundOnly, true);
+assert.strictEqual(inboundDraft.autoPublish, false);
+assert.strictEqual(inboundDraft.publishMode, 'MANUAL_ASSISTED_QUEUE');
+assert.deepStrictEqual(inboundDraft.approvedOrder, ['image', 'text', 'account', 'schedule']);
+
+const espectroDraft = createPostponeFallbackDraft({ account: '@espectroipe' });
+assert.strictEqual(espectroDraft.account, '@espectroipe');
+assert.strictEqual(espectroDraft.inboundOnly, false);
+assert.strictEqual(espectroDraft.autoPublish, false);
+
+const unknownDraft = createPostponeFallbackDraft({ account: '@unauthorized' });
+assert.strictEqual(unknownDraft.account, '');
+assert.strictEqual(unknownDraft.validAccount, false);
+assert.strictEqual(unknownDraft.autoPublish, false);
+
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, and 400/404/409 error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, and 400/404/409 error handling verified.'
 );
