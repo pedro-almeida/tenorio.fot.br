@@ -1061,6 +1061,16 @@
     const monthInput = doc.getElementById('dashboard-month');
     const healthStatus = doc.getElementById('health-status');
 
+    function getSameOriginBaseUrl() {
+      if (apiBaseInput && apiBaseInput.value && apiBaseInput.value.trim()) {
+        return normalizeBaseUrl(apiBaseInput.value);
+      }
+      if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null') {
+        return normalizeBaseUrl(window.location.origin);
+      }
+      return '';
+    }
+
     const authSection = doc.getElementById('auth-section');
     const loginForm = doc.getElementById('login-form');
     const loginUsername = doc.getElementById('login-username');
@@ -1078,14 +1088,16 @@
         if (sessionBar) sessionBar.hidden = false;
         if (dashboardWorkspace) dashboardWorkspace.hidden = false;
         if (sessionUserLabel) {
-          sessionUserLabel.textContent = `Sessão ativa: ${user.username} (${user.role})`;
+          sessionUserLabel.textContent = `Sessão ativa: ${user.username} (${formatRoleLabelPtBr(user.role)})`;
         }
+        if (btnLogout) btnLogout.hidden = false;
         if (loginError) loginError.hidden = true;
       } else {
         if (authSection) authSection.hidden = false;
         if (sessionBar) sessionBar.hidden = true;
         if (dashboardWorkspace) dashboardWorkspace.hidden = true;
         if (sessionUserLabel) sessionUserLabel.textContent = '';
+        if (btnLogout) btnLogout.hidden = true;
         if (message && loginError && loginErrorText) {
           loginErrorText.textContent = message;
           loginError.hidden = false;
@@ -1098,13 +1110,17 @@
     if (loginForm) {
       loginForm.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const api = createDashboardApiClient(apiBaseInput ? apiBaseInput.value : '');
+        const api = createDashboardApiClient(getSameOriginBaseUrl());
         const username = loginUsername ? loginUsername.value.trim() : '';
         const password = loginPassword ? loginPassword.value : '';
         try {
           const data = await api.login(username, password);
           if (loginPassword) loginPassword.value = '';
-          setAuthUiState(data && data.user ? data.user : null, '');
+          const loggedInUser = data && data.user ? data.user : null;
+          setAuthUiState(loggedInUser, '');
+          if (loggedInUser) {
+            await refreshAll();
+          }
         } catch (err) {
           setAuthUiState(null, err && err.message ? err.message : 'Falha ao autenticar.');
         }
@@ -1113,7 +1129,7 @@
 
     if (btnLogout) {
       btnLogout.addEventListener('click', async () => {
-        const api = createDashboardApiClient(apiBaseInput ? apiBaseInput.value : '');
+        const api = createDashboardApiClient(getSameOriginBaseUrl());
         try {
           await api.logout();
         } catch (_err) {
@@ -1123,13 +1139,17 @@
       });
     }
 
-    // Check existing session on load without exposing operational panels while unauthenticated.
+    // Check existing session on load and auto-load photography data when authenticated.
     (async () => {
       if (!authSection || !dashboardWorkspace) return;
-      const api = createDashboardApiClient(apiBaseInput ? apiBaseInput.value : '');
+      const api = createDashboardApiClient(getSameOriginBaseUrl());
       try {
         const data = await api.getMe();
-        setAuthUiState(data && data.user ? data.user : null, '');
+        const activeUser = data && data.user ? data.user : null;
+        setAuthUiState(activeUser, '');
+        if (activeUser) {
+          await refreshAll();
+        }
       } catch (_err) {
         setAuthUiState(null, '');
       }
@@ -1221,27 +1241,29 @@
     const financeContent = doc.getElementById('finance-content');
     const btnRefreshFinance = doc.getElementById('btn-refresh-finance');
 
-    if (!dateInput.value) {
-      dateInput.value = todayIsoDate();
+    const defaultDate = todayIsoDate();
+    if (dateInput && !dateInput.value) {
+      dateInput.value = defaultDate;
     }
-    if (!monthInput.value) {
+    if (monthInput && !monthInput.value) {
       monthInput.value = currentIsoMonth();
     }
+    const activeDate = (dateInput && dateInput.value) ? dateInput.value : defaultDate;
     if (financeTxDate && !financeTxDate.value) {
-      financeTxDate.value = dateInput.value;
+      financeTxDate.value = activeDate;
     }
     if (jobCreateScheduledAt && !jobCreateScheduledAt.value) {
-      jobCreateScheduledAt.value = `${dateInput.value}T10:00`;
+      jobCreateScheduledAt.value = `${activeDate}T10:00`;
     }
     if (bookingCreateStartAt && !bookingCreateStartAt.value) {
-      bookingCreateStartAt.value = `${dateInput.value}T10:00`;
+      bookingCreateStartAt.value = `${activeDate}T10:00`;
     }
     if (bookingCreateEndAt && !bookingCreateEndAt.value) {
-      bookingCreateEndAt.value = `${dateInput.value}T12:00`;
+      bookingCreateEndAt.value = `${activeDate}T12:00`;
     }
 
     function getClient() {
-      return createDashboardApiClient(apiBaseInput.value);
+      return createDashboardApiClient(getSameOriginBaseUrl());
     }
 
     function syncResourceSelect() {
@@ -1834,7 +1856,7 @@
             }
             const { payload, error } = buildStudyReviewPayload({
               outcome,
-              reviewed_on: dateInput.value || ''
+              reviewed_on: (dateInput && dateInput.value) ? dateInput.value : todayIsoDate()
             });
             if (error) {
               store.setStudyActionError(error);
@@ -2064,7 +2086,7 @@
     }
 
     async function loadBooking(options) {
-      const selectedDate = dateInput.value || todayIsoDate();
+      const selectedDate = (dateInput && dateInput.value) ? dateInput.value : todayIsoDate();
       store.setBookingLoading(options);
       renderBooking();
       try {
@@ -2085,7 +2107,7 @@
     }
 
     async function loadStudy(options) {
-      const selectedDate = dateInput.value || todayIsoDate();
+      const selectedDate = (dateInput && dateInput.value) ? dateInput.value : todayIsoDate();
       store.setStudyLoading(options);
       renderStudy();
       try {
@@ -2098,7 +2120,7 @@
     }
 
     async function loadFinance(options) {
-      const selectedMonth = monthInput.value || currentIsoMonth();
+      const selectedMonth = (monthInput && monthInput.value) ? monthInput.value : currentIsoMonth();
       store.setFinanceLoading(options);
       renderFinance();
       try {
@@ -2120,9 +2142,7 @@
       await Promise.allSettled([
         loadHealth(),
         loadJobs(),
-        loadBooking(),
-        loadStudy(),
-        loadFinance()
+        loadBooking()
       ]);
     }
 

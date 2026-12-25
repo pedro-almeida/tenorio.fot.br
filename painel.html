@@ -40,8 +40,7 @@
         <a class="nav-link nav-link-secondary" href="index.html">Site principal</a>
         <a class="nav-link" href="#secao-jobs">Trabalhos</a>
         <a class="nav-link" href="#secao-booking">Reservas</a>
-        <a class="nav-link" href="#secao-study">Estudo</a>
-        <a class="nav-link nav-cta" href="#secao-finance">Financeiro</a>
+        <a class="nav-link nav-cta" href="#secao-social-drafts">Rascunhos</a>
       </nav>
     </div>
   </header>
@@ -51,50 +50,18 @@
       <div class="container">
         <div class="studio-intro-grid">
           <div class="section-header">
-            <p class="kicker">Ambiente local · Dados de teste apenas</p>
-            <h1 id="painel-titulo">Painel operacional Svitanok</h1>
+            <p class="kicker">Acesso Tailscale · Fotografia apenas</p>
+            <h1 id="painel-titulo">Painel operacional de fotografia</h1>
             <p class="section-lead">
-              Acompanhamento local dos trabalhos fotográficos (<strong>Svitanok</strong>), reservas do dia (<strong>Mistse</strong>), fila de revisão (<strong>Svitlo</strong>) e resumo mensal financeiro em centavos (<strong>Hedla</strong>). Sem pagamentos reais, sem dados pessoais e sem chamadas de inteligência artificial.
+              Acompanhamento dos trabalhos fotográficos (<strong>Svitanok</strong>), reservas (<strong>Mistse</strong>) e rascunhos sociais em fila manual assistida. Requisições sempre na mesma origem com data e mês atuais automáticos.
             </p>
           </div>
 
           <form class="dashboard-config-form" id="dashboard-config-form" novalidate>
-            <div class="form-field">
-              <label for="api-base-url">Endereço do servidor local (API)</label>
-              <input
-                id="api-base-url"
-                name="apiBaseUrl"
-                type="url"
-                value="http://127.0.0.1:8080"
-                placeholder="http://127.0.0.1:8080"
-                required
-              >
-            </div>
-
-            <div class="form-field">
-              <label for="dashboard-date">Data (reservas e estudo)</label>
-              <input
-                id="dashboard-date"
-                name="date"
-                type="date"
-                required
-              >
-            </div>
-
-            <div class="form-field">
-              <label for="dashboard-month">Mês (relatório financeiro)</label>
-              <input
-                id="dashboard-month"
-                name="month"
-                type="month"
-                required
-              >
-            </div>
-
             <div class="dashboard-config-actions">
-              <button class="btn btn-primary" id="btn-refresh-all" type="submit">Carregar painel</button>
+              <button class="btn btn-primary" id="btn-refresh-all" type="submit">Atualizar painel</button>
               <p class="health-indicator" id="health-status" role="status" aria-live="polite">
-                Aguardando consulta ao servidor local.
+                Verificando sessão e servidor.
               </p>
             </div>
           </form>
@@ -145,12 +112,12 @@
             <strong class="overview-value" data-overview-value>—</strong>
             <span class="overview-label">Reservas do dia</span>
           </a>
-          <a class="overview-card" href="#secao-study" id="overview-study">
+          <a class="overview-card" href="#secao-study" id="overview-study" hidden>
             <span class="overview-kicker">Svitlo</span>
             <strong class="overview-value" data-overview-value>—</strong>
             <span class="overview-label">Cartões para revisão</span>
           </a>
-          <a class="overview-card" href="#secao-finance" id="overview-finance">
+          <a class="overview-card" href="#secao-finance" id="overview-finance" hidden>
             <span class="overview-kicker">Hedla</span>
             <strong class="overview-value" data-overview-value>—</strong>
             <span class="overview-label">Saldo líquido do mês</span>
@@ -392,7 +359,7 @@
       </div>
     </section>
 
-    <section class="section" id="secao-study" aria-labelledby="study-titulo">
+    <section class="section" id="secao-study" aria-labelledby="study-titulo" hidden>
       <div class="container">
         <div class="panel-toolbar">
           <div>
@@ -431,7 +398,7 @@
       </div>
     </section>
 
-    <section class="section panel-section-alt" id="secao-finance" aria-labelledby="finance-titulo">
+    <section class="section panel-section-alt" id="secao-finance" aria-labelledby="finance-titulo" hidden>
       <div class="container">
         <div class="panel-toolbar">
           <div>
