@@ -197,5 +197,61 @@ sudo systemctl restart tenorio-projeto
 - [ ] Confirm `/health` returns `200 OK` on the same Tailscale origin before signing in.
 - [ ] Do **not** alter DNS or enable public admin links.
 
+### 7. HTTPS via Tailscale Serve (Chosen Production Fix)
+
+> **Security invariant:** Do **not** weaken or remove the `Secure` attribute on `tenorio_session`. Keep `APP_ENV=production` and `AUTH_COOKIE_SECURE=true` in `/etc/tenorio-projeto.env`, and serve `painel.html` + `/api/v1/*` exclusively over **HTTPS on the tailnet** using `tailscale serve`.
+> **Never** use `tailscale funnel`, **never** change DNS records, and **never** expose admin routes publicly. Replace `<TAILSCALE_HOST>` / `<TAILSCALE_IP>` locally on the VPS; never commit real hostnames, IPs, or tokens.
+
+#### Required Environment Alignment (`/etc/tenorio-projeto.env`, mode `600`)
+```ini
+APP_ENV=production
+AUTH_COOKIE_SECURE=true
+```
+
+#### Exact `tailscale serve` Commands (Same-Origin HTTPS -> `127.0.0.1:8091`)
+```bash
+# Serve backend API and admin UI on the tailnet hostname over HTTPS (default port 443)
+sudo tailscale serve --bg http://127.0.0.1:8091
+
+# Inspect active serve configuration (confirm NO Funnel is enabled)
+tailscale serve status
+```
+
+Tailscale Serve terminates HTTPS on `https://<TAILSCALE_HOST>` using a valid Tailscale-managed TLS certificate and proxies same-origin to `http://127.0.0.1:8091`, preserving `Cookie`, `Set-Cookie`, `X-Requested-With`, `Host`, and `X-Forwarded-Proto`.
+
+#### Verification Steps (After Login)
+```bash
+# 1. Confirm health on the same HTTPS tailnet origin
+curl -fsS "https://<TAILSCALE_HOST>/health"
+
+# 2. Authenticate as owner (credentials entered interactively; never commit passwords)
+curl -fsS -c /tmp/tenorio.cookies -X POST "https://<TAILSCALE_HOST>/api/v1/auth/login" \
+  -H "content-type: application/json" \
+  -H "x-requested-with: tenorio-ui" \
+  -d '{"username":"<OWNER_USER>","password":"<OWNER_PASS>"}'
+
+# 3. Confirm Secure cookie was stored and accepted on protected photography routes
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/v1/auth/me"
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/v1/jobs"
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/v1/booking/resources"
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/v1/booking/reservations"
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/publico/catalogo"
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/v1/catalogo/auditoria"
+curl -fsS -b /tmp/tenorio.cookies "https://<TAILSCALE_HOST>/api/v1/galleries/<GALLERY_ID>"
+
+# 4. Remove temporary cookie jar
+rm -f /tmp/tenorio.cookies
+```
+
+#### Rollback Steps
+```bash
+# Disable Tailscale Serve completely
+sudo tailscale serve --bg off
+# Or reset all serve rules
+sudo tailscale serve reset
+tailscale serve status
+```
+
+
 
 
