@@ -110,3 +110,13 @@ Levantamento objetivo de todos os recursos externos, fontes, mídias, dependênc
    - Adaptador opcional: `OpenAiCompatibleProvider` (`backend/src/ai/openai_compat.rs`) — agnóstico a provedor, desativado por padrão, sem chaves no repositório.
 8. **Ferramentas Locais de Desenvolvimento (`scripts/graphify-local.sh`)**
    - `graphifyy==0.9.132` (`Apache-2.0`, conforme auditado em `docs/research-design-decisions.md`), executado apenas localmente de forma isolada em `/tmp`.
+
+---
+
+## Gate Operacional VPS — Painel Admin (Tailscale) e Postpone
+
+- **Backup obrigatório antes de qualquer restart/deploy:** dump completo de `tenorio_projeto`, cópia de `/etc/tenorio-projeto.env` (modo `600`) e binário/HEAD de `/opt/tenorio-projeto` (ver runbook em `docs/painel-local.md`).
+- **Separação estrita:** `espectroipe.com.br/projeto` permanece somente com rotas públicas `GET`. `painel.html` e `/api/v1/*` (`tenorio-projeto` em `127.0.0.1:8091`) devem ser expostos exclusivamente em `<TAILSCALE_IP>` / `<TAILSCALE_HOST>` via Nginx + Tailscale.
+- **Gate explícito Postpone:** manter `POSTPONE_ENABLED=false` e `POSTPONE_AUTO_PUBLISH=false` em `/etc/tenorio-projeto.env` até confirmação expressa de Pedro de que o plano Postpone suporta API GraphQL.
+- **Sem ação autônoma:** comandos executados manualmente por `obi-two` (`sudo` com senha digitada por Pedro). Sem alterações de DNS, sem merge automático, sem ativação de travas de agendamento público.
+

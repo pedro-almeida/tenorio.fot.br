@@ -111,6 +111,7 @@ pub fn build_router(state: AppState) -> Router {
             post(revoke_gallery_token),
         )
         .route("/api/v1/ai/assist", post(ai_assist))
+        .route("/api/v1/postpone/draft", post(postpone_draft_proxy))
         .merge(protected_auth_routes())
         .merge(protected_catalog_routes())
         .merge(booking_routes())
@@ -383,4 +384,63 @@ async fn ai_assist(
         .await
         .map_err(|e| ApiError::AiProvider(e.to_string()))?;
     Ok(Json(resp))
+}
+
+#[derive(serde::Deserialize)]
+struct PostponeDraftRequest {
+    account: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    text: String,
+}
+
+#[derive(Serialize)]
+struct PostponeDraftResponse {
+    account: String,
+    publish_mode: &'static str,
+    auto_publish: bool,
+    proxy_enabled: bool,
+    fallback: bool,
+    reason: &'static str,
+}
+
+async fn postpone_draft_proxy(
+    Json(req): Json<PostponeDraftRequest>,
+) -> Result<Json<PostponeDraftResponse>, ApiError> {
+    let account = req.account.trim().to_ascii_lowercase();
+    let allowed = matches!(
+        account.as_str(),
+        "@tenorio.fot.br" | "@espectroipe" | "@loading.psi" | "@inhain_pedro"
+    );
+    if !allowed {
+        return Err(ApiError::BadRequest(
+            "unsupported social account for postpone draft proxy".to_string(),
+        ));
+    }
+
+    let enabled = std::env::var("POSTPONE_ENABLED")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1"))
+        .unwrap_or(false);
+    let token_present = std::env::var("POSTPONE_API_TOKEN")
+        .map(|v| !v.trim().is_empty() && !v.trim().starts_with("REPLACE_WITH_"))
+        .unwrap_or(false);
+
+    // Stubbed safely: never auto-publish, never expose token/headers, always degrade cleanly
+    // to the manual-assisted draft queue while disabled or unconfigured.
+    let reason = if !enabled {
+        "postpone_disabled_by_default"
+    } else if !token_present {
+        "postpone_token_not_configured"
+    } else {
+        "postpone_manual_queue_stub_only"
+    };
+
+    Ok(Json(PostponeDraftResponse {
+        account,
+        publish_mode: "MANUAL_ASSISTED_QUEUE",
+        auto_publish: false,
+        proxy_enabled: false,
+        fallback: true,
+        reason,
+    }))
 }

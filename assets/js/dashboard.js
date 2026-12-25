@@ -2497,6 +2497,25 @@
     };
   }
 
+  function validateSocialDraftStepOrder(approvals) {
+    const src = approvals && typeof approvals === 'object' ? approvals : {};
+    let blocked = false;
+    for (const step of POSTPONE_APPROVAL_ORDER) {
+      const checked = Boolean(src[step]);
+      if (checked && blocked) {
+        return {
+          valid: false,
+          missingBefore: step,
+          error: 'Siga a ordem obrigatória de aprovação: 1) imagem, 2) texto, 3) conta, 4) agenda.'
+        };
+      }
+      if (!checked) {
+        blocked = true;
+      }
+    }
+    return { valid: true, missingBefore: null, error: '' };
+  }
+
   return {
     JOB_STATES,
     JOB_STATE_LABELS,
@@ -2539,6 +2558,7 @@
     formatRoleLabelPtBr,
     canPerformAdminAction,
     createPostponeFallbackDraft,
+    validateSocialDraftStepOrder,
     createDashboardApiClient,
     createDashboardStore,
     initDashboardPage

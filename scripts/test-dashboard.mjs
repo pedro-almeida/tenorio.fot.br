@@ -1053,6 +1053,40 @@ assert.strictEqual(unknownDraft.account, '');
 assert.strictEqual(unknownDraft.validAccount, false);
 assert.strictEqual(unknownDraft.autoPublish, false);
 
+// 11. Social draft UI IDs & sequential approval order enforcement
+const { validateSocialDraftStepOrder } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+const socialDraftIds = [
+  'tailscale-guard-notice',
+  'secao-social-drafts',
+  'social-draft-form',
+  'social-draft-account',
+  'social-draft-text',
+  'social-draft-schedule',
+  'social-approve-image',
+  'social-approve-text',
+  'social-approve-account',
+  'social-approve-schedule',
+  'btn-social-draft-add',
+  'social-draft-status',
+  'social-draft-error',
+  'social-draft-queue'
+];
+for (const id of socialDraftIds) {
+  assert.ok(dashboardHtml.includes(`id="${id}"`), `painel.html must define #${id}`);
+}
+assert.strictEqual(
+  validateSocialDraftStepOrder({ image: true, text: true, account: false, schedule: false }).valid,
+  true
+);
+assert.strictEqual(
+  validateSocialDraftStepOrder({ image: true, text: false, account: true, schedule: false }).valid,
+  false
+);
+assert.strictEqual(
+  validateSocialDraftStepOrder({ image: false, text: false, account: false, schedule: true }).valid,
+  false
+);
+
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, and 400/404/409 error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, and 400/404/409 error handling verified.'
 );
