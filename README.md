@@ -138,6 +138,15 @@ Visible credit follows Pedro's approved honest-credit rule:
 
 Integrity rules: no fake accounts, no invented e-mails, no rewriting old history, and no `Co-Authored-By` trailers with invented identities. Any future commit credit follows this rule without fabricating identities.
 
+## Cache and Fresh Updates
+
+GitHub Pages does not let this repository set its own cache headers, and phones have no Ctrl+F5. Freshness is forced by versioned asset URLs instead:
+
+1. Before every publish, run `node scripts/stamp-assets.mjs <new-version>` with a version never used before, for example `node scripts/stamp-assets.mjs 20261225-1`. It rewrites every local CSS, JavaScript and favicon reference in the root HTML files to `?v=<new-version>`, so browsers treat them as new addresses and fetch the new files.
+2. `node scripts/check-consent.mjs` fails if any local CSS, JavaScript or favicon reference loses its `?v=` version.
+3. The public catalog read in `assets/js/main.js` uses `cache: 'no-store'`, so package data is fetched fresh on every visit.
+4. The HTML page itself can stay in a browser cache for a short time on GitHub Pages. After that window, the new HTML points to the new asset version and everything updates together.
+
 ## Review Before Merge or Deploy
 
 All diffs, plans, and external sends must pass [`.agents/agents/immanuel-kant.md`](.agents/agents/immanuel-kant.md) and Pedro's explicit approval before merging to `main`, altering `CNAME`/DNS, or deploying.
