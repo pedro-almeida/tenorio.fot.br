@@ -209,8 +209,32 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
         "public catalog JSON must not serialize commercial_phone"
     );
     assert!(
+        headers
+            .get("x-content-type-options")
+            .and_then(|v| v.to_str().ok())
+            == Some("nosniff"),
+        "public catalog must send X-Content-Type-Options: nosniff"
+    );
+    assert!(
+        headers.get("referrer-policy").and_then(|v| v.to_str().ok()) == Some("no-referrer"),
+        "public catalog must send Referrer-Policy: no-referrer"
+    );
+    assert!(
+        headers.get("x-frame-options").and_then(|v| v.to_str().ok()) == Some("DENY"),
+        "public catalog must send X-Frame-Options: DENY"
+    );
+    assert!(
         !body_text.contains(SEED_COMMERCIAL_PHONE),
         "public catalog JSON body must not contain commercial phone value"
+    );
+    assert!(
+        !body_text.contains("/0001-"),
+        "public catalog JSON body must not contain a formatted CNPJ pattern"
+    );
+    let body_without_handle = body_text.replace(SEED_INSTAGRAM, "");
+    assert!(
+        !body_without_handle.contains('@'),
+        "public catalog JSON body must not contain an email address"
     );
     assert_eq!(catalog["site"], SEED_SITE);
     assert_eq!(catalog["instagram"], SEED_INSTAGRAM);

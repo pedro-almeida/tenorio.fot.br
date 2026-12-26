@@ -182,16 +182,30 @@ fn apply_public_catalog_cors_headers(headers: &mut axum::http::HeaderMap) {
     );
 }
 
+fn apply_security_headers(headers: &mut axum::http::HeaderMap) {
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+}
+
 async fn cors_layer(req: Request, next: Next) -> Response {
     let is_public_catalog = is_public_catalog_path(req.uri().path());
     if is_public_catalog {
         if req.method() == Method::OPTIONS {
             let mut response = StatusCode::NO_CONTENT.into_response();
             apply_public_catalog_cors_headers(response.headers_mut());
+            apply_security_headers(response.headers_mut());
             return response;
         }
         let mut response = next.run(req).await;
         apply_public_catalog_cors_headers(response.headers_mut());
+        apply_security_headers(response.headers_mut());
         return response;
     }
 
@@ -206,6 +220,7 @@ async fn cors_layer(req: Request, next: Next) -> Response {
         if let Some(origin_value) = allowed_origin {
             apply_cors_headers(response.headers_mut(), &origin_value);
         }
+        apply_security_headers(response.headers_mut());
         return response;
     }
 
@@ -213,6 +228,7 @@ async fn cors_layer(req: Request, next: Next) -> Response {
     if let Some(origin_value) = allowed_origin {
         apply_cors_headers(response.headers_mut(), &origin_value);
     }
+    apply_security_headers(response.headers_mut());
     response
 }
 
