@@ -504,6 +504,201 @@ async fn run_svitanok_jobs_assertions(app: &axum::Router) {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // 7. Job queue prioritization, versioned deliveries, warranties, and idempotent batch commands
+    let (status, urgent_val) = send_json(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        Some(json!({
+            "job_code": "syn-job-004-urgent",
+            "title": "Synthetic Urgent Queue Job",
+            "scheduled_at": "2026-12-26T10:00:00Z",
+            "priority": 1,
+            "due_at": "2026-12-20T10:00:00Z",
+            "delivery_channel": "download_archive",
+            "warranty_days": 45
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let urgent_job: PhotographyJob = serde_json::from_value(urgent_val).expect("urgent job");
+    assert_eq!(urgent_job.priority, 1);
+    assert_eq!(urgent_job.warranty_days, 45);
+
+    let (status, queue_val) = send_json(app, "GET", "/api/v1/jobs/queue", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(queue_val["total_active"], 2);
+    assert!(queue_val["overdue_count"].as_u64().unwrap_or(0) >= 1);
+    assert_eq!(
+        queue_val["items"][0]["job_id"].as_str(),
+        Some(urgent_job.job_id.to_string().as_str())
+    );
+
+    // PII in delivery reference is rejected with 400 Bad Request
+    let (status, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/deliveries", urgent_job.job_id),
+        Some(json!({
+            "status": "ready",
+            "delivery_reference": "cliente@exemplo.com"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Record versioned deliveries v1 (ready) -> v2 (delivered, auto-activates warranty)
+    let (status, del1) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/deliveries", urgent_job.job_id),
+        Some(json!({
+            "channel": "download_archive",
+            "status": "ready",
+            "asset_count": 32,
+            "delivery_reference": "syn-archive-004-v1",
+            "notes": "Synthetic archive prepared"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(del1["delivery"]["version"], 1);
+    assert_eq!(del1["job"]["delivery_status"], "ready");
+
+    let (status, del2) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/deliveries", urgent_job.job_id),
+        Some(json!({
+            "status": "delivered",
+            "asset_count": 32,
+            "delivery_reference": "syn-archive-004-v2"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(del2["delivery"]["version"], 2);
+    assert_eq!(del2["job"]["delivery_status"], "delivered");
+    assert_eq!(del2["job"]["warranty_status"], "active");
+
+    let (status, del_list) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/jobs/{}/deliveries", urgent_job.job_id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(del_list.as_array().map(Vec::len), Some(2));
+    assert_eq!(del_list[0]["version"], 2);
+
+    // Delivery on cancelled job is rejected with 409 Conflict
+    let (status, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/deliveries", cancel_job.job_id),
+        Some(json!({ "status": "ready" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Warranty lifecycle: open_claim -> resolve_claim -> extend
+    let (status, w_claim) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/warranties", urgent_job.job_id),
+        Some(json!({
+            "action": "open_claim",
+            "reason": "Synthetic re-export verification"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(w_claim["job"]["warranty_status"], "claim_open");
+
+    let (status, w_resolved) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/warranties", urgent_job.job_id),
+        Some(json!({
+            "action": "resolve_claim",
+            "resolution": "Synthetic package re-verified"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(w_resolved["job"]["warranty_status"], "resolved");
+
+    let (status, w_ext) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/jobs/{}/warranties", urgent_job.job_id),
+        Some(json!({
+            "action": "extend",
+            "extend_days": 15,
+            "reason": "Synthetic courtesy extension"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(w_ext["job"]["warranty_expires_at"].is_string());
+
+    let (status, w_list) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/jobs/{}/warranties", urgent_job.job_id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(w_list.as_array().map(Vec::len), Some(4));
+
+    // Idempotent batch command: first execution (201), exact replay (200), payload mismatch (409)
+    let batch_payload = json!({
+        "idempotency_key": "syn-batch-key-001",
+        "action": "transition_state",
+        "job_ids": [urgent_job.job_id, scheduled.job_id, cancel_job.job_id],
+        "target_state": "photographed",
+        "notes": "Synthetic batch shoot completion"
+    });
+    let (status, batch1) = send_json(
+        app,
+        "POST",
+        "/api/v1/jobs/batches",
+        Some(batch_payload.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(batch1["idempotent_replay"], false);
+    assert_eq!(batch1["total_count"], 3);
+    assert_eq!(batch1["succeeded_count"], 2);
+    assert_eq!(batch1["failed_count"], 1);
+
+    let (status, batch_replay) =
+        send_json(app, "POST", "/api/v1/jobs/batches", Some(batch_payload)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(batch_replay["idempotent_replay"], true);
+    assert_eq!(batch_replay["batch_id"], batch1["batch_id"]);
+    assert_eq!(batch_replay["succeeded_count"], 2);
+
+    let (status, _) = send_json(
+        app,
+        "POST",
+        "/api/v1/jobs/batches",
+        Some(json!({
+            "idempotency_key": "syn-batch-key-001",
+            "action": "transition_state",
+            "job_ids": [urgent_job.job_id],
+            "target_state": "selection_sent"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let (status, batches_list) = send_json(app, "GET", "/api/v1/jobs/batches?limit=5", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(batches_list.as_array().map(Vec::len), Some(1));
 }
 
 #[tokio::test]
@@ -527,6 +722,258 @@ async fn in_memory_svitanok_jobs_flow() {
         ai_enabled: false,
     });
     run_svitanok_jobs_assertions(&app).await;
+}
+
+#[tokio::test]
+async fn svitanok_scoped_auth_session_isolation_and_rbac() {
+    use tenorio_zorya_backend::auth::models::Role;
+    use tenorio_zorya_backend::auth::password::hash_password;
+    use tenorio_zorya_backend::jobs::routes::{
+        svitanok_isolated_routes_with_accounts, SvitanokOperatorAccount,
+    };
+
+    let ops_pass = "syn-svitanok-ops-pass-2026";
+    let viewer_pass = "syn-svitanok-view-pass-2026";
+    let isolated = svitanok_isolated_routes_with_accounts(
+        vec![
+            SvitanokOperatorAccount {
+                operator_id: Uuid::new_v4(),
+                username: "syn-ops".to_string(),
+                password_hash: hash_password(ops_pass).expect("argon2id ops hash"),
+                role: Role::Member,
+                active: true,
+            },
+            SvitanokOperatorAccount {
+                operator_id: Uuid::new_v4(),
+                username: "syn-viewer".to_string(),
+                password_hash: hash_password(viewer_pass).expect("argon2id viewer hash"),
+                role: Role::Viewer,
+                active: true,
+            },
+        ],
+        false,
+    );
+
+    let full_app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: false,
+    });
+
+    // 1. Shared tenorio_session is REJECTED on /api/svitanok/* (zero SSO / zero shared session)
+    let req_shared = Request::builder()
+        .method("GET")
+        .uri("/api/svitanok/queue")
+        .header("cookie", format!("tenorio_session={TEST_SESSION_TOKEN}"))
+        .body(Body::empty())
+        .expect("req");
+    let resp_shared = isolated.clone().oneshot(req_shared).await.expect("oneshot");
+    assert_eq!(resp_shared.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Login via Argon2id on /api/svitanok/auth/login -> issues isolated svitanok_session cookie
+    let login_req = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/auth/login")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({ "username": "syn-ops", "password": ops_pass }).to_string(),
+        ))
+        .expect("login req");
+    let login_resp = isolated.clone().oneshot(login_req).await.expect("login");
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    assert_eq!(
+        login_resp
+            .headers()
+            .get("x-svitanok-scope")
+            .and_then(|v| v.to_str().ok()),
+        Some("isolated-synthetic")
+    );
+    assert_eq!(
+        login_resp
+            .headers()
+            .get("cache-control")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store, max-age=0")
+    );
+    let set_cookie = login_resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .expect("svitanok_session cookie")
+        .to_string();
+    assert!(set_cookie.starts_with("svitanok_session="));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("Path=/api/svitanok"));
+    let svt_cookie_pair = set_cookie
+        .split(';')
+        .next()
+        .expect("cookie pair")
+        .to_string();
+
+    // 3. Isolated svitanok_session is REJECTED on /api/v1/jobs (reverse isolation)
+    let req_cross = Request::builder()
+        .method("GET")
+        .uri("/api/v1/jobs")
+        .header("cookie", &svt_cookie_pair)
+        .body(Body::empty())
+        .expect("cross req");
+    let resp_cross = full_app.clone().oneshot(req_cross).await.expect("cross");
+    assert_eq!(resp_cross.status(), StatusCode::UNAUTHORIZED);
+
+    // 4. Write without X-Requested-With CSRF header is rejected with 403 Forbidden
+    let req_no_csrf = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/jobs")
+        .header("cookie", &svt_cookie_pair)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "job_code": "syn-svt-nocsrf",
+                "title": "No CSRF",
+                "scheduled_at": "2026-12-26T12:00:00Z"
+            })
+            .to_string(),
+        ))
+        .expect("no csrf req");
+    let resp_no_csrf = isolated.clone().oneshot(req_no_csrf).await.expect("nocsrf");
+    assert_eq!(resp_no_csrf.status(), StatusCode::FORBIDDEN);
+
+    // 5. Read seeded synthetic queue & run idempotent batch replay via /api/svitanok/batches
+    let req_queue = Request::builder()
+        .method("GET")
+        .uri("/api/svitanok/queue")
+        .header("cookie", &svt_cookie_pair)
+        .body(Body::empty())
+        .expect("queue req");
+    let resp_queue = isolated.clone().oneshot(req_queue).await.expect("queue");
+    assert_eq!(resp_queue.status(), StatusCode::OK);
+    let q_bytes = resp_queue
+        .into_body()
+        .collect()
+        .await
+        .expect("bytes")
+        .to_bytes();
+    let q_json: Value = serde_json::from_slice(&q_bytes).expect("queue json");
+    assert!(q_json["total_active"].as_u64().unwrap_or(0) >= 3);
+    let first_job_id = q_json["items"][0]["job_id"]
+        .as_str()
+        .expect("seeded job id")
+        .to_string();
+
+    let batch_body = json!({
+        "action": "update_delivery",
+        "job_ids": [first_job_id],
+        "delivery_status": "ready",
+        "delivery_reference": "syn-iso-pkg-01"
+    })
+    .to_string();
+    let req_b1 = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/batches")
+        .header("cookie", &svt_cookie_pair)
+        .header("x-requested-with", "svitanok-ui")
+        .header("idempotency-key", "syn-iso-batch-001")
+        .header("content-type", "application/json")
+        .body(Body::from(batch_body.clone()))
+        .expect("b1");
+    let resp_b1 = isolated.clone().oneshot(req_b1).await.expect("b1");
+    assert_eq!(resp_b1.status(), StatusCode::CREATED);
+
+    let req_b2 = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/batches")
+        .header("cookie", &svt_cookie_pair)
+        .header("x-requested-with", "svitanok-ui")
+        .header("idempotency-key", "syn-iso-batch-001")
+        .header("content-type", "application/json")
+        .body(Body::from(batch_body))
+        .expect("b2");
+    let resp_b2 = isolated.clone().oneshot(req_b2).await.expect("b2");
+    assert_eq!(resp_b2.status(), StatusCode::OK);
+
+    // 6. Viewer login: reads allowed, writes forbidden
+    let viewer_login = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/auth/login")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({ "username": "syn-viewer", "password": viewer_pass }).to_string(),
+        ))
+        .expect("viewer login");
+    let viewer_resp = isolated
+        .clone()
+        .oneshot(viewer_login)
+        .await
+        .expect("viewer");
+    assert_eq!(viewer_resp.status(), StatusCode::OK);
+    let viewer_cookie = viewer_resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .expect("viewer cookie")
+        .split(';')
+        .next()
+        .expect("pair")
+        .to_string();
+
+    let viewer_write = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/jobs")
+        .header("cookie", &viewer_cookie)
+        .header("x-requested-with", "svitanok-ui")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({
+                "job_code": "syn-viewer-blocked",
+                "title": "Viewer Write Blocked",
+                "scheduled_at": "2026-12-26T12:00:00Z"
+            })
+            .to_string(),
+        ))
+        .expect("viewer write");
+    let viewer_write_resp = isolated
+        .clone()
+        .oneshot(viewer_write)
+        .await
+        .expect("viewer write");
+    assert_eq!(viewer_write_resp.status(), StatusCode::FORBIDDEN);
+
+    // 7. Logout revokes svitanok_session server-side
+    let logout_req = Request::builder()
+        .method("POST")
+        .uri("/api/svitanok/auth/logout")
+        .header("cookie", &svt_cookie_pair)
+        .header("x-requested-with", "svitanok-ui")
+        .body(Body::empty())
+        .expect("logout");
+    let logout_resp = isolated.clone().oneshot(logout_req).await.expect("logout");
+    assert_eq!(logout_resp.status(), StatusCode::OK);
+
+    let after_logout = Request::builder()
+        .method("GET")
+        .uri("/api/svitanok/auth/me")
+        .header("cookie", &svt_cookie_pair)
+        .body(Body::empty())
+        .expect("me after logout");
+    let after_logout_resp = isolated
+        .clone()
+        .oneshot(after_logout)
+        .await
+        .expect("after logout");
+    assert_eq!(after_logout_resp.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -638,7 +1085,7 @@ async fn postgres_svitanok_jobs_flow() {
     gallery_store.migrate().await.expect("run migrations");
 
     sqlx::query(
-        "TRUNCATE TABLE photography_jobs, booking_reservations, booking_availability_windows, booking_resources, galleries CASCADE",
+        "TRUNCATE TABLE svitanok_batch_commands, svitanok_job_warranties, svitanok_job_deliveries, photography_jobs, booking_reservations, booking_availability_windows, booking_resources, galleries CASCADE",
     )
     .execute(&pool)
     .await

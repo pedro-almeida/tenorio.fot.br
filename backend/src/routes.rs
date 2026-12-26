@@ -43,7 +43,7 @@ use crate::catalog::store::CatalogStore;
 use crate::error::ApiError;
 use crate::finance::routes::{finance_routes, hedla_preview_routes};
 use crate::finance::store::FinanceStore;
-use crate::jobs::routes::job_routes;
+use crate::jobs::routes::{job_routes, svitanok_isolated_routes};
 use crate::jobs::store::JobStore;
 use crate::models::{
     GalleryMetadata, SelectionRecord, SelectionsDocument, SubmitSelectionRequest,
@@ -128,6 +128,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(protected_routes)
         .with_state(state)
         .merge(hedla_preview_routes())
+        .merge(svitanok_isolated_routes())
         .layer(middleware::from_fn(cors_layer))
 }
 

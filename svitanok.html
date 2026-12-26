@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Interface mínima de operador do Svitanok para fila de trabalhos, entregas, garantias e comandos em lote idempotentes com autenticação isolada (Mriya2) e dados sintéticos.
+[EN-GB]: Minimal Svitanok operator UI for job queue, deliveries, warranties, and idempotent batch commands with isolated scoped auth (Mriya2) and synthetic data.
+[AI-CTX]:
+@llm-context: Standalone isolated operator view at svitanok.html (never modifies index.html or painel.html; talks solely to /api/svitanok/*).
+@llm-invariant: Uses isolated svitanok_session cookie (zero SSO, zero shared tenorio_session), synthetic data only, zero innerHTML, zero window.location.href, zero payments, zero AI calls.
+@llm-ui: Follows Modelo B pure black/white IDV, local Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks, labels, and live regions.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Svitanok — Operação de Trabalhos, Entregas e Garantias</title>
+  <meta name="description" content="Interface mínima de operador Svitanok para fila de trabalhos, entregas versionadas, garantias e lotes idempotentes com dados sintéticos.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261225-1">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261225-1">
+</head>
+<body class="studio-surface">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Tenório Fotografias — Voltar ao site principal">
+        <img
+          class="brand-logo"
+          src="assets/img/logo-tenorio.webp"
+          alt="Tenório Fotografias"
+          width="560"
+          height="146"
+          decoding="async"
+        >
+      </a>
+
+      <nav class="site-nav" aria-label="Navegação do operador Svitanok">
+        <a class="nav-link" href="#svt-fila">Fila</a>
+        <a class="nav-link" href="#svt-entregas">Entregas</a>
+        <a class="nav-link" href="#svt-garantias">Garantias</a>
+        <a class="nav-link nav-cta" href="#svt-lotes">Lotes</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="section dashboard-intro" aria-labelledby="svt-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Svitanok · Sessão isolada (Mriya2)</p>
+          <h1 id="svt-titulo">Operação de trabalhos, entregas e garantias</h1>
+          <p class="section-lead">
+            Workspace isolado com dados sintéticos, autenticação própria sem SSO, fila priorizada, entregas versionadas, garantias e lotes idempotentes.
+          </p>
+        </div>
+
+        <div class="auth-section" id="svt-auth-section" aria-labelledby="svt-auth-titulo">
+          <h2 id="svt-auth-titulo" class="auth-title">Entrar no Svitanok</h2>
+          <p class="panel-meta">Sessão dedicada via cookie isolado (<code>svitanok_session</code>), independente de outros sistemas.</p>
+          <form class="panel-write-form auth-login-form" id="svt-login-form" novalidate>
+            <div class="form-field">
+              <label for="svt-login-username">Operador</label>
+              <input id="svt-login-username" name="username" type="text" autocomplete="username" placeholder="syn-svitanok-ops" required>
+            </div>
+            <div class="form-field">
+              <label for="svt-login-password">Senha</label>
+              <input id="svt-login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svt-btn-login" type="submit">Entrar no Svitanok</button>
+            </div>
+          </form>
+          <div class="state-box state-error" id="svt-login-error" role="alert" aria-live="assertive" hidden>
+            <p id="svt-login-error-text"></p>
+          </div>
+        </div>
+
+        <div class="session-bar" id="svt-session-bar" hidden>
+          <p class="session-user-label" id="svt-session-label" role="status" aria-live="polite"></p>
+          <button class="btn" id="svt-btn-logout" type="button">Encerrar sessão</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="svt-workspace" hidden>
+      <section class="section panel-overview" aria-label="Indicadores da fila Svitanok">
+        <div class="container">
+          <div class="panel-overview-grid">
+            <div class="overview-card" id="svt-kpi-active">
+              <span class="overview-kicker">Fila ativa</span>
+              <strong class="overview-value" id="svt-kpi-active-value">0</strong>
+              <span class="overview-label">Trabalhos em andamento</span>
+            </div>
+            <div class="overview-card" id="svt-kpi-overdue">
+              <span class="overview-kicker">Prazo</span>
+              <strong class="overview-value" id="svt-kpi-overdue-value">0</strong>
+              <span class="overview-label">Em atraso</span>
+            </div>
+            <div class="overview-card" id="svt-kpi-ready">
+              <span class="overview-kicker">Entregas</span>
+              <strong class="overview-value" id="svt-kpi-ready-value">0</strong>
+              <span class="overview-label">Prontos para entrega</span>
+            </div>
+            <div class="overview-card" id="svt-kpi-claims">
+              <span class="overview-kicker">Garantias</span>
+              <strong class="overview-value" id="svt-kpi-claims-value">0</strong>
+              <span class="overview-label">Chamados em aberto</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="svt-fila" aria-labelledby="svt-fila-titulo">
+        <div class="container">
+          <div class="panel-toolbar">
+            <div>
+              <p class="kicker">Fila de trabalhos</p>
+              <h2 id="svt-fila-titulo">Triagem priorizada</h2>
+              <p class="panel-meta">Ordenação por prioridade, prazo e agendamento. Selecione trabalhos para executar comandos em lote.</p>
+            </div>
+            <div class="panel-controls">
+              <div class="form-field panel-control-inline">
+                <label for="svt-filter-state">Estado</label>
+                <select id="svt-filter-state" name="stateFilter">
+                  <option value="all">Todos os estados</option>
+                  <option value="scheduled">Agendado</option>
+                  <option value="photographed">Fotografado</option>
+                  <option value="selection_sent">Seleção enviada</option>
+                  <option value="client_chose">Cliente escolheu</option>
+                  <option value="delivered">Entregue</option>
+                  <option value="cancelled">Cancelado</option>
+                </select>
+              </div>
+              <button class="btn" id="svt-btn-refresh" type="button">Atualizar fila</button>
+            </div>
+          </div>
+
+          <form class="panel-write-form" id="svt-create-job-form" novalidate>
+            <p class="panel-write-form-title">Registrar trabalho sintético</p>
+            <div class="form-field">
+              <label for="svt-job-code">Código sintético</label>
+              <input id="svt-job-code" name="jobCode" type="text" placeholder="syn-svt-010" required>
+            </div>
+            <div class="form-field">
+              <label for="svt-job-title">Título sintético</label>
+              <input id="svt-job-title" name="title" type="text" placeholder="Sessão sintética estúdio" required>
+            </div>
+            <div class="form-field">
+              <label for="svt-job-priority">Prioridade (1 urgente a 5 baixa)</label>
+              <select id="svt-job-priority" name="priority">
+                <option value="1">1 — Urgente</option>
+                <option value="2">2 — Alta</option>
+                <option value="3" selected>3 — Normal</option>
+                <option value="4">4 — Baixa</option>
+                <option value="5">5 — Sem pressa</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-job-warranty-days">Dias de garantia</label>
+              <input id="svt-job-warranty-days" name="warrantyDays" type="number" min="0" max="3650" value="30">
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svt-btn-create-job" type="submit">Criar trabalho</button>
+            </div>
+          </form>
+
+          <div class="state-box state-success" id="svt-status-success" role="status" aria-live="polite" hidden>
+            <p id="svt-status-success-text"></p>
+          </div>
+          <div class="state-box state-error" id="svt-status-error" role="alert" aria-live="assertive" hidden>
+            <p id="svt-status-error-text"></p>
+          </div>
+
+          <div id="svt-jobs-list" class="panel-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="section panel-section-alt" id="svt-entregas" aria-labelledby="svt-entregas-titulo">
+        <div class="container">
+          <p class="kicker">Entregas versionadas</p>
+          <h2 id="svt-entregas-titulo">Registrar entrega</h2>
+          <form class="panel-write-form" id="svt-delivery-form" novalidate>
+            <div class="form-field">
+              <label for="svt-delivery-job">Trabalho</label>
+              <select id="svt-delivery-job" name="jobId" required></select>
+            </div>
+            <div class="form-field">
+              <label for="svt-delivery-channel">Canal</label>
+              <select id="svt-delivery-channel" name="channel">
+                <option value="gallery_link">Link de galeria</option>
+                <option value="download_archive">Arquivo para download</option>
+                <option value="physical_media">Mídia física</option>
+                <option value="manual_handoff">Entrega manual</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-delivery-status">Status da entrega</label>
+              <select id="svt-delivery-status" name="status">
+                <option value="preparing">Preparando</option>
+                <option value="ready">Pronta</option>
+                <option value="delivered">Entregue</option>
+                <option value="reopened">Reaberta</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-delivery-assets">Quantidade de arquivos</label>
+              <input id="svt-delivery-assets" name="assetCount" type="number" min="0" max="100000" value="30">
+            </div>
+            <div class="form-field">
+              <label for="svt-delivery-ref">Referência sintética</label>
+              <input id="svt-delivery-ref" name="deliveryReference" type="text" placeholder="syn-pkg-001-v1">
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svt-btn-record-delivery" type="submit">Registrar entrega</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section" id="svt-garantias" aria-labelledby="svt-garantias-titulo">
+        <div class="container">
+          <p class="kicker">Pós-entrega</p>
+          <h2 id="svt-garantias-titulo">Gestão de garantias</h2>
+          <form class="panel-write-form" id="svt-warranty-form" novalidate>
+            <div class="form-field">
+              <label for="svt-warranty-job">Trabalho</label>
+              <select id="svt-warranty-job" name="jobId" required></select>
+            </div>
+            <div class="form-field">
+              <label for="svt-warranty-action">Ação de garantia</label>
+              <select id="svt-warranty-action" name="action">
+                <option value="activate">Ativar garantia</option>
+                <option value="open_claim">Abrir chamado de garantia</option>
+                <option value="resolve_claim">Resolver chamado</option>
+                <option value="extend">Prorrogar prazo</option>
+                <option value="expire">Marcar como expirada</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-warranty-reason">Motivo sintético (abertura/prorrogação)</label>
+              <input id="svt-warranty-reason" name="reason" type="text" placeholder="Reexportação sintética solicitada">
+            </div>
+            <div class="form-field">
+              <label for="svt-warranty-resolution">Resolução sintética (fechamento)</label>
+              <input id="svt-warranty-resolution" name="resolution" type="text" placeholder="Pacote sintético revalidado">
+            </div>
+            <div class="form-field">
+              <label for="svt-warranty-extend-days">Dias extras (prorrogação)</label>
+              <input id="svt-warranty-extend-days" name="extendDays" type="number" min="1" max="365" value="15">
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svt-btn-update-warranty" type="submit">Aplicar garantia</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="section panel-section-alt" id="svt-lotes" aria-labelledby="svt-lotes-titulo">
+        <div class="container">
+          <p class="kicker">Comandos em lote</p>
+          <h2 id="svt-lotes-titulo">Execução idempotente</h2>
+          <p class="panel-meta">Envie a mesma chave de idempotência para testar replay seguro sem reaplicar mutações.</p>
+          <form class="panel-write-form" id="svt-batch-form" novalidate>
+            <div class="form-field">
+              <label for="svt-batch-key">Chave de idempotência</label>
+              <input id="svt-batch-key" name="idempotencyKey" type="text" placeholder="syn-lote-001" required>
+            </div>
+            <div class="form-field">
+              <label for="svt-batch-action">Ação em lote</label>
+              <select id="svt-batch-action" name="action">
+                <option value="transition_state">Avançar estado</option>
+                <option value="update_delivery">Atualizar entrega</option>
+                <option value="activate_warranty">Ativar garantia</option>
+                <option value="open_warranty_claim">Abrir chamado de garantia</option>
+                <option value="resolve_warranty_claim">Resolver chamado de garantia</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-batch-target-state">Estado destino (se transição)</label>
+              <select id="svt-batch-target-state" name="targetState">
+                <option value="photographed">Fotografado</option>
+                <option value="selection_sent">Seleção enviada</option>
+                <option value="client_chose">Cliente escolheu</option>
+                <option value="delivered">Entregue</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-batch-delivery-status">Status de entrega (se entrega)</label>
+              <select id="svt-batch-delivery-status" name="deliveryStatus">
+                <option value="ready">Pronta</option>
+                <option value="delivered">Entregue</option>
+                <option value="preparing">Preparando</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svt-batch-note">Motivo / resolução sintética</label>
+              <input id="svt-batch-note" name="note" type="text" placeholder="Operação sintética em lote">
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn" id="svt-btn-new-key" type="button">Gerar nova chave</button>
+              <button class="btn btn-primary" id="svt-btn-run-batch" type="submit">Executar lote nos selecionados</button>
+            </div>
+          </form>
+
+          <div id="svt-batches-list" class="panel-list" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="assets/js/svitanok.js?v=20261226-1" defer></script>
+</body>
+</html>
