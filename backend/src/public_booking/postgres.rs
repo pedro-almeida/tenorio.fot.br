@@ -222,6 +222,19 @@ async fn upsert_idempotency_pg(
     Ok(())
 }
 
+async fn fetch_booking_by_id_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    booking_id: Uuid,
+) -> Result<Option<PublicBookingRecord>, ApiError> {
+    let sql =
+        format!("SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE booking_id = $1");
+    let row = sqlx::query(&sql)
+        .bind(booking_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    row.as_ref().map(map_booking_row).transpose()
+}
+
 async fn fetch_booking_for_update_by_id(
     tx: &mut Transaction<'_, Postgres>,
     booking_id: Uuid,
@@ -327,7 +340,7 @@ impl PublicBookingStore for PgPublicBookingStore {
                     "idempotency_key already used with a different booking payload".to_string(),
                 ));
             }
-            let existing = fetch_booking_for_update_by_id(&mut tx, existing_booking_id)
+            let existing = fetch_booking_by_id_tx(&mut tx, existing_booking_id)
                 .await?
                 .ok_or_else(|| ApiError::Internal("idempotent booking row missing".to_string()))?;
             tx.commit().await?;
@@ -433,7 +446,17 @@ impl PublicBookingStore for PgPublicBookingStore {
             .bind(&validated.terms_version)
             .bind(validated.image_use_consent.as_str())
             .fetch_one(&mut *tx)
-            .await?;
+            .await
+            .map_err(|err| {
+                if let sqlx::Error::Database(db_err) = &err {
+                    if db_err.code().as_deref() == Some("23505") {
+                        return ApiError::Conflict(
+                            "requested photography slot or idempotency_key conflict".to_string(),
+                        );
+                    }
+                }
+                ApiError::Database(err)
+            })?;
 
         upsert_idempotency_pg(
             &mut tx,
@@ -718,7 +741,7 @@ impl PublicBookingStore for PgPublicBookingStore {
         if let Some(wh_row) = existing_wh {
             let existing_id: Option<Uuid> = wh_row.try_get("booking_id")?;
             let existing_booking = match existing_id {
-                Some(id) => fetch_booking_for_update_by_id(&mut tx, id).await?,
+                Some(id) => fetch_booking_by_id_tx(&mut tx, id).await?,
                 None => None,
             };
             tx.commit().await?;
@@ -841,7 +864,7 @@ impl PublicBookingStore for PgPublicBookingStore {
         if let Some(wh_row) = existing_wh {
             let existing_id: Option<Uuid> = wh_row.try_get("booking_id")?;
             let existing_booking = match existing_id {
-                Some(id) => fetch_booking_for_update_by_id(&mut tx, id).await?,
+                Some(id) => fetch_booking_by_id_tx(&mut tx, id).await?,
                 None => None,
             };
             tx.commit().await?;
@@ -940,7 +963,7 @@ impl PublicBookingStore for PgPublicBookingStore {
         if let Some(wh_row) = existing_wh {
             let existing_id: Option<Uuid> = wh_row.try_get("booking_id")?;
             let existing_booking = match existing_id {
-                Some(id) => fetch_booking_for_update_by_id(&mut tx, id).await?,
+                Some(id) => fetch_booking_by_id_tx(&mut tx, id).await?,
                 None => None,
             };
             tx.commit().await?;
@@ -1030,7 +1053,8 @@ impl PublicBookingStore for PgPublicBookingStore {
               AND payment_status <> 'paid'
               AND hold_expires_at <= $1
             ORDER BY booking_id ASC
-            FOR UPDATE
+            LIMIT 500
+            FOR UPDATE SKIP LOCKED
             "#
         );
 

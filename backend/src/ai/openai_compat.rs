@@ -7,10 +7,15 @@
 @llm-security: Never logs authorization headers or secret values.
 */
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::ai::{AiError, AiProvider, AiRequest, AiResponse, SecretValue};
+
+const DEFAULT_AI_CONNECT_TIMEOUT_SECS: u64 = 5;
+const DEFAULT_AI_REQUEST_TIMEOUT_SECS: u64 = 15;
 
 pub struct OpenAiCompatibleProvider {
     client: reqwest::Client,
@@ -32,8 +37,13 @@ impl OpenAiCompatibleProvider {
         if model.trim().is_empty() {
             return Err(AiError::Config("model must not be empty".to_string()));
         }
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(DEFAULT_AI_CONNECT_TIMEOUT_SECS))
+            .timeout(Duration::from_secs(DEFAULT_AI_REQUEST_TIMEOUT_SECS))
+            .build()
+            .map_err(|_| AiError::Config("failed to initialize AI HTTP client".to_string()))?;
         Ok(Self {
-            client: reqwest::Client::new(),
+            client,
             endpoint: format!("{trimmed_base}/chat/completions"),
             model,
             api_key,

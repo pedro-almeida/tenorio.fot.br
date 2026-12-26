@@ -53,10 +53,44 @@ pub trait BookingStore: Send + Sync {
     ) -> Result<Vec<Reservation>, ApiError>;
 }
 
+pub const MAX_RESOURCE_NAME_LEN: usize = 120;
+pub const MAX_RESOURCE_DESCRIPTION_LEN: usize = 500;
+pub const MAX_RESOURCE_CAPACITY: i32 = 10_000;
+pub const MAX_HOLDER_ID_LEN: usize = 120;
+pub const MAX_RESERVATION_TITLE_LEN: usize = 160;
+pub const MAX_RESERVATION_NOTES_LEN: usize = 1_000;
+
+fn contains_control_chars(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
+pub fn contains_possible_pii(text: &str) -> bool {
+    if text.contains('@') {
+        return true;
+    }
+    let mut span_digits: usize = 0;
+    for ch in text.chars() {
+        if ch.is_ascii_digit() {
+            span_digits += 1;
+            if span_digits >= 11 {
+                return true;
+            }
+        } else if !matches!(ch, '.' | '-' | '/' | '(' | ')' | '+') {
+            span_digits = 0;
+        }
+    }
+    false
+}
+
 pub fn normalize_non_empty(value: &str, field: &str) -> Result<String, ApiError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(ApiError::BadRequest(format!("{field} must not be empty")));
+    }
+    if contains_control_chars(trimmed) {
+        return Err(ApiError::BadRequest(format!(
+            "{field} must not contain control characters"
+        )));
     }
     Ok(trimmed.to_string())
 }
@@ -75,12 +109,74 @@ pub fn normalize_non_empty_bounded(
     Ok(trimmed)
 }
 
+pub fn normalize_optional_bounded(
+    value: Option<&str>,
+    field: &str,
+    max_chars: usize,
+) -> Result<String, ApiError> {
+    let trimmed = value.unwrap_or_default().trim();
+    if trimmed.chars().count() > max_chars {
+        return Err(ApiError::BadRequest(format!(
+            "{field} must be at most {max_chars} characters"
+        )));
+    }
+    if contains_control_chars(trimmed) {
+        return Err(ApiError::BadRequest(format!(
+            "{field} must not contain control characters"
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_resource_inputs(
+    req: &CreateResourceRequest,
+) -> Result<(String, String, i32), ApiError> {
+    let name = normalize_non_empty_bounded(&req.name, "resource name", MAX_RESOURCE_NAME_LEN)?;
+    let description = normalize_optional_bounded(
+        req.description.as_deref(),
+        "resource description",
+        MAX_RESOURCE_DESCRIPTION_LEN,
+    )?;
+    if contains_possible_pii(&name) || contains_possible_pii(&description) {
+        return Err(ApiError::BadRequest(
+            "resource metadata must use synthetic or operational labels without e-mail or document numbers"
+                .to_string(),
+        ));
+    }
+    let capacity = validate_capacity(req.capacity)?;
+    Ok((name, description, capacity))
+}
+
+pub fn validate_reservation_inputs(
+    req: &CreateReservationRequest,
+) -> Result<(String, String, String), ApiError> {
+    let holder_id = normalize_non_empty_bounded(&req.holder_id, "holder_id", MAX_HOLDER_ID_LEN)?;
+    let title =
+        normalize_non_empty_bounded(&req.title, "reservation title", MAX_RESERVATION_TITLE_LEN)?;
+    let notes = normalize_optional_bounded(
+        req.notes.as_deref(),
+        "reservation notes",
+        MAX_RESERVATION_NOTES_LEN,
+    )?;
+    if contains_possible_pii(&holder_id)
+        || contains_possible_pii(&title)
+        || contains_possible_pii(&notes)
+    {
+        return Err(ApiError::BadRequest(
+            "reservation fields must use synthetic identifiers without e-mail or document numbers"
+                .to_string(),
+        ));
+    }
+    validate_reservation_range(req.start_at, req.end_at)?;
+    Ok((holder_id, title, notes))
+}
+
 pub fn validate_capacity(capacity: Option<i32>) -> Result<i32, ApiError> {
     let value = capacity.unwrap_or(1);
-    if value < 1 {
-        return Err(ApiError::BadRequest(
-            "resource capacity must be at least 1".to_string(),
-        ));
+    if !(1..=MAX_RESOURCE_CAPACITY).contains(&value) {
+        return Err(ApiError::BadRequest(format!(
+            "resource capacity must be between 1 and {MAX_RESOURCE_CAPACITY}"
+        )));
     }
     Ok(value)
 }
@@ -213,9 +309,7 @@ impl BookingStore for InMemoryBookingStore {
         &self,
         req: CreateResourceRequest,
     ) -> Result<BookableResource, ApiError> {
-        let name = normalize_non_empty(&req.name, "resource name")?;
-        let description = req.description.unwrap_or_default().trim().to_string();
-        let capacity = validate_capacity(req.capacity)?;
+        let (name, description, capacity) = validate_resource_inputs(&req)?;
         let now = Utc::now();
         let resource = BookableResource {
             resource_id: Uuid::new_v4(),
@@ -262,6 +356,17 @@ impl BookingStore for InMemoryBookingStore {
                 "booking resource '{resource_id}' not found"
             )));
         }
+        let duplicate = state.windows.values().any(|w| {
+            w.resource_id == resource_id
+                && w.weekday == req.weekday
+                && w.start_time == req.start_time
+                && w.end_time == req.end_time
+        });
+        if duplicate {
+            return Err(ApiError::Conflict(
+                "duplicate availability window for resource and weekday".to_string(),
+            ));
+        }
         let window = AvailabilityWindow {
             window_id: Uuid::new_v4(),
             resource_id,
@@ -303,10 +408,7 @@ impl BookingStore for InMemoryBookingStore {
         &self,
         req: CreateReservationRequest,
     ) -> Result<Reservation, ApiError> {
-        let holder_id = normalize_non_empty(&req.holder_id, "holder_id")?;
-        let title = normalize_non_empty(&req.title, "reservation title")?;
-        let notes = req.notes.unwrap_or_default().trim().to_string();
-        validate_reservation_range(req.start_at, req.end_at)?;
+        let (holder_id, title, notes) = validate_reservation_inputs(&req)?;
 
         let mut state = self.inner.write().await;
         let resource = state.resources.get(&req.resource_id).ok_or_else(|| {

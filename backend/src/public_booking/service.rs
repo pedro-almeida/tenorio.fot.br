@@ -999,9 +999,9 @@ fn normalize_optional_idem_key(raw: Option<&str>) -> Result<Option<String>, ApiE
     let Some(val) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
-    if val.chars().count() > 128 {
+    if val.chars().count() > 128 || val.chars().any(char::is_control) {
         return Err(ApiError::BadRequest(
-            "idempotency_key must be at most 128 characters".to_string(),
+            "idempotency_key must be 1..=128 printable characters".to_string(),
         ));
     }
     Ok(Some(val.to_string()))

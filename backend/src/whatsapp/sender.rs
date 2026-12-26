@@ -160,10 +160,12 @@ pub struct CloudApiWhatsAppClient {
 
 impl CloudApiWhatsAppClient {
     pub fn from_config(config: WhatsAppConfig) -> Self {
-        Self {
-            config,
-            http: reqwest::Client::new(),
-        }
+        let http = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self { config, http }
     }
 
     pub fn messages_endpoint(&self) -> String {

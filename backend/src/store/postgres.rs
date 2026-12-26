@@ -591,12 +591,13 @@ impl GalleryStore for PgGalleryStore {
         };
         let now = Utc::now();
 
+        let mut tx = self.pool.begin().await?;
         let existing_status: Option<String> = sqlx::query_scalar(
-            "SELECT status FROM zorya_publication_approvals WHERE gallery_id = $1 AND approval_id = $2",
+            "SELECT status FROM zorya_publication_approvals WHERE gallery_id = $1 AND approval_id = $2 FOR UPDATE",
         )
         .bind(gallery_id)
         .bind(approval_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
         let Some(current) = existing_status else {
@@ -619,7 +620,7 @@ impl GalleryStore for PgGalleryStore {
                 decided_at = $3,
                 human_decision_note = $4,
                 explicit_human_confirmation = $5
-            WHERE gallery_id = $6 AND approval_id = $7
+            WHERE gallery_id = $6 AND approval_id = $7 AND status = 'pending_human_approval'
             RETURNING approval_id, gallery_id, media_ids, status, auto_publish,
                       requested_by, requested_at, decided_by, decided_at,
                       human_decision_note, explicit_human_confirmation
@@ -632,10 +633,12 @@ impl GalleryStore for PgGalleryStore {
         .bind(req.explicit_human_confirmation)
         .bind(gallery_id)
         .bind(approval_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
 
-        row_to_publication_approval(&row)
+        let approval = row_to_publication_approval(&row)?;
+        tx.commit().await?;
+        Ok(approval)
     }
 }
 

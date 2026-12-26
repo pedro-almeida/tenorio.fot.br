@@ -18,8 +18,8 @@ use crate::booking::models::{
     ReservationStatus, ResourceKind,
 };
 use crate::booking::store::{
-    check_within_availability_windows, normalize_non_empty, resolve_list_window,
-    validate_availability_window, validate_capacity, validate_reservation_range, BookingStore,
+    check_within_availability_windows, resolve_list_window, validate_availability_window,
+    validate_reservation_inputs, validate_resource_inputs, BookingStore,
 };
 use crate::error::ApiError;
 
@@ -87,9 +87,7 @@ impl BookingStore for PgBookingStore {
         &self,
         req: CreateResourceRequest,
     ) -> Result<BookableResource, ApiError> {
-        let name = normalize_non_empty(&req.name, "resource name")?;
-        let description = req.description.unwrap_or_default().trim().to_string();
-        let capacity = validate_capacity(req.capacity)?;
+        let (name, description, capacity) = validate_resource_inputs(&req)?;
         let resource_id = Uuid::new_v4();
         let now = Utc::now();
 
@@ -146,14 +144,39 @@ impl BookingStore for PgBookingStore {
         req: CreateAvailabilityWindowRequest,
     ) -> Result<AvailabilityWindow, ApiError> {
         validate_availability_window(req.weekday, req.start_time, req.end_time)?;
-        let exists = sqlx::query("SELECT 1 FROM booking_resources WHERE resource_id = $1")
-            .bind(resource_id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let mut tx = self.pool.begin().await?;
+        let exists =
+            sqlx::query("SELECT 1 FROM booking_resources WHERE resource_id = $1 FOR UPDATE")
+                .bind(resource_id)
+                .fetch_optional(&mut *tx)
+                .await?;
         if exists.is_none() {
             return Err(ApiError::NotFound(format!(
                 "booking resource '{resource_id}' not found"
             )));
+        }
+
+        let duplicate = sqlx::query(
+            r#"
+            SELECT 1
+            FROM booking_availability_windows
+            WHERE resource_id = $1
+              AND weekday = $2
+              AND start_time = $3
+              AND end_time = $4
+            LIMIT 1
+            "#,
+        )
+        .bind(resource_id)
+        .bind(i16::from(req.weekday))
+        .bind(req.start_time)
+        .bind(req.end_time)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if duplicate.is_some() {
+            return Err(ApiError::Conflict(
+                "duplicate availability window for resource and weekday".to_string(),
+            ));
         }
 
         let window_id = Uuid::new_v4();
@@ -173,9 +196,21 @@ impl BookingStore for PgBookingStore {
         .bind(req.start_time)
         .bind(req.end_time)
         .bind(now)
-        .fetch_one(&self.pool)
-        .await?;
-        map_window_row(&row)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|err| {
+            if let sqlx::Error::Database(db_err) = &err {
+                if db_err.code().as_deref() == Some("23505") {
+                    return ApiError::Conflict(
+                        "duplicate availability window for resource and weekday".to_string(),
+                    );
+                }
+            }
+            ApiError::Database(err)
+        })?;
+        let window = map_window_row(&row)?;
+        tx.commit().await?;
+        Ok(window)
     }
 
     async fn list_availability_windows(
@@ -210,10 +245,7 @@ impl BookingStore for PgBookingStore {
         &self,
         req: CreateReservationRequest,
     ) -> Result<Reservation, ApiError> {
-        let holder_id = normalize_non_empty(&req.holder_id, "holder_id")?;
-        let title = normalize_non_empty(&req.title, "reservation title")?;
-        let notes = req.notes.unwrap_or_default().trim().to_string();
-        validate_reservation_range(req.start_at, req.end_at)?;
+        let (holder_id, title, notes) = validate_reservation_inputs(&req)?;
 
         let mut tx = self.pool.begin().await?;
         let resource_row = sqlx::query(

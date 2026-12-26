@@ -273,12 +273,26 @@ impl InboundStore for PgInboundStore {
         lead_id: Uuid,
         req: TransitionLeadStatusRequest,
     ) -> Result<InboundLead, ApiError> {
-        let existing = self
-            .get_lead(lead_id)
-            .await?
-            .ok_or_else(|| ApiError::NotFound(format!("inbound lead '{lead_id}' not found")))?;
+        let mut tx = self.pool.begin().await?;
+        let existing_row = sqlx::query(
+            r#"
+            SELECT status, consent_flag
+            FROM tenorio_inbound_leads
+            WHERE lead_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(lead_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("inbound lead '{lead_id}' not found")))?;
 
-        validate_status_transition(existing.status, req.target_status, existing.consent_flag)?;
+        let status_raw: String = existing_row.try_get("status")?;
+        let current_status =
+            LeadStatus::from_str_checked(&status_raw).map_err(ApiError::Internal)?;
+        let consent_flag: bool = existing_row.try_get("consent_flag")?;
+
+        validate_status_transition(current_status, req.target_status, consent_flag)?;
         let now = Utc::now();
 
         let row = sqlx::query(
@@ -295,10 +309,11 @@ impl InboundStore for PgInboundStore {
         .bind(lead_id)
         .bind(req.target_status.as_str())
         .bind(now)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
 
         let stored = Self::row_to_stored(&row)?;
+        tx.commit().await?;
         let possible = self
             .find_possible_duplicates(&stored.synthetic_ref, stored.interest, Some(stored.lead_id))
             .await?;
@@ -310,12 +325,25 @@ impl InboundStore for PgInboundStore {
         lead_id: Uuid,
         req: UpdateLeadConsentRequest,
     ) -> Result<InboundLead, ApiError> {
-        let existing = self
-            .get_lead(lead_id)
-            .await?
-            .ok_or_else(|| ApiError::NotFound(format!("inbound lead '{lead_id}' not found")))?;
+        let mut tx = self.pool.begin().await?;
+        let existing_row = sqlx::query(
+            r#"
+            SELECT status
+            FROM tenorio_inbound_leads
+            WHERE lead_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(lead_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("inbound lead '{lead_id}' not found")))?;
 
-        if !req.consent_flag && existing.status != LeadStatus::Novo {
+        let status_raw: String = existing_row.try_get("status")?;
+        let current_status =
+            LeadStatus::from_str_checked(&status_raw).map_err(ApiError::Internal)?;
+
+        if !req.consent_flag && current_status != LeadStatus::Novo {
             return Err(ApiError::Conflict(
                 "cannot revoke consent_flag on a lead already past 'novo' without resetting scope"
                     .to_string(),
@@ -339,10 +367,11 @@ impl InboundStore for PgInboundStore {
         .bind(req.consent_flag)
         .bind(consent_recorded_at)
         .bind(now)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
 
         let stored = Self::row_to_stored(&row)?;
+        tx.commit().await?;
         let possible = self
             .find_possible_duplicates(&stored.synthetic_ref, stored.interest, Some(stored.lead_id))
             .await?;
