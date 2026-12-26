@@ -8,21 +8,23 @@
 */
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::public_booking::models::{
-    derive_booking_status, BookingStatus, CalendarSyncStatus, ContractStatus, DepositCaptureMethod,
-    ExpirationSweepReport, IdempotencyScope, ImageUseConsent, PackageCode, PaymentStatus,
-    PublicBookingRecord, ValidatedGuardian, WebhookProvider,
+    BookingStatus, CalendarSyncStatus, ContractStatus, DepositCaptureMethod, ExpirationSweepReport,
+    IdempotencyScope, ImageUseConsent, PackageCode, PaymentStatus, PublicBookingRecord,
+    ValidatedGuardian, WebhookProvider,
 };
 use crate::public_booking::store::{
-    apply_derived_lifecycle_fields, generate_order_nsu, CheckoutActionPlan, ContractActionPlan,
-    CreateHoldOutcome, PublicBookingStore, ValidatedCreateHold, VerifiedPaymentUpdate,
-    WebhookApplyOutcome,
+    apply_calendar_conflict_fields, apply_calendar_error_fields, apply_calendar_synced_fields,
+    apply_checkout_created_fields, apply_contract_created_fields, apply_expiration_sweep_fields,
+    apply_payment_reversal_fields, apply_signature_webhook_fields, apply_verified_payment_fields,
+    generate_order_nsu, CheckoutActionPlan, ContractActionPlan, CreateHoldOutcome,
+    PublicBookingStore, ValidatedCreateHold, VerifiedPaymentUpdate, WebhookApplyOutcome,
 };
 
 const SLOT_ADVISORY_LOCK_KEY: i64 = 0x5445_4e4f_5249_4f09; // "TENORIO\t"
@@ -560,27 +562,7 @@ impl PublicBookingStore for PgPublicBookingStore {
             .await?
             .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
 
-        if booking.autentique_document_id.is_none() {
-            booking.autentique_document_id = Some(document_id.to_string());
-            booking.autentique_signature_url = signature_url.map(str::to_string);
-            if matches!(
-                booking.contract_status,
-                ContractStatus::NotCreated | ContractStatus::Error
-            ) {
-                booking.contract_status = ContractStatus::Pending;
-            }
-            let derived = derive_booking_status(
-                booking.booking_status,
-                booking.contract_status,
-                booking.payment_status,
-                now >= booking.hold_expires_at,
-            );
-            apply_derived_lifecycle_fields(
-                &mut booking,
-                derived.booking_status,
-                derived.alert_reason,
-                now,
-            );
+        if apply_contract_created_fields(&mut booking, document_id, signature_url, now) {
             persist_locked_booking(&mut tx, &booking).await?;
         }
 
@@ -692,18 +674,7 @@ impl PublicBookingStore for PgPublicBookingStore {
             .await?
             .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
 
-        if booking.infinitepay_checkout_url.is_none() {
-            booking.infinitepay_checkout_url = Some(checkout_url.to_string());
-            if let Some(s) = slug {
-                booking.infinitepay_slug = Some(s.to_string());
-            }
-            if matches!(
-                booking.payment_status,
-                PaymentStatus::NotCreated | PaymentStatus::Failed
-            ) {
-                booking.payment_status = PaymentStatus::Pending;
-            }
-            booking.updated_at = now;
+        if apply_checkout_created_fields(&mut booking, checkout_url, slug, now) {
             persist_locked_booking(&mut tx, &booking).await?;
         }
 
@@ -823,42 +794,10 @@ impl PublicBookingStore for PgPublicBookingStore {
             });
         }
 
-        let next_contract_status = match (booking.contract_status, target_status) {
-            (ContractStatus::Signed, ContractStatus::Refused) => ContractStatus::Refused,
-            (ContractStatus::Signed, _) => ContractStatus::Signed,
-            (_, next) => next,
-        };
-
-        let newly_signed = booking.contract_status != ContractStatus::Signed
-            && next_contract_status == ContractStatus::Signed;
-        booking.contract_status = next_contract_status;
-
-        if newly_signed {
-            booking.contract_signed_at = Some(now);
-            if booking.payment_status != PaymentStatus::Paid
-                && !matches!(
-                    booking.booking_status,
-                    BookingStatus::Expired | BookingStatus::Canceled | BookingStatus::ManualReview
-                )
-                && now < booking.hold_expires_at
-            {
-                let deposit_deadline = now + Duration::hours(hold_deposit_ttl_hours.max(1));
-                if deposit_deadline > booking.hold_expires_at {
-                    booking.hold_expires_at = deposit_deadline;
-                }
-            }
-        }
-
-        let derived = derive_booking_status(
-            booking.booking_status,
-            booking.contract_status,
-            booking.payment_status,
-            now >= booking.hold_expires_at,
-        );
-        apply_derived_lifecycle_fields(
+        let alert_reason = apply_signature_webhook_fields(
             &mut booking,
-            derived.booking_status,
-            derived.alert_reason,
+            target_status,
+            hold_deposit_ttl_hours,
             now,
         );
         persist_locked_booking(&mut tx, &booking).await?;
@@ -876,7 +815,7 @@ impl PublicBookingStore for PgPublicBookingStore {
         Ok(WebhookApplyOutcome {
             duplicate: false,
             booking: Some(booking),
-            alert_reason: derived.alert_reason,
+            alert_reason,
         })
     }
 
@@ -959,30 +898,7 @@ impl PublicBookingStore for PgPublicBookingStore {
             });
         }
 
-        booking.payment_status = PaymentStatus::Paid;
-        booking.payment_verified_at = Some(booking.payment_verified_at.unwrap_or(now));
-        booking.infinitepay_transaction_nsu = Some(verified.transaction_nsu);
-        booking.infinitepay_slug = Some(verified.invoice_slug);
-        booking.deposit_invoice_amount_cents = Some(verified.invoice_amount_cents);
-        booking.deposit_paid_cents = Some(verified.paid_amount_cents);
-        booking.deposit_installments = verified.installments;
-        booking.deposit_capture_method = Some(verified.capture_method);
-        if let Some(receipt) = verified.receipt_url {
-            booking.infinitepay_receipt_url = Some(receipt);
-        }
-
-        let derived = derive_booking_status(
-            booking.booking_status,
-            booking.contract_status,
-            booking.payment_status,
-            now >= booking.hold_expires_at,
-        );
-        apply_derived_lifecycle_fields(
-            &mut booking,
-            derived.booking_status,
-            derived.alert_reason,
-            now,
-        );
+        let alert_reason = apply_verified_payment_fields(&mut booking, verified, now);
         persist_locked_booking(&mut tx, &booking).await?;
 
         sqlx::query(
@@ -998,7 +914,7 @@ impl PublicBookingStore for PgPublicBookingStore {
         Ok(WebhookApplyOutcome {
             duplicate: false,
             booking: Some(booking),
-            alert_reason: derived.alert_reason,
+            alert_reason,
         })
     }
 
@@ -1081,19 +997,7 @@ impl PublicBookingStore for PgPublicBookingStore {
             });
         }
 
-        booking.payment_status = reversal_status;
-        let derived = derive_booking_status(
-            booking.booking_status,
-            booking.contract_status,
-            booking.payment_status,
-            now >= booking.hold_expires_at,
-        );
-        apply_derived_lifecycle_fields(
-            &mut booking,
-            derived.booking_status,
-            derived.alert_reason,
-            now,
-        );
+        let alert_reason = apply_payment_reversal_fields(&mut booking, reversal_status, now);
         persist_locked_booking(&mut tx, &booking).await?;
 
         sqlx::query(
@@ -1109,7 +1013,7 @@ impl PublicBookingStore for PgPublicBookingStore {
         Ok(WebhookApplyOutcome {
             duplicate: false,
             booking: Some(booking),
-            alert_reason: derived.alert_reason,
+            alert_reason,
         })
     }
 
@@ -1135,15 +1039,7 @@ impl PublicBookingStore for PgPublicBookingStore {
 
         for row in rows {
             let mut booking = map_booking_row(&row)?;
-            if booking.contract_status == ContractStatus::Pending {
-                booking.contract_status = ContractStatus::Expired;
-            }
-            if booking.payment_status == PaymentStatus::Pending {
-                booking.payment_status = PaymentStatus::Expired;
-            }
-            booking.booking_status = BookingStatus::Expired;
-            booking.expired_at = Some(now);
-            booking.updated_at = now;
+            apply_expiration_sweep_fields(&mut booking, now);
             persist_locked_booking(&mut tx, &booking).await?;
             expired_ids.push(booking.booking_id);
         }
@@ -1187,21 +1083,10 @@ impl PublicBookingStore for PgPublicBookingStore {
         now: DateTime<Utc>,
     ) -> Result<PublicBookingRecord, ApiError> {
         let mut tx = self.pool.begin().await?;
-        let select_sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE booking_id = $1 FOR UPDATE"
-        );
-        let row = sqlx::query(&select_sql)
-            .bind(booking_id)
-            .fetch_optional(&mut *tx)
+        let mut booking = fetch_booking_for_update_by_id(&mut tx, booking_id)
             .await?
             .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
-        let mut booking = map_booking_row(&row)?;
-        if booking.google_calendar_event_id.is_none() {
-            booking.google_calendar_event_id = Some(event_id.to_string());
-        }
-        booking.calendar_sync_status = CalendarSyncStatus::Synced;
-        booking.calendar_synced_at = Some(now);
-        booking.updated_at = now;
+        apply_calendar_synced_fields(&mut booking, event_id, now);
 
         sqlx::query(
             r#"
@@ -1221,18 +1106,16 @@ impl PublicBookingStore for PgPublicBookingStore {
         .execute(&mut *tx)
         .await?;
 
-        sqlx::query(
-            r#"
-            INSERT INTO idempotency_keys (scope, idempotency_key, booking_id, request_fingerprint, created_at)
-            VALUES ('calendar_event_create', $1, $2, $3, $4)
-            ON CONFLICT (scope, idempotency_key) DO NOTHING
-            "#,
+        let idem_key = booking.booking_id.to_string();
+        let fingerprint = format!("calendar:{}:{event_id}", booking.booking_id);
+        upsert_idempotency_pg(
+            &mut tx,
+            IdempotencyScope::CalendarEventCreate,
+            Some(&idem_key),
+            booking.booking_id,
+            &fingerprint,
+            now,
         )
-        .bind(booking.booking_id.to_string())
-        .bind(booking.booking_id)
-        .bind(format!("calendar:{}:{}", booking.booking_id, event_id))
-        .bind(now)
-        .execute(&mut *tx)
         .await?;
 
         tx.commit().await?;
@@ -1246,20 +1129,10 @@ impl PublicBookingStore for PgPublicBookingStore {
         now: DateTime<Utc>,
     ) -> Result<PublicBookingRecord, ApiError> {
         let mut tx = self.pool.begin().await?;
-        let select_sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE booking_id = $1 FOR UPDATE"
-        );
-        let row = sqlx::query(&select_sql)
-            .bind(booking_id)
-            .fetch_optional(&mut *tx)
+        let mut booking = fetch_booking_for_update_by_id(&mut tx, booking_id)
             .await?
             .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
-        let mut booking = map_booking_row(&row)?;
-        booking.booking_status = BookingStatus::ManualReview;
-        booking.confirmed_at = None;
-        booking.calendar_sync_status = CalendarSyncStatus::ConflictManualReview;
-        booking.manual_review_reason = Some(reason.to_string());
-        booking.updated_at = now;
+        apply_calendar_conflict_fields(&mut booking, reason, now);
 
         sqlx::query(
             r#"
@@ -1276,6 +1149,35 @@ impl PublicBookingStore for PgPublicBookingStore {
         .bind(booking.booking_status.as_str())
         .bind(booking.calendar_sync_status.as_str())
         .bind(&booking.manual_review_reason)
+        .bind(booking.updated_at)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(booking)
+    }
+
+    async fn record_calendar_sync_error(
+        &self,
+        booking_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<PublicBookingRecord, ApiError> {
+        let mut tx = self.pool.begin().await?;
+        let mut booking = fetch_booking_for_update_by_id(&mut tx, booking_id)
+            .await?
+            .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
+        apply_calendar_error_fields(&mut booking, now);
+
+        sqlx::query(
+            r#"
+            UPDATE public_bookings
+            SET calendar_sync_status = $2,
+                updated_at = $3
+            WHERE booking_id = $1
+            "#,
+        )
+        .bind(booking.booking_id)
+        .bind(booking.calendar_sync_status.as_str())
         .bind(booking.updated_at)
         .execute(&mut *tx)
         .await?;

@@ -520,6 +520,179 @@ async fn run_mistse_booking_assertions(app: &axum::Router) {
     let rebooked: Reservation = serde_json::from_value(rebooked_val).expect("rebooked json");
     assert_eq!(rebooked.status, ReservationStatus::Active);
     assert_ne!(rebooked.reservation_id, r1.reservation_id);
+
+    // 12. Resource/reservation direct lookups, 404 guards, multi-window gaps, and cross-midnight UTC rejection
+    let (status, studio_fetched_val) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/booking/resources/{}", studio.resource_id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let studio_fetched: BookableResource =
+        serde_json::from_value(studio_fetched_val).expect("studio fetched json");
+    assert_eq!(studio_fetched.resource_id, studio.resource_id);
+
+    let (status, res_fetched_val) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/booking/reservations/{}", rebooked.reservation_id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let res_fetched: Reservation =
+        serde_json::from_value(res_fetched_val).expect("reservation fetched json");
+    assert_eq!(res_fetched.reservation_id, rebooked.reservation_id);
+
+    let (status, _) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/booking/reservations/{unknown_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/booking/reservations/{unknown_id}/cancel"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/booking/resources/{unknown_id}/reservations"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send_json(
+        app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": unknown_id,
+            "holder_id": "syn-holder-unknown",
+            "title": "Unknown Resource Slot",
+            "start_at": "2026-12-21T10:00:00Z",
+            "end_at": "2026-12-21T11:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = send_json(
+        app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": studio.resource_id,
+            "holder_id": "   ",
+            "title": "Blank Holder",
+            "start_at": "2026-12-21T14:00:00Z",
+            "end_at": "2026-12-21T15:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Cross-midnight UTC reservation rejected when availability windows exist
+    let (status, _) = send_json(
+        app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": studio.resource_id,
+            "holder_id": "syn-holder-midnight",
+            "title": "Cross Midnight Slot",
+            "start_at": "2026-12-21T17:00:00Z",
+            "end_at": "2026-12-22T01:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Invalid from >= to query window rejected
+    let (status, _) = send_json(
+        app,
+        "GET",
+        "/api/v1/booking/reservations?from=2026-12-21T14:00:00Z&to=2026-12-21T14:00:00Z",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Multiple availability windows on Tuesday (weekday 2: 2026-12-22) with midday gap
+    let (status, _) = send_json(
+        app,
+        "POST",
+        &format!(
+            "/api/v1/booking/resources/{}/availability",
+            equipment.resource_id
+        ),
+        Some(json!({
+            "weekday": 2,
+            "start_time": "08:00:00",
+            "end_time": "12:00:00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, _) = send_json(
+        app,
+        "POST",
+        &format!(
+            "/api/v1/booking/resources/{}/availability",
+            equipment.resource_id
+        ),
+        Some(json!({
+            "weekday": 2,
+            "start_time": "14:00:00",
+            "end_time": "18:00:00"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Slot spanning gap 11:30-14:30 must be rejected
+    let (status, _) = send_json(
+        app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": equipment.resource_id,
+            "holder_id": "syn-holder-gap",
+            "title": "Gap Crossing",
+            "start_at": "2026-12-22T11:30:00Z",
+            "end_at": "2026-12-22T14:30:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Slot inside second window 15:00-17:00 must succeed
+    let (status, _) = send_json(
+        app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": equipment.resource_id,
+            "holder_id": "syn-holder-afternoon",
+            "title": "Afternoon Window Slot",
+            "start_at": "2026-12-22T15:00:00Z",
+            "end_at": "2026-12-22T17:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
 }
 
 #[tokio::test]
@@ -679,4 +852,130 @@ async fn postgres_mistse_booking_flow() {
         ai_enabled: false,
     });
     run_mistse_booking_assertions(&app).await;
+}
+
+#[tokio::test]
+async fn postgres_mistse_booking_constraints_and_concurrency() {
+    let Ok(database_url) = std::env::var("DATABASE_URL") else {
+        eprintln!(
+            "SKIP: postgres_mistse_booking_constraints_and_concurrency (DATABASE_URL not set)"
+        );
+        return;
+    };
+    let pool = PgPoolOptions::new()
+        .max_connections(8)
+        .connect(&database_url)
+        .await
+        .expect("connect to postgres");
+    let gallery_store = PgGalleryStore::new(pool.clone());
+    gallery_store.migrate().await.expect("run migrations");
+
+    // Verify 0004_mistse_booking.sql partial index exists
+    let has_active_idx: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pg_indexes WHERE indexname = 'idx_booking_reservations_active_resource_time')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("check 0004 partial index");
+    assert!(has_active_idx);
+
+    sqlx::query(
+        "TRUNCATE TABLE booking_reservations, booking_availability_windows, booking_resources CASCADE",
+    )
+    .execute(&pool)
+    .await
+    .expect("truncate booking tables");
+
+    let app = build_router(AppState {
+        store: Arc::new(gallery_store),
+        booking: Arc::new(PgBookingStore::new(pool.clone())),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: false,
+    });
+
+    let (status, studio_val) = send_json(
+        &app,
+        "POST",
+        "/api/v1/booking/resources",
+        Some(json!({
+            "name": "Synthetic Concurrent Studio",
+            "resource_kind": "studio",
+            "capacity": 2
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let studio: BookableResource = serde_json::from_value(studio_val).expect("studio json");
+
+    // Fire 5 concurrent overlapping reservations; FOR UPDATE must guarantee exactly 1 CREATED and 4 CONFLICT
+    let mut handles = Vec::new();
+    for idx in 0..5 {
+        let app_clone = app.clone();
+        let resource_id = studio.resource_id;
+        handles.push(tokio::spawn(async move {
+            let (st, _) = send_json(
+                &app_clone,
+                "POST",
+                "/api/v1/booking/reservations",
+                Some(json!({
+                    "resource_id": resource_id,
+                    "holder_id": format!("syn-concurrent-{idx}"),
+                    "title": format!("Concurrent Slot {idx}"),
+                    "start_at": "2026-12-23T14:00:00Z",
+                    "end_at": "2026-12-23T16:00:00Z"
+                })),
+            )
+            .await;
+            st
+        }));
+    }
+    let mut created_count = 0usize;
+    let mut conflict_count = 0usize;
+    for handle in handles {
+        match handle.await.expect("join concurrent booking") {
+            StatusCode::CREATED => created_count += 1,
+            StatusCode::CONFLICT => conflict_count += 1,
+            other => panic!("unexpected concurrent status: {other}"),
+        }
+    }
+    assert_eq!(created_count, 1);
+    assert_eq!(conflict_count, 4);
+
+    // Deactivating the resource in PostgreSQL must block new reservations with 409 Conflict
+    sqlx::query("UPDATE booking_resources SET active = FALSE WHERE resource_id = $1")
+        .bind(studio.resource_id)
+        .execute(&pool)
+        .await
+        .expect("deactivate synthetic resource");
+
+    let (status, inactive_err) = send_json(
+        &app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": studio.resource_id,
+            "holder_id": "syn-holder-inactive",
+            "title": "Inactive Studio Attempt",
+            "start_at": "2026-12-24T10:00:00Z",
+            "end_at": "2026-12-24T12:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(inactive_err["error"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("inactive"));
 }

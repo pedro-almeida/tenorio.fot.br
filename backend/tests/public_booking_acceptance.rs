@@ -1218,58 +1218,72 @@ async fn log_redaction_scrubs_minor_guardian_cpfs_contacts_and_provider_secrets(
     }
 }
 
-#[tokio::test]
-async fn postgres_reversible_migration_and_full_public_booking_lifecycle() {
-    let Ok(database_url) = std::env::var("DATABASE_URL") else {
-        eprintln!("skipping postgres_reversible_migration_and_full_public_booking_lifecycle: DATABASE_URL not set");
-        return;
-    };
+#[test]
+fn redaction_scrubs_spaced_phones_cpfs_pem_keys_headers_and_json_emails_while_preserving_uuids() {
+    use tenorio_zorya_backend::public_booking::redaction::redact_sensitive_text;
 
-    let pool = PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url)
-        .await
-        .expect("connect to PostgreSQL");
+    let sample_uuid = "550e8400-e29b-41d4-a716-446655440000";
+    let configured = vec![
+        "syn-google-calendar-secret-id@group.calendar.google.com".to_string(),
+        SYN_WEBHOOK_SECRET.to_string(),
+    ];
 
-    let gallery_store = PgGalleryStore::new(pool.clone());
-    gallery_store
-        .migrate()
-        .await
-        .expect("run forward migrations");
+    let raw = format!(
+        "booking_id={sample_uuid} date=2026-12-23 ts=2026-12-23T12:00:00Z deposit_cents=16495 paid_cents=18140 \
+         phone1=+55 88 99123-4567 phone2=+55 88 9 9123 4567 phone3=(88) 99900-1122 \
+         cpf1=123 456 789 01 cpf2=123.456.789-01 cpf3=12345678901 \
+         client_email=adulto.sintetico@example.invalid json={{\"email\":\"guardiao@example.invalid\",\"ok\":true}} \
+         Authorization: Bearer syn-bearer-secret-token X-Api-Key: syn-raw-api-key \
+         x-autentique-signature: sha256=deadbeef0123456789 x-hub-signature-256: sha256=cafebabe99887766 \
+         inchk_live_syn_token_999 cal=syn-google-calendar-secret-id@group.calendar.google.com \
+         {{\"private_key_id\":\"syn-pk-id-42\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkqhkiG9w0BAQEF\\n-----END PRIVATE KEY-----\\n\"}} \
+         -----BEGIN RSA PRIVATE KEY-----\nSUPERSECRETKEYBODYLINE1\nSUPERSECRETKEYBODYLINE2\n-----END RSA PRIVATE KEY-----"
+    );
 
-    // Verify full UP -> DOWN -> UP reversibility of 0010 and 0009!
-    let down_0010 = include_str!("../sql/rollback/0010_public_booking_calendar.down.sql");
-    let down_0009 = include_str!("../sql/rollback/0009_public_booking_flow.down.sql");
-    let up_0009 = include_str!("../migrations/0009_public_booking_flow.sql");
-    let up_0010 = include_str!("../migrations/0010_public_booking_calendar.sql");
-    sqlx::raw_sql(down_0010)
-        .execute(&pool)
-        .await
-        .expect("execute 0010 down rollback SQL");
-    sqlx::raw_sql(down_0009)
-        .execute(&pool)
-        .await
-        .expect("execute 0009 down rollback SQL");
-    sqlx::raw_sql(up_0009)
-        .execute(&pool)
-        .await
-        .expect("re-apply 0009 forward migration SQL");
-    sqlx::raw_sql(up_0010)
-        .execute(&pool)
-        .await
-        .expect("re-apply 0010 forward migration SQL");
+    let scrubbed = redact_sensitive_text(&raw, &configured);
 
-    sqlx::query("TRUNCATE TABLE webhook_events, idempotency_keys, public_bookings CASCADE")
-        .execute(&pool)
-        .await
-        .expect("truncate public booking tables");
+    // Non-sensitive operational metadata stays readable
+    assert!(scrubbed.contains(sample_uuid));
+    assert!(scrubbed.contains("date=2026-12-23"));
+    assert!(scrubbed.contains("ts=2026-12-23T12:00:00Z"));
+    assert!(scrubbed.contains("deposit_cents=16495"));
+    assert!(scrubbed.contains("paid_cents=18140"));
+    assert!(scrubbed.contains("client_email=[REDACTED_EMAIL]"));
+    assert!(scrubbed.contains("\"email\":\"[REDACTED_EMAIL]\""));
+    assert!(scrubbed.contains("\"ok\":true"));
 
-    let pg_store = Arc::new(PgPublicBookingStore::new(pool));
-    run_full_state_machine_and_security_suite(pg_store).await;
+    // Zero PII or secrets survive
+    for forbidden in [
+        "99123-4567",
+        "9 9123 4567",
+        "(88) 99900-1122",
+        "99900-1122",
+        "123 456 789 01",
+        "123.456.789-01",
+        "12345678901",
+        "adulto.sintetico@example.invalid",
+        "guardiao@example.invalid",
+        "syn-bearer-secret-token",
+        "syn-raw-api-key",
+        "deadbeef0123456789",
+        "cafebabe99887766",
+        "inchk_live_syn_token_999",
+        "syn-google-calendar-secret-id",
+        "syn-pk-id-42",
+        "MIIEvQIBADANBgkqhkiG9w0BAQEF",
+        "SUPERSECRETKEYBODYLINE1",
+        "SUPERSECRETKEYBODYLINE2",
+    ] {
+        assert!(
+            !scrubbed.contains(forbidden),
+            "sensitive token '{forbidden}' leaked after redaction: {scrubbed}"
+        );
+    }
 }
 
-#[tokio::test]
-async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
+async fn run_google_calendar_suite(store: Arc<dyn PublicBookingStore>) {
+    use tenorio_zorya_backend::public_booking::models::CalendarSyncStatus;
+
     let mut cfg = enabled_test_config(None);
     cfg.google_calendar_enabled = true;
     cfg.google_calendar_id = Some("syn-fotografias-calendar-id".to_string());
@@ -1286,7 +1300,6 @@ async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
         Some("private-client-shoot-secret-id"),
     );
 
-    let store: Arc<dyn PublicBookingStore> = Arc::new(InMemoryPublicBookingStore::new());
     let initial = Utc
         .with_ymd_and_hms(2026, 12, 23, 12, 0, 0)
         .single()
@@ -1450,6 +1463,16 @@ async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
     assert_eq!(pay_ack["booking_status"], "confirmed");
     assert_eq!(cal_mock.created_event_count(), 1);
 
+    let synced_rec = service
+        .store()
+        .get_booking(booking_id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(synced_rec.calendar_sync_status, CalendarSyncStatus::Synced);
+    assert!(synced_rec.google_calendar_event_id.is_some());
+    assert!(synced_rec.calendar_synced_at.is_some());
+
     // Duplicate webhook replay creates ZERO duplicate Calendar events
     let (st_dup, dup_ack) = send_req(
         &app,
@@ -1556,8 +1579,319 @@ async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
     // Still only 1 event created (from the non-conflicting booking); race booking did NOT double-book!
     assert_eq!(cal_mock.created_event_count(), 1);
 
+    let race_after = service
+        .store()
+        .get_booking(race_id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        race_after.calendar_sync_status,
+        CalendarSyncStatus::ConflictManualReview
+    );
+
+    // 6. Calendar event creation failure persists CalendarSyncStatus::Error and emits redacted warning
+    let err_payload =
+        adult_hold_payload("idem-cal-err", "essencial", "2027-04-13T14:00:00Z", "NÃO");
+    let (st_err_hold, err_hold) = send_req(
+        &app,
+        Method::POST,
+        "/api/booking/holds",
+        &[],
+        Some(err_payload.to_string()),
+    )
+    .await;
+    assert_eq!(st_err_hold, StatusCode::CREATED);
+    let err_id = err_hold["booking_id"].as_str().unwrap().to_string();
+    let err_nsu = err_hold["order_nsu"].as_str().unwrap().to_string();
+
+    send_req(
+        &app,
+        Method::POST,
+        &format!("/api/booking/holds/{err_id}/contract"),
+        &[],
+        Some("{}".to_string()),
+    )
+    .await;
+    send_req(
+        &app,
+        Method::POST,
+        &format!("/api/booking/holds/{err_id}/checkout"),
+        &[],
+        Some("{}".to_string()),
+    )
+    .await;
+    let err_rec = service
+        .store()
+        .get_booking(err_id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let err_doc = err_rec.autentique_document_id.unwrap();
+    let err_slug = err_rec.infinitepay_slug.unwrap();
+
+    let err_sign =
+        json!({"id": "aut-evt-cal-err", "event": "document.finished", "document_id": err_doc})
+            .to_string();
+    let err_sig = sign_autentique_body(&err_sign);
+    send_req(
+        &app,
+        Method::POST,
+        "/api/booking/webhooks/autentique",
+        &[("x-autentique-signature", &err_sig)],
+        Some(err_sign),
+    )
+    .await;
+
+    cal_mock.set_fail_next_create(true);
+    pay_mock.set_payment_check_response(
+        &err_nsu,
+        "syn-tx-cal-err",
+        &err_slug,
+        PaymentCheckOutput {
+            success: true,
+            paid: true,
+            order_nsu: Some(err_nsu.clone()),
+            amount_cents: 16_495,
+            paid_amount_cents: 16_495,
+            installments: Some(1),
+            capture_method: DepositCaptureMethod::Pix,
+            receipt_url: None,
+        },
+    );
+    let err_pay_wh =
+        json!({"invoice_slug": err_slug, "order_nsu": err_nsu, "transaction_nsu": "syn-tx-cal-err"})
+            .to_string();
+    let (st_err_pay, _) = send_req(
+        &app,
+        Method::POST,
+        "/api/booking/webhooks/infinitepay",
+        &[],
+        Some(err_pay_wh),
+    )
+    .await;
+    assert_eq!(st_err_pay, StatusCode::SERVICE_UNAVAILABLE);
+
+    let err_after = service
+        .store()
+        .get_booking(err_id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(err_after.calendar_sync_status, CalendarSyncStatus::Error);
+    assert!(err_after.google_calendar_event_id.is_none());
+
     let captured = logs.joined();
     assert!(captured.contains("calendar_slot_conflict_on_confirm"));
+    assert!(captured.contains("google_calendar_sync_error"));
+    assert!(!captured.contains("syn-fotografias-calendar-id"));
     assert!(!captured.contains("syn-service-account-secret-json"));
     assert!(!captured.contains("external-race-conflict-event"));
+}
+
+#[tokio::test]
+async fn t10_google_calendar_availability_privacy_race_and_idempotency() {
+    run_google_calendar_suite(Arc::new(InMemoryPublicBookingStore::new())).await;
+}
+
+#[tokio::test]
+async fn postgres_reversible_migration_and_full_public_booking_lifecycle() {
+    let Ok(database_url) = std::env::var("DATABASE_URL") else {
+        eprintln!("skipping postgres_reversible_migration_and_full_public_booking_lifecycle: DATABASE_URL not set");
+        return;
+    };
+
+    let pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&database_url)
+        .await
+        .expect("connect to PostgreSQL");
+
+    let gallery_store = PgGalleryStore::new(pool.clone());
+    gallery_store
+        .migrate()
+        .await
+        .expect("run forward migrations");
+
+    sqlx::query("TRUNCATE TABLE webhook_events, idempotency_keys, public_bookings CASCADE")
+        .execute(&pool)
+        .await
+        .expect("truncate public booking tables");
+    sqlx::query(
+        "TRUNCATE TABLE booking_reservations, booking_availability_windows, booking_resources CASCADE",
+    )
+    .execute(&pool)
+    .await
+    .expect("truncate 0004 booking tables");
+
+    // Seed a synthetic 0004 Mistse resource to prove 0009/0010 rollbacks NEVER disturb 0004 tables.
+    let mistse_resource_id = uuid::Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO booking_resources (resource_id, name, resource_kind, description, capacity, active)
+         VALUES ($1, 'Synthetic Rollback Canary Studio', 'studio', '0004 preservation canary', 2, TRUE)",
+    )
+    .bind(mistse_resource_id)
+    .execute(&pool)
+    .await
+    .expect("seed 0004 canary row");
+
+    // Run full Google Calendar lifecycle on PgPublicBookingStore first so 0010 rows & scopes exist!
+    let pg_store = Arc::new(PgPublicBookingStore::new(pool.clone()));
+    run_google_calendar_suite(pg_store.clone()).await;
+
+    let pre_down_bookings: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM public_bookings")
+        .fetch_one(&pool)
+        .await
+        .expect("count public_bookings before 0010 down");
+    let pre_down_cal_idem: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM idempotency_keys WHERE scope = 'calendar_event_create'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("count calendar_event_create idempotency keys");
+    assert!(pre_down_bookings >= 3);
+    assert_eq!(pre_down_cal_idem, 1);
+
+    // 1. Verify 0010 DOWN rollback preserves core bookings, drops calendar columns/index/constraint, and is idempotent!
+    let down_0010 = include_str!("../sql/rollback/0010_public_booking_calendar.down.sql");
+    let down_0009 = include_str!("../sql/rollback/0009_public_booking_flow.down.sql");
+    let up_0009 = include_str!("../migrations/0009_public_booking_flow.sql");
+    let up_0010 = include_str!("../migrations/0010_public_booking_calendar.sql");
+
+    sqlx::raw_sql(down_0010)
+        .execute(&pool)
+        .await
+        .expect("execute 0010 down rollback SQL");
+
+    let post_down_0010_bookings: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM public_bookings")
+        .fetch_one(&pool)
+        .await
+        .expect("count public_bookings after 0010 down");
+    assert_eq!(
+        post_down_0010_bookings, pre_down_bookings,
+        "0010 rollback must preserve core public_bookings rows"
+    );
+
+    let cal_cols_left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.columns
+         WHERE table_name = 'public_bookings'
+           AND column_name IN ('google_calendar_event_id', 'calendar_sync_status', 'calendar_synced_at')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("verify 0010 columns removed");
+    assert_eq!(cal_cols_left, 0);
+
+    let cal_idx_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pg_indexes WHERE indexname = 'idx_public_bookings_calendar_event_id')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("verify 0010 index removed");
+    assert!(!cal_idx_exists);
+
+    let cal_constraint_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pg_constraint WHERE conname = 'public_bookings_calendar_sync_status_check')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("verify 0010 check constraint removed");
+    assert!(!cal_constraint_exists);
+
+    let cal_idem_left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM idempotency_keys WHERE scope = 'calendar_event_create'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("verify calendar_event_create rows deleted");
+    assert_eq!(cal_idem_left, 0);
+
+    // Restored 0009 scope check must reject 'calendar_event_create'
+    let any_booking_id: uuid::Uuid =
+        sqlx::query_scalar("SELECT booking_id FROM public_bookings LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .expect("fetch surviving booking_id");
+    let scope_reject = sqlx::query(
+        "INSERT INTO idempotency_keys (scope, idempotency_key, booking_id, request_fingerprint)
+         VALUES ('calendar_event_create', 'syn-rejected-after-down', $1, 'fp')",
+    )
+    .bind(any_booking_id)
+    .execute(&pool)
+    .await;
+    assert!(
+        scope_reject.is_err(),
+        "restored 0009 idempotency_keys_scope_check must reject calendar_event_create"
+    );
+
+    // Re-running 0010 DOWN must be idempotent
+    sqlx::raw_sql(down_0010)
+        .execute(&pool)
+        .await
+        .expect("re-execute 0010 down rollback SQL idempotently");
+
+    // 2. Verify 0009 DOWN drops all 0009 tables/indexes cleanly while leaving 0004 Mistse tables intact, and is idempotent!
+    sqlx::raw_sql(down_0009)
+        .execute(&pool)
+        .await
+        .expect("execute 0009 down rollback SQL");
+
+    let public_booking_tables_left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM information_schema.tables
+         WHERE table_schema = 'public'
+           AND table_name IN ('public_bookings', 'idempotency_keys', 'webhook_events')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("verify 0009 tables removed");
+    assert_eq!(public_booking_tables_left, 0);
+
+    let public_booking_indexes_left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pg_indexes
+         WHERE indexname IN (
+             'idx_public_bookings_active_slot_start',
+             'idx_public_bookings_active_slot_window',
+             'idx_public_bookings_hold_expires_at',
+             'idx_public_bookings_autentique_doc',
+             'idx_idempotency_keys_booking_id',
+             'idx_webhook_events_booking_id',
+             'idx_public_bookings_calendar_event_id'
+         )",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("verify 0009/0010 indexes removed");
+    assert_eq!(public_booking_indexes_left, 0);
+
+    // 0004 Mistse canary row must remain untouched
+    let mistse_canary_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM booking_resources WHERE resource_id = $1)")
+            .bind(mistse_resource_id)
+            .fetch_one(&pool)
+            .await
+            .expect("verify 0004 canary survived 0009/0010 rollbacks");
+    assert!(mistse_canary_exists);
+
+    // Re-running 0009 DOWN must be idempotent
+    sqlx::raw_sql(down_0009)
+        .execute(&pool)
+        .await
+        .expect("re-execute 0009 down rollback SQL idempotently");
+
+    // 3. Re-apply 0009 + 0010 UP and run full state-machine & security lifecycle on PgPublicBookingStore
+    sqlx::raw_sql(up_0009)
+        .execute(&pool)
+        .await
+        .expect("re-apply 0009 forward migration SQL");
+    sqlx::raw_sql(up_0010)
+        .execute(&pool)
+        .await
+        .expect("re-apply 0010 forward migration SQL");
+
+    sqlx::query("TRUNCATE TABLE webhook_events, idempotency_keys, public_bookings CASCADE")
+        .execute(&pool)
+        .await
+        .expect("truncate public booking tables");
+
+    run_full_state_machine_and_security_suite(pg_store).await;
 }

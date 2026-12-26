@@ -17,7 +17,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(digest)
 }
 
-/// Scrubs configured secret values, API key prefixes, e-mails, formatted/raw CPFs, and long digit sequences.
+/// Scrubs configured secret values, PEM private key blocks, API key/header prefixes,
+/// e-mails (including key=value and compact JSON), formatted/spaced/raw CPFs, and phone numbers.
 pub fn redact_sensitive_text(input: &str, configured_secrets: &[String]) -> String {
     let mut out = input.to_string();
 
@@ -28,18 +29,131 @@ pub fn redact_sensitive_text(input: &str, configured_secrets: &[String]) -> Stri
         }
     }
 
-    out = redact_prefixed_token(&out, "Bearer ", "[REDACTED_BEARER]");
-    out = redact_prefixed_token(&out, "bearer ", "[REDACTED_BEARER]");
+    out = redact_pem_blocks(&out);
+    out = redact_kv_secret(&out, "private_key", "[REDACTED_PRIVATE_KEY]");
+    out = redact_kv_secret(&out, "private_key_id", "[REDACTED_SECRET]");
+    out = redact_kv_secret(&out, "x-api-key", "[REDACTED_API_KEY]");
+    out = redact_kv_secret(&out, "x-autentique-signature", "[REDACTED_SIGNATURE]");
+    out = redact_kv_secret(&out, "x-hub-signature-256", "[REDACTED_SIGNATURE]");
+    out = redact_prefixed_token_ci(&out, "bearer ", "[REDACTED_BEARER]");
     out = redact_prefixed_token(&out, "inchk_", "[REDACTED_API_KEY]");
-    out = redact_prefixed_token(
-        &out,
-        "-----BEGIN PRIVATE KEY-----",
-        "[REDACTED_PRIVATE_KEY]",
-    );
-    out = redact_prefixed_token(&out, "private_key", "[REDACTED_PRIVATE_KEY]");
     out = redact_emails(&out);
     out = redact_digit_runs(&out);
     out
+}
+
+/// Redacts complete PEM private key blocks (both multi-line and JSON-escaped `\n`),
+/// including truncated headers without an END marker.
+fn redact_pem_blocks(input: &str) -> String {
+    let mut result = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find("-----BEGIN ") {
+        let after_begin = &rest[start..];
+        let Some(header_end_rel) = after_begin.find("PRIVATE KEY-----") else {
+            result.push_str(&rest[..start + "-----BEGIN ".len()]);
+            rest = &rest[start + "-----BEGIN ".len()..];
+            continue;
+        };
+        result.push_str(&rest[..start]);
+        result.push_str("[REDACTED_PRIVATE_KEY]");
+        let after_header = &after_begin[header_end_rel + "PRIVATE KEY-----".len()..];
+        if let Some(end_marker) = after_header.find("PRIVATE KEY-----") {
+            rest = &after_header[end_marker + "PRIVATE KEY-----".len()..];
+        } else {
+            let cut = after_header
+                .find(['"', '\'', '}'])
+                .unwrap_or(after_header.len());
+            rest = &after_header[cut..];
+        }
+    }
+    result.push_str(rest);
+    result
+}
+
+/// Redacts secret values attached to a JSON or `key=value` / `key: value` label (case-insensitive).
+fn redact_kv_secret(input: &str, key_lower: &str, replacement: &str) -> String {
+    let mut result = String::with_capacity(input.len());
+    let mut rest = input;
+    while !rest.is_empty() {
+        let rest_lower = rest.to_ascii_lowercase();
+        let Some(pos) = rest_lower.find(key_lower) else {
+            result.push_str(rest);
+            break;
+        };
+        let after_key_idx = pos + key_lower.len();
+        let bytes = rest.as_bytes();
+        // Ensure we didn't match inside a longer identifier (e.g. `private_key_id` vs `private_key`).
+        let before_ok =
+            pos == 0 || !(bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'_');
+        let after_ok = after_key_idx >= bytes.len()
+            || !(bytes[after_key_idx].is_ascii_alphanumeric() || bytes[after_key_idx] == b'_');
+        if !before_ok || !after_ok {
+            result.push_str(&rest[..after_key_idx]);
+            rest = &rest[after_key_idx..];
+            continue;
+        }
+
+        // Scan optional closing quote + separator (`:` or `=`) + whitespace.
+        let mut cursor = after_key_idx;
+        if cursor < bytes.len() && matches!(bytes[cursor], b'"' | b'\'') {
+            cursor += 1;
+        }
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if cursor >= bytes.len() || !matches!(bytes[cursor], b':' | b'=') {
+            result.push_str(&rest[..after_key_idx]);
+            rest = &rest[after_key_idx..];
+            continue;
+        }
+        cursor += 1; // consume `:` or `=`
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+
+        result.push_str(&rest[..cursor]);
+        let value_rest = &rest[cursor..];
+        if let Some(quote) = value_rest
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '"' | '\''))
+        {
+            result.push(quote);
+            result.push_str(replacement);
+            let after_open = &value_rest[quote.len_utf8()..];
+            let mut end_idx = after_open.len();
+            let mut escaped = false;
+            for (idx, ch) in after_open.char_indices() {
+                if escaped {
+                    escaped = false;
+                    continue;
+                }
+                if ch == '\\' {
+                    escaped = true;
+                    continue;
+                }
+                if ch == quote {
+                    end_idx = idx;
+                    break;
+                }
+            }
+            if end_idx < after_open.len() {
+                result.push(quote);
+                rest = &after_open[end_idx + quote.len_utf8()..];
+            } else {
+                rest = "";
+            }
+        } else {
+            result.push_str(replacement);
+            let end_idx = value_rest
+                .find(|c: char| {
+                    c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | ')' | ']' | '}')
+                })
+                .unwrap_or(value_rest.len());
+            rest = &value_rest[end_idx..];
+        }
+    }
+    result
 }
 
 fn redact_prefixed_token(input: &str, prefix: &str, replacement: &str) -> String {
@@ -60,33 +174,104 @@ fn redact_prefixed_token(input: &str, prefix: &str, replacement: &str) -> String
     result
 }
 
-fn redact_emails(input: &str) -> String {
-    let tokens: Vec<&str> = input.split_inclusive(char::is_whitespace).collect();
-    if tokens.is_empty() {
-        return input.to_string();
+fn redact_prefixed_token_ci(input: &str, prefix_lower: &str, replacement: &str) -> String {
+    let mut result = String::with_capacity(input.len());
+    let mut rest = input;
+    while !rest.is_empty() {
+        let lower = rest.to_ascii_lowercase();
+        let Some(pos) = lower.find(prefix_lower) else {
+            result.push_str(rest);
+            break;
+        };
+        result.push_str(&rest[..pos]);
+        result.push_str(replacement);
+        let after_prefix = &rest[pos + prefix_lower.len()..];
+        let end = after_prefix
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '"' | '\'' | ',' | ';' | ')' | ']' | '}')
+            })
+            .unwrap_or(after_prefix.len());
+        rest = &after_prefix[end..];
     }
-    let mut out = String::with_capacity(input.len());
-    for token in tokens {
-        let trimmed = token.trim_end_matches(char::is_whitespace);
-        let trailing = &token[trimmed.len()..];
-        let core = trimmed.trim_matches(|c: char| {
-            matches!(c, '"' | '\'' | '<' | '>' | '(' | ')' | ',' | ';' | ':')
-        });
-        if let Some(at_idx) = core.find('@') {
-            if at_idx > 0 && at_idx + 1 < core.len() && core[at_idx + 1..].contains('.') {
+    result
+}
+
+fn is_email_local_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '%' | '+' | '-')
+}
+
+fn is_email_domain_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '-')
+}
+
+/// Redacts email substrings in plain text, `key=email` pairs, and compact JSON payloads.
+fn redact_emails(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut last_copied = 0usize;
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] == b'@' {
+            let mut local_start = i;
+            while local_start > last_copied && is_email_local_char(bytes[local_start - 1] as char) {
+                local_start -= 1;
+            }
+            let mut domain_end = i + 1;
+            while domain_end < len && is_email_domain_char(bytes[domain_end] as char) {
+                domain_end += 1;
+            }
+            while domain_end > i + 1 && bytes[domain_end - 1] == b'.' {
+                domain_end -= 1;
+            }
+            let local = &input[local_start..i];
+            let domain = &input[i + 1..domain_end];
+            let valid_domain = !domain.is_empty()
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.');
+            if !local.is_empty() && valid_domain {
+                out.push_str(&input[last_copied..local_start]);
                 out.push_str("[REDACTED_EMAIL]");
-                out.push_str(trailing);
+                last_copied = domain_end;
+                i = domain_end;
                 continue;
             }
         }
-        out.push_str(token);
+        i += 1;
     }
+
+    out.push_str(&input[last_copied..]);
     out
 }
 
-/// Redacts any contiguous run of digits (allowing `.`, `-`, `(`, `)`, `+`, spaces inside)
-/// that contains 8 or more ASCII digits (covering 11-digit CPFs and 10/11/13-digit phone numbers),
-/// while preserving UUIDs (which contain hex letters `a-f` or 8-4-4-4-12 hyphen structure) and short integers.
+fn is_uuid_at(chars: &[char], start: usize) -> bool {
+    if start + 36 > chars.len() {
+        return false;
+    }
+    if start > 0 && chars[start - 1].is_ascii_alphanumeric() {
+        return false;
+    }
+    if start + 36 < chars.len() && chars[start + 36].is_ascii_alphanumeric() {
+        return false;
+    }
+    for offset in 0..36 {
+        let ch = chars[start + offset];
+        if matches!(offset, 8 | 13 | 18 | 23) {
+            if ch != '-' {
+                return false;
+            }
+        } else if !ch.is_ascii_hexdigit() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Redacts any contiguous run of digits (allowing `.`, `-`, `(`, `)`, `+`, and single spaces inside)
+/// that contains 8 to 15 ASCII digits (covering 11-digit CPFs and 10/11/13-digit phone numbers),
+/// while preserving UUIDs, ISO dates (`YYYY-MM-DD`), ISO timestamps, and short integers.
 fn redact_digit_runs(input: &str) -> String {
     let chars: Vec<char> = input.chars().collect();
     let len = chars.len();
@@ -94,10 +279,17 @@ fn redact_digit_runs(input: &str) -> String {
     let mut i = 0;
 
     while i < len {
-        if chars[i].is_ascii_digit()
-            || (chars[i] == '+' && i + 1 < len && chars[i + 1].is_ascii_digit())
-        {
-            // Check if this digit run is part of a hex/UUID or ISO timestamp token
+        if is_uuid_at(&chars, i) {
+            for &ch in &chars[i..i + 36] {
+                out.push(ch);
+            }
+            i += 36;
+            continue;
+        }
+        let starts_candidate = chars[i].is_ascii_digit()
+            || (matches!(chars[i], '+' | '(') && i + 1 < len && chars[i + 1].is_ascii_digit());
+        if starts_candidate {
+            // Check if this digit run is part of a hex/UUID or identifier token
             let prev_is_hex_or_alpha =
                 i > 0 && (chars[i - 1].is_ascii_alphabetic() || chars[i - 1] == '_');
             let mut j = i;
@@ -110,6 +302,12 @@ fn redact_digit_runs(input: &str) -> String {
                     j += 1;
                 } else if matches!(c, '.' | '-' | '(' | ')' | '+') {
                     j += 1;
+                } else if c == ' '
+                    && j + 1 < len
+                    && (chars[j + 1].is_ascii_digit() || chars[j + 1] == '(')
+                {
+                    // Allow single space separating phone/CPF digit groups (e.g. "+55 88 99123-4567").
+                    j += 1;
                 } else if matches!(c, ':' | 'T' | 'Z') {
                     has_colon_or_t = true;
                     break;
@@ -120,7 +318,7 @@ fn redact_digit_runs(input: &str) -> String {
             let next_is_hex_or_alpha =
                 j < len && (chars[j].is_ascii_alphabetic() || chars[j] == '_');
 
-            // Trim trailing punctuation from candidate slice
+            // Trim trailing punctuation/spaces from candidate slice
             while j > i && !chars[j - 1].is_ascii_digit() && chars[j - 1] != ')' {
                 j -= 1;
             }

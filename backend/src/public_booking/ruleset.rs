@@ -206,6 +206,12 @@ pub fn resolve_dynamic_signers(
 
     let mut signers = Vec::with_capacity(active.len());
     for person in active {
+        let person_name = person.full_name.trim();
+        if person_name.is_empty() {
+            return Err(ApiError::BadRequest(
+                "participant full_name must not be empty".to_string(),
+            ));
+        }
         let age = calculate_age_years(person.birth_date, shoot_date)?;
         if age < 18 {
             let guardian = person.guardian.as_ref().ok_or_else(|| {
@@ -213,6 +219,48 @@ pub fn resolve_dynamic_signers(
                     "legal guardian is required for photographed minors under 18".to_string(),
                 )
             })?;
+            let guardian_name = guardian.name.trim();
+            if guardian_name.is_empty() {
+                return Err(ApiError::BadRequest(
+                    "legal guardian name must not be empty".to_string(),
+                ));
+            }
+            let guardian_rel = guardian.relationship.trim();
+            if guardian_rel.is_empty() {
+                return Err(ApiError::BadRequest(
+                    "legal guardian relationship must not be empty".to_string(),
+                ));
+            }
+            let has_email = guardian
+                .email
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|e| !e.is_empty());
+            let has_phone = guardian
+                .phone
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|p| !p.is_empty());
+            if !has_email && !has_phone {
+                return Err(ApiError::BadRequest(
+                    "legal guardian must provide at least one contact (email or phone)".to_string(),
+                ));
+            }
+            let minor_doc_digits: String = person
+                .document_id
+                .chars()
+                .filter(|c| c.is_ascii_digit())
+                .collect();
+            let guardian_cpf_digits: String = guardian
+                .cpf
+                .chars()
+                .filter(|c| c.is_ascii_digit())
+                .collect();
+            if !minor_doc_digits.is_empty() && minor_doc_digits == guardian_cpf_digits {
+                return Err(ApiError::BadRequest(
+                    "legal guardian CPF must belong to the guardian, not the minor".to_string(),
+                ));
+            }
             let consent = person.guardian_image_use_consent.ok_or_else(|| {
                 ApiError::BadRequest(
                     "legal guardian must explicitly choose YES or NO for minor image consent"
@@ -221,12 +269,12 @@ pub fn resolve_dynamic_signers(
             })?;
             signers.push(ResolvedContractSigner {
                 role: DynamicSignerRole::LegalGuardianForMinor,
-                signer_name: guardian.name.clone(),
+                signer_name: guardian_name.to_string(),
                 document_label: "documento informado no cadastro".to_string(),
-                photographed_name: person.full_name.clone(),
+                photographed_name: person_name.to_string(),
                 is_minor_subject: true,
                 image_use_consent: consent,
-                relationship: Some(guardian.relationship.clone()),
+                relationship: Some(guardian_rel.to_string()),
             });
         } else {
             let consent = person.image_use_consent.ok_or_else(|| {
@@ -241,9 +289,9 @@ pub fn resolve_dynamic_signers(
                 } else {
                     DynamicSignerRole::PhotographedAdult
                 },
-                signer_name: person.full_name.clone(),
+                signer_name: person_name.to_string(),
                 document_label: "documento informado no cadastro".to_string(),
-                photographed_name: person.full_name.clone(),
+                photographed_name: person_name.to_string(),
                 is_minor_subject: false,
                 image_use_consent: consent,
                 relationship: None,
@@ -549,6 +597,11 @@ pub fn compute_booking_quote(
     discount_registry: &mut DiscountCodeRegistry,
     now: DateTime<Utc>,
 ) -> Result<BookingQuoteSummary, ApiError> {
+    if input.requested_duration_minutes <= 0 {
+        return Err(ApiError::BadRequest(
+            "requested_duration_minutes must be strictly positive".to_string(),
+        ));
+    }
     let spec = package_spec(input.package_code);
     let signers = resolve_dynamic_signers(&input.people, input.shoot_date)?;
 
@@ -599,9 +652,7 @@ pub fn compute_booking_quote(
     let remaining_balance_cents = final_total_cents - deposit_50_percent_cents;
 
     let portfolio_bonus_granted = input.is_future_contract
-        && signers
-            .iter()
-            .any(|s| s.image_use_consent == ImageUseConsent::Yes)
+        && !signers.is_empty()
         && signers
             .iter()
             .all(|s| s.image_use_consent == ImageUseConsent::Yes);

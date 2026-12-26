@@ -933,7 +933,7 @@ impl PublicBookingService {
             return Ok(moved);
         }
 
-        let event_resp = self
+        let event_resp = match self
             .calendar_provider
             .create_confirmed_event(CreateCalendarEventRequest {
                 booking_id: booking.booking_id,
@@ -946,7 +946,21 @@ impl PublicBookingService {
                 timezone: self.config.google_calendar_timezone.clone(),
             })
             .await
-            .map_err(map_provider_error)?;
+        {
+            Ok(resp) => resp,
+            Err(err) => {
+                let _ = self
+                    .store
+                    .record_calendar_sync_error(booking.booking_id, now)
+                    .await;
+                self.logger.warn(
+                    "google_calendar_sync_error",
+                    Some(booking.booking_id),
+                    &err.to_string(),
+                );
+                return Err(map_provider_error(err));
+            }
+        };
 
         let synced = self
             .store

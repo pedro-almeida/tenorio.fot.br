@@ -73,19 +73,15 @@ impl PackageCode {
     }
 
     pub fn authoritative_fallback_pricing(&self) -> AuthoritativePackagePricing {
-        let (treated_photos, pix_cents, card_cents) = match self {
-            PackageCode::Essencial => (20, 29_990, 32_990),
-            PackageCode::Completo => (35, 44_990, 49_990),
-            PackageCode::Premium => (50, 59_990, 65_990),
-        };
+        let spec = crate::public_booking::ruleset::package_spec(*self);
         AuthoritativePackagePricing {
             package_code: *self,
             catalog_version: 1,
-            treated_photos,
-            pix_cents,
-            card_cents,
+            treated_photos: spec.base_photos,
+            pix_cents: spec.base_pix_cents,
+            card_cents: spec.base_card_cents,
             extra_photo_cents: AUTHORITATIVE_EXTRA_PHOTO_CENTS,
-            expected_deposit_cents: compute_card_deposit_cents(card_cents),
+            expected_deposit_cents: compute_card_deposit_cents(spec.base_card_cents),
         }
     }
 }
@@ -104,7 +100,7 @@ pub struct AuthoritativePackagePricing {
 /// Computes the mandatory 50% base deposit strictly from the CARD package price in integer cents.
 /// Never uses the cheaper Pix price because InfinitePay Checkout always keeps `credit_card` enabled.
 pub fn compute_card_deposit_cents(card_price_cents: i64) -> i64 {
-    (card_price_cents + 1) / 2
+    crate::public_booking::ruleset::compute_50_percent_deposit_cents(card_price_cents)
 }
 
 pub fn resolve_package_pricing(
@@ -431,6 +427,7 @@ pub enum IdempotencyScope {
     BookingCreate,
     ContractCreate,
     CheckoutCreate,
+    CalendarEventCreate,
 }
 
 impl IdempotencyScope {
@@ -439,6 +436,7 @@ impl IdempotencyScope {
             IdempotencyScope::BookingCreate => "booking_create",
             IdempotencyScope::ContractCreate => "contract_create",
             IdempotencyScope::CheckoutCreate => "checkout_create",
+            IdempotencyScope::CalendarEventCreate => "calendar_event_create",
         }
     }
 }
@@ -850,6 +848,9 @@ impl PublicBookingConfig {
         }
         if let Some(ref k) = self.infinitepay_api_key {
             secrets.push(k.clone());
+        }
+        if let Some(ref id) = self.google_calendar_id {
+            secrets.push(id.clone());
         }
         if let Some(ref g) = self.google_calendar_service_account_json {
             secrets.push(g.clone());

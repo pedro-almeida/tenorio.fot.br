@@ -14,8 +14,8 @@ use crate::public_booking::ruleset::{
     compute_travel_fee, package_spec, BookingQuoteSummary, DynamicSignerRole,
     ResolvedContractSigner, CONTRACT_CITY_UF, CONTRACT_VENUE, EXCESS_KM_RATE_CENTS,
     EXTRA_30_MIN_CENTS, EXTRA_30_MIN_PHOTOS, EXTRA_PERSON_CENTS, EXTRA_PERSON_PHOTOS,
-    FREE_TRAVEL_RADIUS_KM, ON_SITE_DELAY_TOLERANCE_MINUTES, STANDALONE_EXTRA_PHOTO_CENTS,
-    TRAVEL_ORIGIN,
+    FREE_TRAVEL_RADIUS_KM, ON_SITE_DELAY_TOLERANCE_MINUTES, PORTFOLIO_BONUS_NOTE_PTBR,
+    STANDALONE_EXTRA_PHOTO_CENTS, TRAVEL_ORIGIN,
 };
 
 pub const CONTRACT_BASELINE_ID: &str = "Contrato_Tenorio_Fotografias_Padrao_Normal_Ajustado6";
@@ -269,9 +269,8 @@ pub fn render_dynamic_contract_html(input: &DynamicContractInput<'_>) -> String 
 pub fn render_contract_from_autentique_request(req: &ContractCreationRequest) -> String {
     let spec = package_spec(req.package_code);
     let portfolio_bonus_photos = (req.treated_photos - spec.base_photos).max(0);
-    let portfolio_bonus_note_ptbr = (portfolio_bonus_photos > 0).then(|| {
-        "* Inclui +10 fotos bônus de portfólio vinculadas à autorização expressa de uso de imagem (SIM). Contratos anteriores permanecem honrados conforme assinados.".to_string()
-    });
+    let portfolio_bonus_note_ptbr =
+        (portfolio_bonus_photos > 0).then(|| PORTFOLIO_BONUS_NOTE_PTBR.to_string());
     let quote = BookingQuoteSummary {
         package_code: req.package_code,
         package_base_cents: req.catalog_card_cents,
@@ -303,22 +302,57 @@ pub fn render_contract_from_autentique_request(req: &ContractCreationRequest) ->
         is_group_shoot: false,
     };
 
-    let signers: Vec<ResolvedContractSigner> = req
-        .signers
-        .iter()
-        .map(|s| ResolvedContractSigner {
-            role: match s.role {
-                SignerRole::LegalGuardian => DynamicSignerRole::LegalGuardianForMinor,
-                SignerRole::Client => DynamicSignerRole::LeadResponsible,
-            },
-            signer_name: s.name.clone(),
-            document_label: "documento informado no cadastro".to_string(),
-            photographed_name: s.name.clone(),
-            is_minor_subject: req.is_minor && s.role == SignerRole::Client,
-            image_use_consent: req.image_use_consent,
-            relationship: s.relationship.clone(),
-        })
-        .collect();
+    let signers: Vec<ResolvedContractSigner> = if req.is_minor {
+        let minor_name = req
+            .signers
+            .iter()
+            .find(|s| s.role == SignerRole::Client)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| "menor informado no cadastro".to_string());
+        let guardians: Vec<ResolvedContractSigner> = req
+            .signers
+            .iter()
+            .filter(|s| s.role == SignerRole::LegalGuardian)
+            .map(|g| ResolvedContractSigner {
+                role: DynamicSignerRole::LegalGuardianForMinor,
+                signer_name: g.name.clone(),
+                document_label: "documento informado no cadastro".to_string(),
+                photographed_name: minor_name.clone(),
+                is_minor_subject: true,
+                image_use_consent: req.image_use_consent,
+                relationship: g.relationship.clone(),
+            })
+            .collect();
+        if guardians.is_empty() {
+            vec![ResolvedContractSigner {
+                role: DynamicSignerRole::LegalGuardianForMinor,
+                signer_name: "responsável legal pendente".to_string(),
+                document_label: "documento informado no cadastro".to_string(),
+                photographed_name: minor_name,
+                is_minor_subject: true,
+                image_use_consent: req.image_use_consent,
+                relationship: None,
+            }]
+        } else {
+            guardians
+        }
+    } else {
+        req.signers
+            .iter()
+            .map(|s| ResolvedContractSigner {
+                role: match s.role {
+                    SignerRole::LegalGuardian => DynamicSignerRole::LegalGuardianForMinor,
+                    SignerRole::Client => DynamicSignerRole::LeadResponsible,
+                },
+                signer_name: s.name.clone(),
+                document_label: "documento informado no cadastro".to_string(),
+                photographed_name: s.name.clone(),
+                is_minor_subject: false,
+                image_use_consent: req.image_use_consent,
+                relationship: s.relationship.clone(),
+            })
+            .collect()
+    };
 
     let schedule_label = format!(
         "{} até {}",
