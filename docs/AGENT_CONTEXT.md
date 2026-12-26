@@ -51,3 +51,16 @@ node scripts/test-public-booking.mjs
 node scripts/test-graphify-local.mjs
 (cd backend && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test --all-targets)
 ```
+
+## 4. Branch `feat/night-aurea-hardening-20261226` Summary (Base `067aa08`)
+
+- **Backend hardening:**
+  - `backend/src/catalog/models.rs` (`PublicCatalogResponse`): added `#[serde(skip_serializing, default)]` on `commercial_phone` so `GET /api/publico/catalogo` never serializes a phone number; regression assertion added in `backend/tests/catalog_acceptance.rs`.
+  - `.env.example`: added `CORPORATE_LINKTREE_ENABLED=false` (all 7 gate flags default OFF). Verified in `scripts/test-site-catalog.mjs`.
+- **Frontend (warm editorial palette, golden ratio, light/dark, fallback):**
+  - `assets/css/style.css`: exact warm editorial tokens (`#F7F4EF`, `#EDE7DD`, `#2C1F14`, `#594A3E`, `#8B5E3C`, `#6B462B`, `#D6CCC0`), `@media (prefers-color-scheme: dark)` scoped to `:root:not(.a11y-light)`, golden-ratio `61.8fr / 38.2fr` splits, and `.img-fallback-placeholder`.
+  - `assets/css/a11y-panel.css` & `assets/js/a11y-panel.js`: warm palette values, `prefers-color-scheme: dark` respected when no stored pref exists, explicit `.a11y-dark`/`.a11y-light` toggle, click-gated VLibras preserved.
+  - `assets/js/main.js`: added `attachImageFallbacks(root)` for broken/missing images (safe DOM, zero `innerHTML`).
+  - Asset cache-busting stamp bumped to `?v=20261226-1` via `scripts/stamp-assets.mjs` (`painel.html` restored untouched).
+- **Manual pendencies:** merge decision, enabling any of the 7 OFF gate flags, legal review, final privacy/terms texts, `IMG_0111.jpg`.
+
