@@ -17,11 +17,19 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use crate::error::ApiError;
+use crate::study::grounding::{
+    build_study_audio_job_locally, chunk_source_content, generate_quiz_locally, grade_quiz,
+    sha256_hex,
+};
 use crate::study::models::{
-    CreateCardRequest, CreateNoteRequest, CreateNotebookRequest, LocalSynthesisRequest,
-    RecordReviewRequest, RecordReviewResponse, ReviewQueueResponse, SearchQuery, SearchResponse,
-    StudyCard, StudyConsentMetadata, StudyConsentStatus, StudyNote, StudyNotebook, StudyReview,
-    StudySourceMetadata, StudySourceOrigin, StudySynthesisSnapshot, UpdateNotebookConsentRequest,
+    CreateAudioJobRequest, CreateCardRequest, CreateNoteRequest, CreateNotebookRequest,
+    CreateQuizRequest, CreateSourceRequest, LocalSynthesisRequest, RecordReviewRequest,
+    RecordReviewResponse, ReviewQueueResponse, SearchQuery, SearchResponse, StudyAudioJob,
+    StudyCard, StudyConsentMetadata, StudyConsentStatus, StudyDialogTurn, StudyNote, StudyNotebook,
+    StudyQuiz, StudyReview, StudySource, StudySourceChunk, StudySourceConsent,
+    StudySourceConsentScope, StudySourceMetadata, StudySourceOrigin, StudySourceWithChunks,
+    StudySynthesisSnapshot, SubmitQuizRequest, SubmitQuizResponse, UpdateAudioJobStatusRequest,
+    UpdateNotebookConsentRequest, UpdateSourceConsentRequest,
 };
 use crate::study::scheduler::{
     schedule_review, ScheduleState, INITIAL_DIFFICULTY, INITIAL_STABILITY_DAYS,
@@ -55,6 +63,55 @@ pub trait StudyStore: Send + Sync {
         &self,
         notebook_id: Uuid,
     ) -> Result<Vec<StudySynthesisSnapshot>, ApiError>;
+
+    async fn create_source(
+        &self,
+        notebook_id: Uuid,
+        req: CreateSourceRequest,
+    ) -> Result<StudySourceWithChunks, ApiError>;
+    async fn list_sources(&self, notebook_id: Uuid) -> Result<Vec<StudySource>, ApiError>;
+    async fn get_source_with_chunks(
+        &self,
+        source_id: Uuid,
+    ) -> Result<Option<StudySourceWithChunks>, ApiError>;
+    async fn update_source_consent(
+        &self,
+        source_id: Uuid,
+        req: UpdateSourceConsentRequest,
+    ) -> Result<StudySource, ApiError>;
+
+    async fn prepare_dialog_context(
+        &self,
+        notebook_id: Uuid,
+        source_ids: &[Uuid],
+        require_ai_cloud_consent: bool,
+    ) -> Result<(Vec<StudySource>, Vec<StudySourceChunk>), ApiError>;
+    async fn save_dialog_turn(&self, turn: StudyDialogTurn) -> Result<StudyDialogTurn, ApiError>;
+    async fn list_dialog_turns(&self, notebook_id: Uuid) -> Result<Vec<StudyDialogTurn>, ApiError>;
+
+    async fn create_quiz(
+        &self,
+        notebook_id: Uuid,
+        req: CreateQuizRequest,
+    ) -> Result<StudyQuiz, ApiError>;
+    async fn list_quizzes(&self, notebook_id: Uuid) -> Result<Vec<StudyQuiz>, ApiError>;
+    async fn submit_quiz(
+        &self,
+        quiz_id: Uuid,
+        req: SubmitQuizRequest,
+    ) -> Result<SubmitQuizResponse, ApiError>;
+
+    async fn create_audio_job(
+        &self,
+        notebook_id: Uuid,
+        req: CreateAudioJobRequest,
+    ) -> Result<StudyAudioJob, ApiError>;
+    async fn list_audio_jobs(&self, notebook_id: Uuid) -> Result<Vec<StudyAudioJob>, ApiError>;
+    async fn update_audio_job_status(
+        &self,
+        audio_job_id: Uuid,
+        req: UpdateAudioJobStatusRequest,
+    ) -> Result<StudyAudioJob, ApiError>;
 
     async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError>;
     async fn list_notes(&self, notebook_id: Option<Uuid>) -> Result<Vec<StudyNote>, ApiError>;
@@ -120,6 +177,45 @@ pub fn validate_notebook_source_and_consent(
     })
 }
 
+pub fn validate_source_consent(
+    origin: StudySourceOrigin,
+    status: StudyConsentStatus,
+    scope: StudySourceConsentScope,
+    ai_cloud_consent_explicit: bool,
+    contains_personal_data: bool,
+) -> Result<(), ApiError> {
+    if contains_personal_data {
+        return Err(ApiError::BadRequest(
+            "study sources must not contain personal or client data".to_string(),
+        ));
+    }
+    if origin == StudySourceOrigin::ExplicitThirdPartyConsent
+        && status == StudyConsentStatus::SelfAuthored
+    {
+        return Err(ApiError::BadRequest(
+            "third-party source origin cannot use self_authored consent status".to_string(),
+        ));
+    }
+    if ai_cloud_consent_explicit {
+        if scope != StudySourceConsentScope::AiCloudAllowed {
+            return Err(ApiError::BadRequest(
+                "ai_cloud_consent_explicit=true requires consent_scope='ai_cloud_allowed'"
+                    .to_string(),
+            ));
+        }
+        if matches!(
+            status,
+            StudyConsentStatus::PendingVerification | StudyConsentStatus::Revoked
+        ) {
+            return Err(ApiError::BadRequest(
+                "ai_cloud_consent_explicit=true requires self_authored or explicit_consent_recorded status"
+                    .to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn normalize_tags(tags: &[String]) -> Vec<String> {
     let mut normalized = Vec::new();
     for raw in tags {
@@ -163,6 +259,11 @@ pub fn normalize_search_query(
 struct MemoryState {
     notebooks: HashMap<Uuid, StudyNotebook>,
     syntheses: Vec<StudySynthesisSnapshot>,
+    sources: HashMap<Uuid, StudySource>,
+    chunks: HashMap<Uuid, Vec<StudySourceChunk>>,
+    dialog_turns: Vec<StudyDialogTurn>,
+    quizzes: HashMap<Uuid, StudyQuiz>,
+    audio_jobs: HashMap<Uuid, StudyAudioJob>,
     notes: HashMap<Uuid, StudyNote>,
     cards: HashMap<Uuid, StudyCard>,
     reviews: Vec<StudyReview>,
@@ -310,6 +411,422 @@ impl StudyStore for InMemoryStudyStore {
                 .then_with(|| b.synthesis_id.cmp(&a.synthesis_id))
         });
         Ok(list)
+    }
+
+    async fn create_source(
+        &self,
+        notebook_id: Uuid,
+        req: CreateSourceRequest,
+    ) -> Result<StudySourceWithChunks, ApiError> {
+        let title = normalize_non_empty(&req.title, "source title")?;
+        let reference = normalize_non_empty(&req.reference, "source reference")?;
+        let content = normalize_non_empty(&req.content, "source content")?;
+        let license = normalize_optional(req.license.as_deref());
+        validate_source_consent(
+            req.origin,
+            req.consent_status,
+            req.consent_scope,
+            req.ai_cloud_consent_explicit,
+            req.contains_personal_data,
+        )?;
+
+        let mut state = self.inner.write().await;
+        let notebook = state.notebooks.get(&notebook_id).ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; adding sources is blocked".to_string(),
+            ));
+        }
+
+        let source_id = Uuid::new_v4();
+        let now = Utc::now();
+        let chunks = chunk_source_content(source_id, notebook_id, req.source_kind, &content, now);
+        if chunks.is_empty() {
+            return Err(ApiError::BadRequest(
+                "source content produced zero indexable chunks".to_string(),
+            ));
+        }
+
+        let source = StudySource {
+            source_id,
+            notebook_id,
+            title,
+            source_kind: req.source_kind,
+            origin: req.origin,
+            reference,
+            license,
+            content_hash: sha256_hex(&content),
+            content,
+            consent: StudySourceConsent {
+                status: req.consent_status,
+                scope: req.consent_scope,
+                ai_cloud_consent_explicit: req.ai_cloud_consent_explicit,
+                contains_personal_data: req.contains_personal_data,
+                recorded_at: now,
+            },
+            chunk_count: chunks.len(),
+            created_at: now,
+            updated_at: now,
+        };
+        state.sources.insert(source_id, source.clone());
+        state.chunks.insert(source_id, chunks.clone());
+        Ok(StudySourceWithChunks { source, chunks })
+    }
+
+    async fn list_sources(&self, notebook_id: Uuid) -> Result<Vec<StudySource>, ApiError> {
+        let state = self.inner.read().await;
+        if !state.notebooks.contains_key(&notebook_id) {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let mut sources: Vec<StudySource> = state
+            .sources
+            .values()
+            .filter(|s| s.notebook_id == notebook_id)
+            .cloned()
+            .collect();
+        sources.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.source_id.cmp(&b.source_id))
+        });
+        Ok(sources)
+    }
+
+    async fn get_source_with_chunks(
+        &self,
+        source_id: Uuid,
+    ) -> Result<Option<StudySourceWithChunks>, ApiError> {
+        let state = self.inner.read().await;
+        let Some(source) = state.sources.get(&source_id).cloned() else {
+            return Ok(None);
+        };
+        let chunks = state.chunks.get(&source_id).cloned().unwrap_or_default();
+        Ok(Some(StudySourceWithChunks { source, chunks }))
+    }
+
+    async fn update_source_consent(
+        &self,
+        source_id: Uuid,
+        req: UpdateSourceConsentRequest,
+    ) -> Result<StudySource, ApiError> {
+        let mut state = self.inner.write().await;
+        let source = state
+            .sources
+            .get_mut(&source_id)
+            .ok_or_else(|| ApiError::NotFound(format!("study source '{source_id}' not found")))?;
+        validate_source_consent(
+            source.origin,
+            req.status,
+            req.scope,
+            req.ai_cloud_consent_explicit,
+            req.contains_personal_data,
+        )?;
+        let now = Utc::now();
+        source.consent = StudySourceConsent {
+            status: req.status,
+            scope: req.scope,
+            ai_cloud_consent_explicit: req.ai_cloud_consent_explicit,
+            contains_personal_data: req.contains_personal_data,
+            recorded_at: now,
+        };
+        source.updated_at = now;
+        Ok(source.clone())
+    }
+
+    async fn prepare_dialog_context(
+        &self,
+        notebook_id: Uuid,
+        source_ids: &[Uuid],
+        require_ai_cloud_consent: bool,
+    ) -> Result<(Vec<StudySource>, Vec<StudySourceChunk>), ApiError> {
+        let state = self.inner.read().await;
+        let notebook = state.notebooks.get(&notebook_id).ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; dialog is blocked".to_string(),
+            ));
+        }
+
+        let selected_sources: Vec<StudySource> = if !source_ids.is_empty() {
+            let mut list = Vec::with_capacity(source_ids.len());
+            for &sid in source_ids {
+                let src = state
+                    .sources
+                    .get(&sid)
+                    .filter(|s| s.notebook_id == notebook_id)
+                    .ok_or_else(|| {
+                        ApiError::NotFound(format!(
+                            "study source '{sid}' not found in notebook '{notebook_id}'"
+                        ))
+                    })?;
+                if require_ai_cloud_consent {
+                    if let Some(reason) = src.consent.ai_cloud_block_reason() {
+                        return Err(ApiError::Forbidden(reason.to_string()));
+                    }
+                } else if let Some(reason) = src.consent.local_retrieval_block_reason() {
+                    return Err(ApiError::Forbidden(reason.to_string()));
+                }
+                list.push(src.clone());
+            }
+            list
+        } else {
+            let nb_sources: Vec<StudySource> = state
+                .sources
+                .values()
+                .filter(|s| s.notebook_id == notebook_id)
+                .cloned()
+                .collect();
+            if nb_sources.is_empty() {
+                return Err(ApiError::BadRequest(
+                    "notebook has no sources yet; add a synthetic source in Acervo first"
+                        .to_string(),
+                ));
+            }
+            if require_ai_cloud_consent {
+                let mut consented = Vec::new();
+                for src in nb_sources {
+                    if let Some(reason) = src.consent.ai_cloud_block_reason() {
+                        return Err(ApiError::Forbidden(reason.to_string()));
+                    }
+                    consented.push(src);
+                }
+                consented
+            } else {
+                let consented: Vec<StudySource> = nb_sources
+                    .into_iter()
+                    .filter(|s| s.consent.local_retrieval_block_reason().is_none())
+                    .collect();
+                if consented.is_empty() {
+                    return Err(ApiError::Forbidden(
+                        "no consented sources available in this notebook".to_string(),
+                    ));
+                }
+                consented
+            }
+        };
+
+        let mut chunks = Vec::new();
+        for src in &selected_sources {
+            if let Some(src_chunks) = state.chunks.get(&src.source_id) {
+                chunks.extend(src_chunks.iter().cloned());
+            }
+        }
+        Ok((selected_sources, chunks))
+    }
+
+    async fn save_dialog_turn(&self, turn: StudyDialogTurn) -> Result<StudyDialogTurn, ApiError> {
+        let mut state = self.inner.write().await;
+        if !state.notebooks.contains_key(&turn.notebook_id) {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{}' not found",
+                turn.notebook_id
+            )));
+        }
+        state.dialog_turns.push(turn.clone());
+        Ok(turn)
+    }
+
+    async fn list_dialog_turns(&self, notebook_id: Uuid) -> Result<Vec<StudyDialogTurn>, ApiError> {
+        let state = self.inner.read().await;
+        if !state.notebooks.contains_key(&notebook_id) {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let mut list: Vec<StudyDialogTurn> = state
+            .dialog_turns
+            .iter()
+            .filter(|t| t.notebook_id == notebook_id)
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| b.turn_id.cmp(&a.turn_id))
+        });
+        Ok(list)
+    }
+
+    async fn create_quiz(
+        &self,
+        notebook_id: Uuid,
+        req: CreateQuizRequest,
+    ) -> Result<StudyQuiz, ApiError> {
+        let mut state = self.inner.write().await;
+        let notebook = state.notebooks.get(&notebook_id).cloned().ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; quiz generation is blocked".to_string(),
+            ));
+        }
+
+        let mut sources: Vec<StudySource> = state
+            .sources
+            .values()
+            .filter(|s| {
+                s.notebook_id == notebook_id && s.consent.local_retrieval_block_reason().is_none()
+            })
+            .cloned()
+            .collect();
+        sources.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.source_id.cmp(&b.source_id))
+        });
+        let mut chunks = Vec::new();
+        for src in &sources {
+            if let Some(sc) = state.chunks.get(&src.source_id) {
+                chunks.extend(sc.iter().cloned());
+            }
+        }
+        let mut notes: Vec<StudyNote> = state
+            .notes
+            .values()
+            .filter(|n| n.notebook_id == Some(notebook_id))
+            .cloned()
+            .collect();
+        notes.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.note_id.cmp(&b.note_id))
+        });
+
+        let quiz = generate_quiz_locally(&notebook, &sources, &chunks, &notes, &req)?;
+        state.quizzes.insert(quiz.quiz_id, quiz.clone());
+        Ok(quiz)
+    }
+
+    async fn list_quizzes(&self, notebook_id: Uuid) -> Result<Vec<StudyQuiz>, ApiError> {
+        let state = self.inner.read().await;
+        if !state.notebooks.contains_key(&notebook_id) {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let mut list: Vec<StudyQuiz> = state
+            .quizzes
+            .values()
+            .filter(|q| q.notebook_id == notebook_id)
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| b.quiz_id.cmp(&a.quiz_id))
+        });
+        Ok(list)
+    }
+
+    async fn submit_quiz(
+        &self,
+        quiz_id: Uuid,
+        req: SubmitQuizRequest,
+    ) -> Result<SubmitQuizResponse, ApiError> {
+        let mut state = self.inner.write().await;
+        let quiz = state
+            .quizzes
+            .get_mut(&quiz_id)
+            .ok_or_else(|| ApiError::NotFound(format!("study quiz '{quiz_id}' not found")))?;
+        let graded = grade_quiz(quiz, &req.answers)?;
+        quiz.last_score = Some(graded.score);
+        quiz.last_total = Some(graded.total);
+        quiz.attempts_count = graded.attempts_count;
+        quiz.updated_at = Utc::now();
+        Ok(graded)
+    }
+
+    async fn create_audio_job(
+        &self,
+        notebook_id: Uuid,
+        req: CreateAudioJobRequest,
+    ) -> Result<StudyAudioJob, ApiError> {
+        let mut state = self.inner.write().await;
+        let notebook = state.notebooks.get(&notebook_id).cloned().ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; study-audio job creation is blocked".to_string(),
+            ));
+        }
+
+        let mut sources: Vec<StudySource> = state
+            .sources
+            .values()
+            .filter(|s| {
+                s.notebook_id == notebook_id && s.consent.local_retrieval_block_reason().is_none()
+            })
+            .cloned()
+            .collect();
+        sources.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.source_id.cmp(&b.source_id))
+        });
+        let mut chunks = Vec::new();
+        for src in &sources {
+            if let Some(sc) = state.chunks.get(&src.source_id) {
+                chunks.extend(sc.iter().cloned());
+            }
+        }
+        let mut notes: Vec<StudyNote> = state
+            .notes
+            .values()
+            .filter(|n| n.notebook_id == Some(notebook_id))
+            .cloned()
+            .collect();
+        notes.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.note_id.cmp(&b.note_id))
+        });
+
+        let job = build_study_audio_job_locally(&notebook, &sources, &chunks, &notes, &req)?;
+        state.audio_jobs.insert(job.audio_job_id, job.clone());
+        Ok(job)
+    }
+
+    async fn list_audio_jobs(&self, notebook_id: Uuid) -> Result<Vec<StudyAudioJob>, ApiError> {
+        let state = self.inner.read().await;
+        if !state.notebooks.contains_key(&notebook_id) {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let mut list: Vec<StudyAudioJob> = state
+            .audio_jobs
+            .values()
+            .filter(|j| j.notebook_id == notebook_id)
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| b.audio_job_id.cmp(&a.audio_job_id))
+        });
+        Ok(list)
+    }
+
+    async fn update_audio_job_status(
+        &self,
+        audio_job_id: Uuid,
+        req: UpdateAudioJobStatusRequest,
+    ) -> Result<StudyAudioJob, ApiError> {
+        let mut state = self.inner.write().await;
+        let job = state.audio_jobs.get_mut(&audio_job_id).ok_or_else(|| {
+            ApiError::NotFound(format!("study audio job '{audio_job_id}' not found"))
+        })?;
+        job.status = req.status;
+        job.updated_at = Utc::now();
+        Ok(job.clone())
     }
 
     async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError> {

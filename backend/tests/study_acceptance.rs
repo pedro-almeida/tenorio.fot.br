@@ -504,7 +504,7 @@ async fn postgres_svitlo_study_flow() {
     gallery_store.migrate().await.expect("run migrations");
 
     sqlx::query(
-        "TRUNCATE TABLE study_syntheses, study_reviews, study_cards, study_notes, study_notebooks",
+        "TRUNCATE TABLE study_audio_jobs, study_quizzes, study_dialog_turns, study_source_chunks, study_sources, study_syntheses, study_reviews, study_cards, study_notes, study_notebooks",
     )
     .execute(&pool)
     .await
@@ -529,6 +529,7 @@ async fn postgres_svitlo_study_flow() {
         ai_enabled: false,
     });
     run_svitlo_study_assertions(&app).await;
+    run_acervo_dialogo_bancada_assertions(&app).await;
 }
 
 const TEST_VIEWER_TOKEN: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
@@ -938,4 +939,677 @@ async fn svitlo_notebooks_consent_local_synthesis_and_rbac() {
     )
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
+}
+
+async fn run_acervo_dialogo_bancada_assertions(app: &axum::Router) {
+    // 1. Create synthetic notebook for Acervo/Diálogo/Bancada
+    let (st, nb) = send_json(
+        app,
+        "POST",
+        "/api/v1/study/notebooks",
+        Some(json!({
+            "title": "Synthetic Svitlo Core Notebook",
+            "description": "Acervo, Diálogo e Bancada sem dados pessoais",
+            "source": {
+                "origin": "author_original",
+                "reference": "synthetic://svitlo/core-01",
+                "license": "CC0-1.0"
+            },
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let nb_id = nb["notebook_id"].as_str().expect("nb_id");
+
+    // 2. Reject personal data and inconsistent AI/cloud consent
+    let (st, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/sources"),
+        Some(json!({
+            "title": "Blocked Personal Source",
+            "source_kind": "text",
+            "origin": "author_original",
+            "reference": "synthetic://blocked/pii",
+            "content": "[p.1] Should be rejected.",
+            "consent_status": "self_authored",
+            "consent_scope": "local_study_only",
+            "contains_personal_data": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    let (st, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/sources"),
+        Some(json!({
+            "title": "Inconsistent Consent",
+            "source_kind": "text",
+            "origin": "author_original",
+            "reference": "synthetic://blocked/inconsistent",
+            "content": "[p.1] Inconsistent AI flag.",
+            "consent_status": "self_authored",
+            "consent_scope": "local_study_only",
+            "ai_cloud_consent_explicit": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // 3. Ingest synthetic PDF extract (pages) and Audio transcript (timestamps)
+    let (st, pdf_src) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/sources"),
+        Some(json!({
+            "title": "Synthetic Rust Ownership Extract",
+            "source_kind": "pdf_extract",
+            "origin": "author_original",
+            "reference": "synthetic://pdf/ownership-v1",
+            "license": "CC0-1.0",
+            "content": "[p.3] Ownership guarantees memory safety without a garbage collector.\n\n[p.4] Borrowing enforces aliasing XOR mutability across references.",
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed",
+            "ai_cloud_consent_explicit": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let pdf_source_id = pdf_src["source"]["source_id"]
+        .as_str()
+        .expect("pdf source_id");
+    assert_eq!(
+        pdf_src["source"]["content_hash"].as_str().unwrap().len(),
+        64
+    );
+    assert_eq!(pdf_src["chunks"].as_array().unwrap().len(), 2);
+    assert_eq!(pdf_src["chunks"][0]["page_number"], 3);
+    assert_eq!(
+        pdf_src["chunks"][0]["content_hash"].as_str().unwrap().len(),
+        64
+    );
+
+    let (st, audio_src) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/sources"),
+        Some(json!({
+            "title": "Synthetic PostgreSQL MVCC Lecture",
+            "source_kind": "audio_transcript",
+            "origin": "public_domain",
+            "reference": "synthetic://audio/mvcc-lecture",
+            "content": "[00:20] PostgreSQL MVCC lets readers see a consistent snapshot without blocking writers.\n[01:10] Vacuum reclaims dead tuples created by concurrent updates.",
+            "consent_status": "explicit_consent_recorded",
+            "consent_scope": "local_synthesis_allowed",
+            "ai_cloud_consent_explicit": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let audio_source_id = audio_src["source"]["source_id"]
+        .as_str()
+        .expect("audio source_id");
+    assert_eq!(audio_src["chunks"][0]["timestamp_ms"], 20_000);
+    assert_eq!(audio_src["chunks"][1]["timestamp_ms"], 70_000);
+
+    let (st, listed_sources) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/study/notebooks/{nb_id}/sources"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(listed_sources.as_array().unwrap().len(), 2);
+
+    let (st, fetched_src) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/study/sources/{pdf_source_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(fetched_src["chunks"].as_array().unwrap().len(), 2);
+
+    // 4. Diálogo: local grounded Q&A returns verifiable citations (source, chunk, page/timestamp, hash)
+    let (st, dialog_turn) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/dialog"),
+        Some(json!({
+            "question": "How does PostgreSQL MVCC handle concurrent readers?",
+            "max_citations": 2,
+            "use_ai_cloud": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(dialog_turn["uses_external_ai"], false);
+    assert_eq!(dialog_turn["mode"], "local_grounded");
+    let citations = dialog_turn["citations"]
+        .as_array()
+        .expect("citations array");
+    assert!(!citations.is_empty());
+    assert_eq!(citations[0]["source_id"], audio_source_id);
+    assert_eq!(citations[0]["timestamp_ms"], 20_000);
+    assert_eq!(citations[0]["content_hash"].as_str().unwrap().len(), 64);
+
+    // Diálogo with use_ai_cloud=true is blocked (403) when AI provider adapter is OFF by default
+    let (st, ai_off_err) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/dialog"),
+        Some(json!({
+            "question": "Summarize ownership",
+            "use_ai_cloud": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(ai_off_err["error"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("OFF by default"));
+
+    let (st, dialog_history) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/study/notebooks/{nb_id}/dialog"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(dialog_history.as_array().unwrap().len(), 1);
+
+    // 5. Bancada: Grounded Quiz generation + grading
+    let (st, quiz) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/quizzes"),
+        Some(json!({ "title": "Synthetic Core Quiz", "max_questions": 3 })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let quiz_id = quiz["quiz_id"].as_str().expect("quiz_id");
+    let questions = quiz["questions"].as_array().expect("quiz questions");
+    assert_eq!(questions.len(), 3);
+    assert!(questions[0]["citation"]["content_hash"]
+        .as_str()
+        .map(|h| h.len() == 64)
+        .unwrap_or(false));
+
+    let correct_answers: Vec<usize> = questions
+        .iter()
+        .map(|q| q["correct_option_index"].as_u64().unwrap() as usize)
+        .collect();
+    let (st, graded) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/quizzes/{quiz_id}/submit"),
+        Some(json!({ "answers": correct_answers })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(graded["score"], 3);
+    assert_eq!(graded["total"], 3);
+    assert_eq!(graded["attempts_count"], 1);
+
+    let (st, quizzes_list) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/study/notebooks/{nb_id}/quizzes"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(quizzes_list[0]["last_score"], 3);
+    assert_eq!(quizzes_list[0]["attempts_count"], 1);
+
+    // 6. Bancada: Study-Audio Job records (local script, verifiable citations, status transition)
+    let (st, audio_job) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/audio-jobs"),
+        Some(json!({
+            "title": "Briefing Sintético MVCC e Ownership",
+            "format": "dialogue_duo",
+            "language": "pt-BR"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let audio_job_id = audio_job["audio_job_id"].as_str().expect("audio_job_id");
+    assert_eq!(audio_job["uses_external_ai"], false);
+    assert_eq!(audio_job["status"], "script_ready");
+    assert!(!audio_job["citations"].as_array().unwrap().is_empty());
+    assert!(audio_job["estimated_duration_secs"].as_i64().unwrap() >= 15);
+
+    let (st, updated_job) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/audio-jobs/{audio_job_id}/status"),
+        Some(json!({ "status": "completed" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(updated_job["status"], "completed");
+
+    let (st, jobs_list) = send_json(
+        app,
+        "GET",
+        &format!("/api/v1/study/notebooks/{nb_id}/audio-jobs"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(jobs_list.as_array().unwrap().len(), 1);
+
+    // 7. Revoking source consent immediately blocks direct retrieval on that source
+    let (st, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/sources/{pdf_source_id}/consent"),
+        Some(json!({
+            "status": "revoked",
+            "scope": "local_study_only",
+            "ai_cloud_consent_explicit": false,
+            "contains_personal_data": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = send_json(
+        app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/dialog"),
+        Some(json!({
+            "question": "Ownership rules?",
+            "source_ids": [pdf_source_id],
+            "use_ai_cloud": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn svitlo_acervo_dialogo_bancada_and_explicit_consent_flow() {
+    // Part A: AI provider OFF by default
+    let app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: false,
+    });
+    run_acervo_dialogo_bancada_assertions(&app).await;
+
+    // Part B: Even when AI_ASSIST_ENABLED=true, explicit source consent is mandatory before any AI/cloud use
+    let ai_app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(MockStudyAiProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: true,
+    });
+
+    let (st, nb) = send_json(
+        &ai_app,
+        "POST",
+        "/api/v1/study/notebooks",
+        Some(json!({
+            "title": "Consent Gate Notebook",
+            "source": { "origin": "author_original", "reference": "synthetic://nb/ai-gate" },
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let nb_id = nb["notebook_id"].as_str().unwrap();
+
+    let (st, src) = send_json(
+        &ai_app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/sources"),
+        Some(json!({
+            "title": "Local-Only Source",
+            "source_kind": "text",
+            "origin": "author_original",
+            "reference": "synthetic://src/local-only",
+            "content": "[p.1] Explicit source consent must be recorded before any cloud AI call.",
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed",
+            "ai_cloud_consent_explicit": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let src_id = src["source"]["source_id"].as_str().unwrap();
+
+    // Blocked (403) because ai_cloud_consent_explicit == false
+    let (st, _) = send_json(
+        &ai_app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/dialog"),
+        Some(json!({
+            "question": "Explain explicit consent",
+            "source_ids": [src_id],
+            "use_ai_cloud": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Also blocked on /api/v1/study/ai/suggestions with source_id
+    let (st, _) = send_json(
+        &ai_app,
+        "POST",
+        "/api/v1/study/ai/suggestions",
+        Some(json!({ "source_id": src_id })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Record explicit AI/cloud consent -> now allowed and preserves verifiable citations
+    let (st, _) = send_json(
+        &ai_app,
+        "POST",
+        &format!("/api/v1/study/sources/{src_id}/consent"),
+        Some(json!({
+            "status": "explicit_consent_recorded",
+            "scope": "ai_cloud_allowed",
+            "ai_cloud_consent_explicit": true,
+            "contains_personal_data": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, ai_turn) = send_json(
+        &ai_app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{nb_id}/dialog"),
+        Some(json!({
+            "question": "Explain explicit consent",
+            "source_ids": [src_id],
+            "use_ai_cloud": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(ai_turn["uses_external_ai"], true);
+    assert_eq!(ai_turn["mode"], "ai_cloud_assisted");
+    assert_eq!(ai_turn["citations"][0]["source_id"], src_id);
+    assert_eq!(ai_turn["citations"][0]["page_number"], 1);
+    assert_eq!(
+        ai_turn["citations"][0]["content_hash"]
+            .as_str()
+            .unwrap()
+            .len(),
+        64
+    );
+}
+
+#[tokio::test]
+async fn svitlo_isolated_mriya2_routes_auth_and_end_to_end() {
+    let ops_hash = tenorio_zorya_backend::auth::password::hash_password("SynOpsPass#2026!")
+        .expect("argon2id ops hash");
+    let viewer_hash = tenorio_zorya_backend::auth::password::hash_password("SynViewPass#2026!")
+        .expect("argon2id viewer hash");
+
+    let app = tenorio_zorya_backend::study::routes::svitlo_isolated_routes_with_config(
+        vec![
+            tenorio_zorya_backend::study::routes::SvitloOperatorAccount {
+                operator_id: Uuid::new_v4(),
+                username: "syn-svitlo-ops".to_string(),
+                password_hash: ops_hash,
+                role: tenorio_zorya_backend::auth::models::Role::Member,
+                active: true,
+            },
+            tenorio_zorya_backend::study::routes::SvitloOperatorAccount {
+                operator_id: Uuid::new_v4(),
+                username: "syn-svitlo-viewer".to_string(),
+                password_hash: viewer_hash,
+                role: tenorio_zorya_backend::auth::models::Role::Viewer,
+                active: true,
+            },
+        ],
+        false,
+        false,
+        Arc::new(LocalDeterministicProvider),
+    );
+
+    // 1. Rejects unauthenticated and rejects shared tenorio_session cookie (zero SSO)
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/svitlo/notebooks")
+                .header("cookie", format!("tenorio_session={TEST_SESSION_TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Argon2id login returns isolated svitlo_session cookie and ai_provider_enabled=false
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/svitlo/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": "syn-svitlo-ops",
+                        "password": "SynOpsPass#2026!"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let set_cookie = login_resp
+        .headers()
+        .get("set-cookie")
+        .expect("svitlo_session cookie")
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(set_cookie.starts_with("svitlo_session="));
+    assert!(set_cookie.contains("HttpOnly"));
+    let svitlo_cookie = set_cookie.split(';').next().unwrap().to_string();
+    let login_bytes = login_resp.into_body().collect().await.unwrap().to_bytes();
+    let login_json: Value = serde_json::from_slice(&login_bytes).unwrap();
+    assert_eq!(login_json["isolated_session"], true);
+    assert_eq!(login_json["ai_provider_enabled"], false);
+
+    // 3. Pre-seeded notebook, sources, local dialog, quiz, audio job, and AI OFF gate
+    let nbs_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/svitlo/notebooks")
+                .header("cookie", &svitlo_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(nbs_resp.status(), StatusCode::OK);
+    let nbs_json: Value =
+        serde_json::from_slice(&nbs_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let nb_id = nbs_json[0]["notebook_id"].as_str().unwrap();
+
+    // Missing CSRF header -> 403
+    let no_csrf = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/svitlo/notebooks/{nb_id}/dialog"))
+                .header("cookie", &svitlo_cookie)
+                .header("content-type", "application/json")
+                .body(Body::from(json!({ "question": "MVCC?" }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(no_csrf.status(), StatusCode::FORBIDDEN);
+
+    // Local grounded dialog succeeds with verifiable citations
+    let dialog_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/svitlo/notebooks/{nb_id}/dialog"))
+                .header("cookie", &svitlo_cookie)
+                .header("x-requested-with", "svitlo-ui")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "question": "Como funciona o MVCC no PostgreSQL?", "use_ai_cloud": false })
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dialog_resp.status(), StatusCode::CREATED);
+    let dialog_json: Value =
+        serde_json::from_slice(&dialog_resp.into_body().collect().await.unwrap().to_bytes())
+            .unwrap();
+    assert_eq!(dialog_json["uses_external_ai"], false);
+    assert!(!dialog_json["citations"].as_array().unwrap().is_empty());
+
+    // use_ai_cloud=true is blocked (403) because AI adapter is OFF by default
+    let ai_blocked = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/svitlo/notebooks/{nb_id}/dialog"))
+                .header("cookie", &svitlo_cookie)
+                .header("x-requested-with", "svitlo-ui")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({ "question": "Usar IA externa", "use_ai_cloud": true }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ai_blocked.status(), StatusCode::FORBIDDEN);
+
+    // Viewer login -> read allowed, write forbidden (403)
+    let viewer_login = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/svitlo/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": "syn-svitlo-viewer",
+                        "password": "SynViewPass#2026!"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(viewer_login.status(), StatusCode::OK);
+    let viewer_cookie = viewer_login
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+
+    let viewer_write = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/svitlo/notebooks/{nb_id}/quizzes"))
+                .header("cookie", &viewer_cookie)
+                .header("x-requested-with", "svitlo-ui")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(viewer_write.status(), StatusCode::FORBIDDEN);
+
+    // Logout revokes svitlo_session immediately
+    let logout_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/svitlo/auth/logout")
+                .header("cookie", &svitlo_cookie)
+                .header("x-requested-with", "svitlo-ui")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logout_resp.status(), StatusCode::OK);
+
+    let after_logout = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/svitlo/auth/me")
+                .header("cookie", &svitlo_cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
 }

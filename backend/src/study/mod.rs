@@ -7,6 +7,7 @@
 @llm-workflow: Exports models, scheduler, storage trait/in-memory adapter, PostgreSQL adapter, and Axum routes.
 */
 
+pub mod grounding;
 pub mod models;
 pub mod postgres;
 pub mod routes;
