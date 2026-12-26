@@ -60,6 +60,7 @@ use crate::public_booking::service::PublicBookingService;
 use crate::store::GalleryStore;
 use crate::study::routes::{study_routes, svitlo_isolated_routes};
 use crate::study::store::StudyStore;
+use crate::whatsapp::routes::{protected_whatsapp_routes, public_whatsapp_routes, WhatsAppGateway};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -72,6 +73,7 @@ pub struct AppState {
     pub inbound: Arc<dyn InboundStore>,
     pub jobs: Arc<dyn JobStore>,
     pub study: Arc<dyn StudyStore>,
+    pub whatsapp: Arc<WhatsAppGateway>,
     pub auth: Arc<dyn AuthStore>,
     pub auth_config: AuthConfig,
     pub login_limiter: LoginRateLimiter,
@@ -90,7 +92,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health))
         .merge(public_auth_routes())
         .merge(public_catalog_routes())
-        .merge(public_booking_routes());
+        .merge(public_booking_routes())
+        .merge(public_whatsapp_routes());
 
     let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
@@ -158,6 +161,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(inbound_routes())
         .merge(job_routes())
         .merge(study_routes())
+        .merge(protected_whatsapp_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_auth_and_rbac,

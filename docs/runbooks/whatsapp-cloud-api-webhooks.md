@@ -65,9 +65,31 @@ All contract fixtures in [`docs/fixtures/whatsapp-webhook-contracts.json`](../fi
 
 ---
 
-## 6. Fast Verification Commands
+## 6. Implemented Mock-Mode Backend (`feat/whatsapp_ai_gateway_mock`)
+
+- **Migration:** `backend/migrations/0018_whatsapp_ai_gateway.sql` (`whatsapp_conversations`, `whatsapp_messages`, `whatsapp_webhook_events`, `whatsapp_ai_drafts`, `whatsapp_outbox`, `whatsapp_audit_log`).
+- **Public Webhook Routes:** `GET` and `POST /api/v1/whatsapp/webhook` (constant-time `hub.verify_token` and raw-body `X-Hub-Signature-256` HMAC-SHA256).
+- **Authenticated Admin Routes (session + CSRF + RBAC):**
+  - `GET /api/v1/whatsapp/conversations`
+  - `GET /api/v1/whatsapp/conversations/{conversation_id}`
+  - `PATCH /api/v1/whatsapp/conversations/{conversation_id}/opt-in`
+  - `POST /api/v1/whatsapp/drafts/{draft_id}/decide`
+  - `POST /api/v1/whatsapp/drafts/{draft_id}/enqueue`
+  - `POST /api/v1/whatsapp/outbox/process`
+- **Safety Locks Active:** `WHATSAPP_MOCK_MODE=true`, `WHATSAPP_LIVE_SEND_ENABLED=false`, `WHATSAPP_ALLOW_UNSIGNED_WEBHOOK_MOCK=false`. AI generates `pending_approval` drafts only using the local deterministic provider and never auto-sends.
+
+## 7. Remaining Human Gates Before Live Production
+
+1. Meta Developer App creation and Business verification.
+2. Dedicated WhatsApp Business Account (WABA) and phone number registration.
+3. Production `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, and system-user `WHATSAPP_ACCESS_TOKEN` provisioned exclusively in server environment variables.
+4. Meta-approved message templates (`pt_BR`) for outside-24h follow-ups.
+5. Explicit customer opt-in workflow and Pedro's explicit approval before enabling `WHATSAPP_LIVE_SEND_ENABLED=true` or deploying.
+
+## 8. Fast Verification Commands
 
 ```bash
 node scripts/check-consent.mjs
 node --test scripts/test-whatsapp-webhook-contracts.mjs
+cargo test --manifest-path backend/Cargo.toml --test whatsapp_acceptance
 ```
