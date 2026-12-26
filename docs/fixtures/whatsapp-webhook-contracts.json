@@ -1,0 +1,101 @@
+{
+  "_meta": {
+    "pt_br": "Fixtures sintéticos isolados de contratos de webhook da WhatsApp Cloud API (zero dados pessoais, zero números reais, zero segredos reais).",
+    "en_gb": "Isolated synthetic WhatsApp Cloud API webhook contract fixtures (zero PII, zero real phone numbers, zero real secrets).",
+    "ai_ctx": "@llm-context: Synthetic webhook fixtures for scripts/test-whatsapp-webhook-contracts.mjs; @llm-invariant: Synthetic-only dummy IDs and test keys; @llm-security: Never place real tokens or phone numbers here."
+  },
+  "synthetic_config": {
+    "verify_token": "synthetic_verify_token_only",
+    "app_secret": "synthetic_test_app_secret_not_real"
+  },
+  "verification_challenge": {
+    "valid": {
+      "hub.mode": "subscribe",
+      "hub.verify_token": "synthetic_verify_token_only",
+      "hub.challenge": "9876543210_synthetic_challenge"
+    },
+    "invalid_token": {
+      "hub.mode": "subscribe",
+      "hub.verify_token": "wrong_synthetic_token",
+      "hub.challenge": "9876543210_synthetic_challenge"
+    },
+    "invalid_mode": {
+      "hub.mode": "unsubscribe",
+      "hub.verify_token": "synthetic_verify_token_only",
+      "hub.challenge": "9876543210_synthetic_challenge"
+    }
+  },
+  "inbound_message": {
+    "object": "whatsapp_business_account",
+    "entry": [
+      {
+        "id": "waba_synthetic_0001",
+        "changes": [
+          {
+            "field": "messages",
+            "value": {
+              "messaging_product": "whatsapp",
+              "metadata": {
+                "display_phone_number": "5500900000001",
+                "phone_number_id": "phone_id_synthetic_0001"
+              },
+              "contacts": [
+                {
+                  "profile": {
+                    "name": "Cliente Sintetico"
+                  },
+                  "wa_id": "5500900000002"
+                }
+              ],
+              "messages": [
+                {
+                  "from": "5500900000002",
+                  "id": "wamid.SYNTHETIC_INBOUND_0001",
+                  "timestamp": "1735200000",
+                  "type": "text",
+                  "text": {
+                    "body": "Mensagem sintetica de teste de contrato."
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "status_receipt": {
+    "object": "whatsapp_business_account",
+    "entry": [
+      {
+        "id": "waba_synthetic_0001",
+        "changes": [
+          {
+            "field": "messages",
+            "value": {
+              "messaging_product": "whatsapp",
+              "metadata": {
+                "display_phone_number": "5500900000001",
+                "phone_number_id": "phone_id_synthetic_0001"
+              },
+              "statuses": [
+                {
+                  "id": "wamid.SYNTHETIC_STATUS_0001",
+                  "status": "delivered",
+                  "timestamp": "1735200060",
+                  "recipient_id": "5500900000002",
+                  "conversation": {
+                    "id": "conv_synthetic_0001",
+                    "origin": {
+                      "type": "user_initiated"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
