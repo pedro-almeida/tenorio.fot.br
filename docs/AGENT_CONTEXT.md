@@ -49,5 +49,16 @@ node scripts/test-dashboard.mjs
 node scripts/test-site-catalog.mjs
 node scripts/test-public-booking.mjs
 node scripts/test-graphify-local.mjs
+node scripts/test-hedla.mjs
 (cd backend && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test --all-targets)
 ```
+
+## 4. Hedla Finance Preview Slice (`feat/hedla-finance-v1`)
+
+- **Branch / Base**: `feat/hedla-finance-v1` created from `origin/main` (`067aa088e5bc48a2245dff60074d31b95e69da07`).
+- **Frontend**: `hedla.html`, `assets/css/hedla.css`, `assets/js/hedla.js` (asset stamp `?v=20261226-4`), warm editorial palette (`#F7F4EF`, `#EDE7DD`, `#2C1F14`, `#594A3E`, `#8B5E3C`, `#6B462B`, `#D6CCC0`), light/dark themes, golden-ratio `61.8fr/38.2fr`, strict integer-cent `pt-BR` parsing/formatting (zero floats), test/preview label only.
+- **Backend**: Physically isolated test-only routes `GET /api/hedla/overview` and `POST /api/hedla/transactions` backed by a separate `HedlaPreviewState` (`Arc<InMemoryFinanceStore>`) with fictional seeded data. Existing `/api/v1/finance/*` routes remain protected behind `require_auth_and_rbac`. `CreateHedlaPreviewTransactionRequest` enforces `#[serde(deny_unknown_fields)]`, positive bounded `amount_cents` (`<= 100_000_000_000`), and `saturating_add`/`saturating_sub` in `build_monthly_report`.
+- **Gates**: All 7 provider gates stay `false` in `.env.example` (`BOOKING_PUBLIC_ENABLED`, `AUTENTIQUE_ENABLED`, `INFINITEPAY_ENABLED`, `GOOGLE_CALENDAR_ENABLED`, `EXPIRATION_SWEEP_ENABLED`, `DELIVERY_EMAIL_ENABLED`, `CORPORATE_LINKTREE_ENABLED`).
+- **Local run (no Docker)**: Run the backend (`cd backend && cargo run`) with `APP_ENV=development` and open `/hedla.html` served against the same origin, or run `node scripts/test-hedla.mjs` offline.
+- **Manual pendencies**: Review and merge decision for `feat/hedla-finance-v1`, keeping all 7 gates OFF until Pedro approves each integration separately.
+
