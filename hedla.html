@@ -1,0 +1,149 @@
+<!doctype html>
+<!--
+[PT-BR]: Página de prévia financeira do Hedla (dados fictícios de teste em centavos inteiros, sem pagamentos reais).
+[EN-GB]: Hedla finance preview page (fictional test data in integer cents, no real payments).
+[AI-CTX]:
+@llm-context: Test-only finance preview screen at hedla.html integrated with /api/hedla/*.
+@llm-invariant: Strictly test/preview data; integer cents only; zero real payments, PII, or enabled provider gates.
+@llm-ui: Mobile-first warm editorial palette, golden-ratio layout, light/dark themes, WCAG 2.1 AA pt-BR.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Prévia financeira de teste do Hedla para Tenório Fotografias. Dados fictícios em centavos inteiros.">
+  <meta name="theme-color" content="#F7F4EF">
+  <title>Hedla · Prévia Financeira de Teste · Tenório Fotografias</title>
+  <link rel="icon" href="assets/img/favicon.svg?v=20261226-4" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/hedla.css?v=20261226-4">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>
+
+  <div class="preview-banner" role="status" aria-live="polite">
+    <strong>Modo de teste e prévia:</strong> dados fictícios em centavos inteiros. Sem pagamentos, transferências, bancos reais ou envio de mensagens.
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <a class="brand-name" href="index.html">Tenório Fotografias</a>
+        <p class="brand-tagline">O que o olho esquece, a luz guarda.</p>
+      </div>
+      <div class="header-actions">
+        <span class="badge-test">Hedla · Prévia</span>
+        <button id="btn-tema" class="btn-secondary" type="button" aria-pressed="false">Tema escuro</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="conteudo-principal" class="container main-content">
+    <section class="intro" aria-labelledby="titulo-hedla">
+      <h1 id="titulo-hedla">Hedla · Financeiro de Teste</h1>
+      <p id="hedla-aviso" class="muted">
+        Prévia financeira com dados fictícios de teste em centavos inteiros. Todos os portões reais permanecem desligados.
+      </p>
+      <div class="kpi-grid" aria-label="Resumo mensal do mês atual">
+        <article class="kpi-card">
+          <span class="kpi-label">Receitas do mês</span>
+          <strong id="kpi-receitas" class="kpi-value">R$ 0,00</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Despesas do mês</span>
+          <strong id="kpi-despesas" class="kpi-value">R$ 0,00</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Saldo do mês</span>
+          <strong id="kpi-saldo" class="kpi-value">R$ 0,00</strong>
+        </article>
+      </div>
+      <p id="hedla-mes-ativo" class="muted month-label">Mês de referência: carregando…</p>
+    </section>
+
+    <div class="live-region" aria-live="polite" aria-atomic="true">
+      <p id="hedla-status" class="status-msg" hidden></p>
+    </div>
+    <div class="live-region" aria-live="assertive" aria-atomic="true">
+      <p id="hedla-erro" class="error-msg" role="alert" hidden></p>
+    </div>
+
+    <div class="golden-grid">
+      <section class="panel" aria-labelledby="titulo-transacoes">
+        <h2 id="titulo-transacoes">Lançamentos de teste do mês</h2>
+        <div id="hedla-transacoes" class="tx-list" role="region" aria-label="Lista de lançamentos de teste">
+          <p class="muted">Carregando lançamentos de teste…</p>
+        </div>
+
+        <h2 id="titulo-orcamentos" class="section-spacer">Orçamento vs. gasto por categoria</h2>
+        <div id="hedla-orcamentos" class="budget-list" role="region" aria-label="Orçamento versus gasto por categoria">
+          <p class="muted">Carregando orçamentos de teste…</p>
+        </div>
+      </section>
+
+      <aside class="panel" aria-labelledby="titulo-novo-lancamento">
+        <h2 id="titulo-novo-lancamento">Adicionar lançamento de teste</h2>
+        <form id="hedla-tx-form" class="tx-form" novalidate>
+          <div class="field">
+            <label for="hedla-tipo">Tipo</label>
+            <select id="hedla-tipo" name="tipo" required>
+              <option value="expense">Despesa</option>
+              <option value="income">Receita</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="hedla-conta">Conta de teste</label>
+            <select id="hedla-conta" name="conta" required>
+              <option value="">Carregando contas…</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="hedla-categoria">Categoria de teste</label>
+            <select id="hedla-categoria" name="categoria" required>
+              <option value="">Carregando categorias…</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="hedla-valor">Valor (R$, em centavos inteiros)</label>
+            <input id="hedla-valor" name="valor" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 125,50" required>
+          </div>
+
+          <div class="field">
+            <label for="hedla-data">Data</label>
+            <input id="hedla-data" name="data" type="date" required>
+          </div>
+
+          <div class="field">
+            <label for="hedla-descricao">Descrição curta de teste</label>
+            <input id="hedla-descricao" name="descricao" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Lançamento teste lente" required>
+          </div>
+
+          <button id="btn-adicionar-tx" class="btn-primary" type="submit">Registrar lançamento de teste</button>
+        </form>
+
+        <h2 id="titulo-contas" class="section-spacer">Contas de teste</h2>
+        <ul id="hedla-contas" class="simple-list">
+          <li class="muted">Carregando contas…</li>
+        </ul>
+
+        <h2 id="titulo-categorias" class="section-spacer">Categorias de teste</h2>
+        <ul id="hedla-categorias" class="simple-list">
+          <li class="muted">Carregando categorias…</li>
+        </ul>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong>Tenório Fotografias</strong> · O que o olho esquece, a luz guarda.</p>
+      <p class="muted">Prévia Hedla com dados fictícios · Todos os portões externos permanecem desligados.</p>
+    </div>
+  </footer>
+
+  <script src="assets/js/hedla.js?v=20261226-4" defer></script>
+</body>
+</html>
