@@ -951,3 +951,97 @@ async fn optional_second_factor_and_session_revocation_without_jwt() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(post_reset["second_factor_verified"], false);
 }
+
+#[tokio::test]
+async fn suite_csrf_and_session_revocation_hardening() {
+    let auth = Arc::new(InMemoryAuthStore::new());
+    let owner_hash = hash_password(SYN_OWNER_PASS).expect("hash owner");
+    let owner = auth
+        .create_user("syn-csrf-owner", &owner_hash, Role::Owner)
+        .await
+        .expect("create owner");
+
+    let app = build_test_app(
+        auth.clone(),
+        AuthConfig {
+            session_ttl_seconds: 3600,
+            cookie_secure: false,
+            max_login_attempts: 10,
+            lockout_seconds: 300,
+            ..AuthConfig::default()
+        },
+    );
+
+    let (status, headers, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-csrf-owner", "password": SYN_OWNER_PASS })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cookie = cookie_pair_from_headers(&headers);
+
+    // 1. Missing X-Requested-With must be rejected with 403 on all suite write routes
+    let csrf_protected_writes = vec![
+        ("POST", "/api/v1/auth/logout".to_string()),
+        ("POST", "/api/v1/auth/logout-all".to_string()),
+        (
+            "POST",
+            format!("/api/v1/users/{}/revoke-sessions", owner.user_id),
+        ),
+        ("POST", "/api/v1/finance/ai/suggestions".to_string()),
+        ("POST", "/api/v1/jobs".to_string()),
+        ("POST", "/api/v1/study/notes".to_string()),
+        ("POST", "/api/v1/galleries".to_string()),
+    ];
+
+    for (method, path) in &csrf_protected_writes {
+        let (st, _, _) = send_req(
+            &app,
+            method,
+            path,
+            Some(&cookie),
+            false,
+            None,
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "Expected 403 CSRF rejection for {method} {path} without X-Requested-With"
+        );
+    }
+
+    // 2. Revoking all sessions with CSRF header succeeds and invalidates cookie everywhere
+    let (status, _, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/logout-all",
+        Some(&cookie),
+        true,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for path in [
+        "/api/v1/auth/me",
+        "/api/v1/finance/reports/monthly",
+        "/api/v1/jobs",
+        "/api/v1/study/notes",
+        "/api/v1/galleries/syn-revoked-check",
+    ] {
+        let (st, _, _) = send_req(&app, "GET", path, Some(&cookie), false, None, None).await;
+        assert_eq!(
+            st,
+            StatusCode::UNAUTHORIZED,
+            "Expected 401 after session revocation for GET {path}"
+        );
+    }
+}
