@@ -157,3 +157,67 @@ pub struct BookingAiSuggestionResponse {
     pub model: String,
     pub suggestion: String,
 }
+
+pub const MISTSE_TEST_HOLD_HOLDER_ID: &str = "mistse-test-hold";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicBookableResource {
+    pub resource_id: Uuid,
+    pub name: String,
+    pub resource_kind: ResourceKind,
+    pub description: String,
+    pub capacity: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlotAvailabilityStatus {
+    Free,
+    Occupied,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicSlotView {
+    pub start_at: DateTime<Utc>,
+    pub end_at: DateTime<Utc>,
+    pub status: SlotAvailabilityStatus,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DaySlotsQuery {
+    pub resource_id: Uuid,
+    pub date: NaiveDate,
+    #[serde(default)]
+    pub slot_minutes: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DaySlotsResponse {
+    pub resource_id: Uuid,
+    pub date: NaiveDate,
+    pub slot_minutes: i64,
+    pub test_only: bool,
+    pub gates_off: bool,
+    pub slots: Vec<PublicSlotView>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateTestHoldRequest {
+    pub resource_id: Uuid,
+    pub start_at: DateTime<Utc>,
+    pub end_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TestHoldResponse {
+    pub hold_id: Uuid,
+    pub resource_id: Uuid,
+    pub start_at: DateTime<Utc>,
+    pub end_at: DateTime<Utc>,
+    pub status: ReservationStatus,
+    pub test_only: bool,
+    pub real_booking_confirmed: bool,
+    pub gates_off: bool,
+    pub notice_ptbr: &'static str,
+}

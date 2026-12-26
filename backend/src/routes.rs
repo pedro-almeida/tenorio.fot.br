@@ -32,7 +32,7 @@ use crate::auth::models::{
 use crate::auth::password::generate_session_token;
 use crate::auth::routes::{protected_auth_routes, public_auth_routes};
 use crate::auth::store::AuthStore;
-use crate::booking::routes::booking_routes;
+use crate::booking::routes::{booking_routes, mistse_preview_routes};
 use crate::booking::store::BookingStore;
 use crate::catalog::models::CatalogConfig;
 use crate::catalog::routes::{
@@ -83,7 +83,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health))
         .merge(public_auth_routes())
         .merge(public_catalog_routes())
-        .merge(public_booking_routes());
+        .merge(public_booking_routes())
+        .merge(mistse_preview_routes());
 
     let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))

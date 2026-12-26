@@ -680,3 +680,230 @@ async fn postgres_mistse_booking_flow() {
     });
     run_mistse_booking_assertions(&app).await;
 }
+
+async fn send_public_json(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    payload: Option<Value>,
+) -> (StatusCode, String, Value) {
+    let builder = Request::builder().method(method).uri(uri);
+    let request = match payload {
+        Some(body) => builder
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("request build"),
+        None => builder.body(Body::empty()).expect("request build"),
+    };
+    let response = app.clone().oneshot(request).await.expect("router oneshot");
+    let status = response.status();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("collect body")
+        .to_bytes();
+    let raw = String::from_utf8(bytes.to_vec()).expect("utf8 body");
+    let json: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+    (status, raw, json)
+}
+
+#[tokio::test]
+async fn mistse_preview_slots_privacy_anti_overlap_and_test_hold_cancel() {
+    let cfg = tenorio_zorya_backend::public_booking::models::PublicBookingConfig::default();
+    assert!(!cfg.booking_public_enabled);
+    assert!(!cfg.autentique_enabled);
+    assert!(!cfg.infinitepay_enabled);
+    assert!(!cfg.google_calendar_enabled);
+    assert!(!cfg.expiration_sweep_enabled);
+    assert!(!cfg.delivery_email_enabled);
+
+    let app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: false,
+    });
+
+    // Seed resource + availability window (Monday = 1, 2026-12-28) via authenticated staff API.
+    let (res_status, resource) = send_json(
+        &app,
+        "POST",
+        "/api/v1/booking/resources",
+        Some(json!({
+            "name": "Estúdio Principal (Preview)",
+            "resource_kind": "studio",
+            "description": "Espaço para retratos",
+            "capacity": 2
+        })),
+    )
+    .await;
+    assert_eq!(res_status, StatusCode::CREATED);
+    let resource_id = resource["resource_id"].as_str().expect("resource_id");
+
+    let (win_status, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/booking/resources/{resource_id}/availability"),
+        Some(json!({
+            "weekday": 1,
+            "start_time": "09:00:00",
+            "end_time": "12:00:00"
+        })),
+    )
+    .await;
+    assert_eq!(win_status, StatusCode::CREATED);
+
+    // Seed an existing staff reservation with synthetic private markers that must NEVER leak.
+    let secret_holder = "syn-other-customer-holder-01";
+    let secret_title = "Ensaio Privado Outro Cliente";
+    let secret_notes = "nota-privada-nao-expor";
+    let (book_status, staff_booking) = send_json(
+        &app,
+        "POST",
+        "/api/v1/booking/reservations",
+        Some(json!({
+            "resource_id": resource_id,
+            "holder_id": secret_holder,
+            "title": secret_title,
+            "notes": secret_notes,
+            "start_at": "2026-12-28T09:00:00Z",
+            "end_at": "2026-12-28T10:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(book_status, StatusCode::CREATED);
+    let staff_reservation_id = staff_booking["reservation_id"]
+        .as_str()
+        .expect("reservation_id");
+
+    // 1. Public list resources exposes active resources only.
+    let (pub_res_status, _, pub_resources) =
+        send_public_json(&app, "GET", "/api/mistse/resources", None).await;
+    assert_eq!(pub_res_status, StatusCode::OK);
+    assert_eq!(pub_resources.as_array().expect("array").len(), 1);
+    assert_eq!(pub_resources[0]["resource_id"], resource_id);
+
+    // 2. Public day slots returns free/occupied only with ZERO leakage of other customer's fields.
+    let (slots_status, slots_raw, slots_json) = send_public_json(
+        &app,
+        "GET",
+        &format!("/api/mistse/slots?resource_id={resource_id}&date=2026-12-28&slot_minutes=60"),
+        None,
+    )
+    .await;
+    assert_eq!(slots_status, StatusCode::OK);
+    assert_eq!(slots_json["test_only"], true);
+    assert_eq!(slots_json["gates_off"], true);
+    assert!(!slots_raw.contains(secret_holder));
+    assert!(!slots_raw.contains(secret_title));
+    assert!(!slots_raw.contains(secret_notes));
+    assert!(!slots_raw.contains(staff_reservation_id));
+    let slots = slots_json["slots"].as_array().expect("slots array");
+    assert_eq!(slots.len(), 3);
+    assert_eq!(slots[0]["status"], "occupied");
+    assert_eq!(slots[1]["status"], "free");
+    assert_eq!(slots[2]["status"], "free");
+
+    // 3. Unknown PII fields are strictly rejected.
+    let (pii_status, _, _) = send_public_json(
+        &app,
+        "POST",
+        "/api/mistse/test-holds",
+        Some(json!({
+            "resource_id": resource_id,
+            "start_at": "2026-12-28T10:00:00Z",
+            "end_at": "2026-12-28T11:00:00Z",
+            "client_name": "Should Be Rejected"
+        })),
+    )
+    .await;
+    assert_eq!(pii_status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // 4. Anti-overlap enforced on occupied slot (409 Conflict).
+    let (overlap_status, _, _) = send_public_json(
+        &app,
+        "POST",
+        "/api/mistse/test-holds",
+        Some(json!({
+            "resource_id": resource_id,
+            "start_at": "2026-12-28T09:00:00Z",
+            "end_at": "2026-12-28T10:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(overlap_status, StatusCode::CONFLICT);
+
+    // 5. Creating a test hold on a free slot succeeds with test_only=true and gates_off=true.
+    let (hold_status, _, hold_json) = send_public_json(
+        &app,
+        "POST",
+        "/api/mistse/test-holds",
+        Some(json!({
+            "resource_id": resource_id,
+            "start_at": "2026-12-28T10:00:00Z",
+            "end_at": "2026-12-28T11:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(hold_status, StatusCode::CREATED);
+    assert_eq!(hold_json["test_only"], true);
+    assert_eq!(hold_json["real_booking_confirmed"], false);
+    assert_eq!(hold_json["gates_off"], true);
+    assert_eq!(hold_json["status"], "active");
+    let hold_id = hold_json["hold_id"].as_str().expect("hold_id");
+
+    // Slot 10:00-11:00 is now occupied.
+    let (_, _, slots_after_hold) = send_public_json(
+        &app,
+        "GET",
+        &format!("/api/mistse/slots?resource_id={resource_id}&date=2026-12-28&slot_minutes=60"),
+        None,
+    )
+    .await;
+    assert_eq!(slots_after_hold["slots"][1]["status"], "occupied");
+
+    // 6. Public test-hold cancel cannot cancel non-test staff reservations (403 Forbidden).
+    let (forbid_status, _, _) = send_public_json(
+        &app,
+        "POST",
+        &format!("/api/mistse/test-holds/{staff_reservation_id}/cancel"),
+        None,
+    )
+    .await;
+    assert_eq!(forbid_status, StatusCode::FORBIDDEN);
+
+    // 7. Cancelling the test hold frees the slot again.
+    let (cancel_status, _, cancel_json) = send_public_json(
+        &app,
+        "POST",
+        &format!("/api/mistse/test-holds/{hold_id}/cancel"),
+        None,
+    )
+    .await;
+    assert_eq!(cancel_status, StatusCode::OK);
+    assert_eq!(cancel_json["status"], "cancelled");
+    assert_eq!(cancel_json["test_only"], true);
+    assert_eq!(cancel_json["gates_off"], true);
+
+    let (_, _, slots_after_cancel) = send_public_json(
+        &app,
+        "GET",
+        &format!("/api/mistse/slots?resource_id={resource_id}&date=2026-12-28&slot_minutes=60"),
+        None,
+    )
+    .await;
+    assert_eq!(slots_after_cancel["slots"][1]["status"], "free");
+}
