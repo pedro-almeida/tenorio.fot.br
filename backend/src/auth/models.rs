@@ -45,6 +45,9 @@ pub struct UserRecord {
     pub password_hash: String,
     pub role: Role,
     pub active: bool,
+    pub second_factor_enabled: bool,
+    pub second_factor_secret_hex: Option<String>,
+    pub second_factor_last_step: Option<i64>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -56,6 +59,7 @@ impl UserRecord {
             username: self.username.clone(),
             role: self.role,
             active: self.active,
+            second_factor_enabled: self.second_factor_enabled,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }
@@ -68,6 +72,8 @@ pub struct UserPublic {
     pub username: String,
     pub role: Role,
     pub active: bool,
+    #[serde(default)]
+    pub second_factor_enabled: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -81,12 +87,42 @@ pub struct SessionRecord {
     pub created_at: DateTime<Utc>,
     pub last_seen_at: DateTime<Utc>,
     pub revoked_at: Option<DateTime<Utc>>,
+    pub second_factor_verified_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SessionMetadata {
+    pub session_id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_factor_verified_at: Option<DateTime<Utc>>,
+    pub current: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionsListResponse {
+    pub sessions: Vec<SessionMetadata>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SecondFactorChallengeRecord {
+    pub challenge_id: Uuid,
+    pub user_id: Uuid,
+    pub challenge_hash: String,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub consumed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone)]
 pub struct AuthenticatedSession {
     pub session_id: Uuid,
     pub user: UserPublic,
+    pub second_factor_verified: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -100,16 +136,57 @@ pub struct BootstrapRequest {
 pub struct LoginRequest {
     pub username: String,
     pub password: String,
+    #[serde(default)]
+    pub second_factor_code: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct LoginResponse {
     pub user: UserPublic,
+    pub second_factor_verified: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SecondFactorChallengeResponse {
+    pub status: &'static str,
+    pub challenge_token: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VerifySecondFactorLoginRequest {
+    pub challenge_token: String,
+    pub code: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SecondFactorSetupResponse {
+    pub secret_hex: String,
+    pub algorithm: &'static str,
+    pub digits: u32,
+    pub period_seconds: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EnableSecondFactorRequest {
+    pub code: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DisableSecondFactorRequest {
+    pub password: String,
+    pub code: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RevokeSessionsResponse {
+    pub status: &'static str,
 }
 
 #[derive(Debug, Serialize)]
 pub struct MeResponse {
     pub user: UserPublic,
+    pub second_factor_verified: bool,
 }
 
 #[derive(Debug, Deserialize)]

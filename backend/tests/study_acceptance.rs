@@ -503,10 +503,12 @@ async fn postgres_svitlo_study_flow() {
     let gallery_store = PgGalleryStore::new(pool.clone());
     gallery_store.migrate().await.expect("run migrations");
 
-    sqlx::query("TRUNCATE TABLE study_reviews, study_cards, study_notes")
-        .execute(&pool)
-        .await
-        .expect("truncate study tables");
+    sqlx::query(
+        "TRUNCATE TABLE study_syntheses, study_reviews, study_cards, study_notes, study_notebooks",
+    )
+    .execute(&pool)
+    .await
+    .expect("truncate study tables");
 
     let app = build_router(AppState {
         store: Arc::new(gallery_store),
@@ -527,4 +529,413 @@ async fn postgres_svitlo_study_flow() {
         ai_enabled: false,
     });
     run_svitlo_study_assertions(&app).await;
+}
+
+const TEST_VIEWER_TOKEN: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+async fn test_auth_store_with_viewer() -> Arc<dyn tenorio_zorya_backend::auth::store::AuthStore> {
+    let store = tenorio_zorya_backend::auth::store::InMemoryAuthStore::new();
+    let member = <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_user(
+        &store,
+        "syn-study-member",
+        "$argon2id$v=19$m=19456,t=2,p=1$YWFhYWFhYWFhYWFhYWFhYQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        tenorio_zorya_backend::auth::models::Role::Member,
+    )
+    .await
+    .expect("seed member");
+    let viewer = <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_user(
+        &store,
+        "syn-study-viewer",
+        "$argon2id$v=19$m=19456,t=2,p=1$YWFhYWFhYWFhYWFhYWFhYQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        tenorio_zorya_backend::auth::models::Role::Viewer,
+    )
+    .await
+    .expect("seed viewer");
+    let expires_at = chrono::Utc::now() + chrono::Duration::hours(1);
+    <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_session(
+        &store,
+        member.user_id,
+        &tenorio_zorya_backend::auth::password::hash_session_token(TEST_SESSION_TOKEN),
+        expires_at,
+    )
+    .await
+    .expect("member session");
+    <tenorio_zorya_backend::auth::store::InMemoryAuthStore as tenorio_zorya_backend::auth::store::AuthStore>::create_session(
+        &store,
+        viewer.user_id,
+        &tenorio_zorya_backend::auth::password::hash_session_token(TEST_VIEWER_TOKEN),
+        expires_at,
+    )
+    .await
+    .expect("viewer session");
+    Arc::new(store)
+}
+
+async fn send_json_with_token(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    payload: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("x-requested-with", "tenorio-test");
+    if let Some(t) = token {
+        builder = builder.header("cookie", format!("tenorio_session={t}"));
+    }
+    let request = match payload {
+        Some(body) => builder
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("request build"),
+        None => builder.body(Body::empty()).expect("request build"),
+    };
+    let response = app.clone().oneshot(request).await.expect("router oneshot");
+    let status = response.status();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("collect body")
+        .to_bytes();
+    let json: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, json)
+}
+
+#[tokio::test]
+async fn svitlo_notebooks_consent_local_synthesis_and_rbac() {
+    let app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store_with_viewer().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: false,
+    });
+
+    // Unauthenticated access returns 401
+    let (st, _) = send_json_with_token(&app, "GET", "/api/v1/study/notebooks", None, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // Reject empty source.reference, personal data, and inconsistent origin/consent
+    for invalid_payload in [
+        json!({
+            "title": "Bad Ref",
+            "source": { "origin": "author_original", "reference": "   " },
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed"
+        }),
+        json!({
+            "title": "Personal Data Blocked",
+            "source": { "origin": "author_original", "reference": "synthetic://personal" },
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed",
+            "contains_personal_data": true
+        }),
+        json!({
+            "title": "Origin Mismatch",
+            "source": { "origin": "explicit_third_party_consent", "reference": "synthetic://third-party" },
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed"
+        }),
+    ] {
+        let (st, _) = send_json_with_token(
+            &app,
+            "POST",
+            "/api/v1/study/notebooks",
+            Some(TEST_SESSION_TOKEN),
+            Some(invalid_payload),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+
+    // Create notebook with pending_verification consent -> synthesis blocked (403)
+    let (st, pending_nb) = send_json_with_token(
+        &app,
+        "POST",
+        "/api/v1/study/notebooks",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "title": "Synthetic Cryptography Notes",
+            "description": "Local study notes without personal data",
+            "source": {
+                "origin": "explicit_third_party_consent",
+                "reference": "synthetic://consent/crypto-01",
+                "license": "CC-BY-4.0"
+            },
+            "consent_status": "pending_verification",
+            "consent_scope": "local_study_only",
+            "tags": ["Security", "Auth"]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let notebook_id = pending_nb["notebook_id"].as_str().expect("notebook_id");
+
+    // Viewer can read notebooks but cannot mutate or synthesize
+    let (st, _) = send_json_with_token(
+        &app,
+        "GET",
+        "/api/v1/study/notebooks",
+        Some(TEST_VIEWER_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/synthesize"),
+        Some(TEST_VIEWER_TOKEN),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Add note linked to notebook
+    let (st, note_val) = send_json_with_token(
+        &app,
+        "POST",
+        "/api/v1/study/notes",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "notebook_id": notebook_id,
+            "source_reference": "synthetic://consent/crypto-01#sec-1",
+            "title": "Opaque Sessions",
+            "body": "Opaque random session tokens are stored only as SHA-256 hashes. Revocation invalidates access immediately.",
+            "tags": ["security", "sessions"]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let note_id = note_val["note_id"].as_str().expect("note_id");
+
+    // Synthesis blocked while consent is pending_verification
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/synthesize"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({ "focus_query": "revocation" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Record explicit consent but scope local_study_only -> still blocked (403)
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/consent"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "status": "explicit_consent_recorded",
+            "scope": "local_study_only",
+            "contains_personal_data": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/synthesize"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Grant local_synthesis_allowed -> local deterministic synthesis succeeds even while ai_enabled == false
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/consent"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "status": "explicit_consent_recorded",
+            "scope": "local_synthesis_allowed",
+            "contains_personal_data": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, snapshot) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/synthesize"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({ "focus_query": "revocation", "max_highlights": 3, "max_card_drafts": 2 })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(snapshot["provenance"]["uses_external_ai"], false);
+    assert_eq!(
+        snapshot["provenance"]["engine"],
+        "svitlo-local-deterministic-v1"
+    );
+    assert_eq!(
+        snapshot["highlights"][0]["source_reference"],
+        "synthetic://consent/crypto-01#sec-1"
+    );
+    assert_eq!(snapshot["coverage"]["note_count"], 1);
+    assert_eq!(snapshot["card_drafts"][0]["source_note_id"], note_id);
+
+    // Viewer can read stored synthesis snapshots
+    let (st, list_body) = send_json_with_token(
+        &app,
+        "GET",
+        &format!("/api/v1/study/notebooks/{notebook_id}/syntheses"),
+        Some(TEST_VIEWER_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list_body.as_array().expect("syntheses array").len(), 1);
+
+    // Revoke consent -> blocks new synthesis, reading syntheses, and adding notes
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/consent"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "status": "revoked",
+            "scope": "local_study_only",
+            "contains_personal_data": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{notebook_id}/synthesize"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    let (st, _) = send_json_with_token(
+        &app,
+        "GET",
+        &format!("/api/v1/study/notebooks/{notebook_id}/syntheses"),
+        Some(TEST_SESSION_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        "/api/v1/study/notes",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "notebook_id": notebook_id,
+            "title": "Blocked After Revocation",
+            "body": "Must not be accepted."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // External AI suggestions remain disabled by default (403)
+    let (st, _) = send_json_with_token(
+        &app,
+        "POST",
+        "/api/v1/study/ai/suggestions",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({ "note_id": note_id })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Even when AI_ASSIST_ENABLED=true, revoked notebook note is blocked (403)
+    let ai_app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(MockStudyAiProvider),
+        auth: test_auth_store_with_viewer().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: true,
+    });
+    let (st, revoked_nb) = send_json_with_token(
+        &ai_app,
+        "POST",
+        "/api/v1/study/notebooks",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "title": "Soon Revoked",
+            "source": { "origin": "author_original", "reference": "synthetic://nb/rev" },
+            "consent_status": "self_authored",
+            "consent_scope": "local_synthesis_allowed"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let rev_nb_id = revoked_nb["notebook_id"].as_str().expect("rev nb id");
+    let (st, rev_note) = send_json_with_token(
+        &ai_app,
+        "POST",
+        "/api/v1/study/notes",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "notebook_id": rev_nb_id,
+            "title": "Test Note",
+            "body": "Body text."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let rev_note_id = rev_note["note_id"].as_str().expect("rev note id");
+    let (st, _) = send_json_with_token(
+        &ai_app,
+        "POST",
+        &format!("/api/v1/study/notebooks/{rev_nb_id}/consent"),
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({
+            "status": "revoked",
+            "scope": "local_study_only",
+            "contains_personal_data": false
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json_with_token(
+        &ai_app,
+        "POST",
+        "/api/v1/study/ai/suggestions",
+        Some(TEST_SESSION_TOKEN),
+        Some(json!({ "note_id": rev_note_id })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
 }

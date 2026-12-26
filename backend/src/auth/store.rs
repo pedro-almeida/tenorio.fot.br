@@ -16,8 +16,8 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use crate::auth::models::{
-    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SessionRecord, UserPublic,
-    UserRecord,
+    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SecondFactorChallengeRecord,
+    SessionRecord, UserPublic, UserRecord,
 };
 use crate::auth::password::{validate_argon2id_hash, validate_username};
 use crate::error::ApiError;
@@ -32,6 +32,7 @@ pub trait AuthStore: Send + Sync {
         role: Role,
     ) -> Result<UserPublic, ApiError>;
     async fn find_user_by_username(&self, username: &str) -> Result<Option<UserRecord>, ApiError>;
+    async fn find_user_record_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, ApiError>;
     async fn find_user_by_id(&self, user_id: Uuid) -> Result<Option<UserPublic>, ApiError>;
     async fn list_users(&self) -> Result<Vec<UserPublic>, ApiError>;
     async fn deactivate_user(&self, user_id: Uuid) -> Result<UserPublic, ApiError>;
@@ -40,20 +41,75 @@ pub trait AuthStore: Send + Sync {
         user_id: Uuid,
         new_password_hash: &str,
     ) -> Result<UserPublic, ApiError>;
+    async fn set_pending_second_factor_secret(
+        &self,
+        user_id: Uuid,
+        secret_hex: &str,
+    ) -> Result<(), ApiError>;
+    async fn enable_second_factor(
+        &self,
+        user_id: Uuid,
+        last_step: i64,
+        current_session_id: Uuid,
+        verified_at: DateTime<Utc>,
+    ) -> Result<UserPublic, ApiError>;
+    async fn disable_second_factor(
+        &self,
+        user_id: Uuid,
+        keep_session_id: Option<Uuid>,
+    ) -> Result<UserPublic, ApiError>;
+    async fn update_second_factor_last_step(
+        &self,
+        user_id: Uuid,
+        last_step: i64,
+    ) -> Result<(), ApiError>;
+    async fn create_second_factor_challenge(
+        &self,
+        user_id: Uuid,
+        challenge_hash: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<SecondFactorChallengeRecord, ApiError>;
+    async fn get_second_factor_challenge_with_user(
+        &self,
+        challenge_hash: &str,
+    ) -> Result<Option<(SecondFactorChallengeRecord, UserRecord)>, ApiError>;
+    async fn consume_second_factor_challenge(
+        &self,
+        challenge_id: Uuid,
+        consumed_at: DateTime<Utc>,
+    ) -> Result<bool, ApiError>;
     async fn create_session(
         &self,
         user_id: Uuid,
         token_hash: &str,
         expires_at: DateTime<Utc>,
     ) -> Result<SessionRecord, ApiError>;
+    async fn create_verified_session(
+        &self,
+        user_id: Uuid,
+        token_hash: &str,
+        expires_at: DateTime<Utc>,
+        second_factor_verified_at: Option<DateTime<Utc>>,
+    ) -> Result<SessionRecord, ApiError>;
     async fn get_session_with_user(
         &self,
         token_hash: &str,
     ) -> Result<Option<(SessionRecord, UserPublic)>, ApiError>;
+    async fn list_user_sessions(&self, user_id: Uuid) -> Result<Vec<SessionRecord>, ApiError>;
     async fn touch_session(&self, session_id: Uuid, seen_at: DateTime<Utc>)
         -> Result<(), ApiError>;
+    async fn mark_session_second_factor_verified(
+        &self,
+        session_id: Uuid,
+        verified_at: DateTime<Utc>,
+    ) -> Result<(), ApiError>;
     async fn revoke_session(&self, session_id: Uuid) -> Result<(), ApiError>;
     async fn revoke_user_sessions(&self, user_id: Uuid) -> Result<(), ApiError>;
+    async fn revoke_other_user_sessions(
+        &self,
+        user_id: Uuid,
+        keep_session_id: Uuid,
+    ) -> Result<(), ApiError>;
     async fn create_gallery_token(
         &self,
         gallery_id: &str,
@@ -86,6 +142,7 @@ pub trait AuthStore: Send + Sync {
 struct InMemoryState {
     users: HashMap<Uuid, UserRecord>,
     sessions: HashMap<Uuid, SessionRecord>,
+    second_factor_challenges: HashMap<Uuid, SecondFactorChallengeRecord>,
     gallery_tokens: HashMap<Uuid, GalleryAccessTokenRecord>,
 }
 
@@ -126,6 +183,9 @@ impl AuthStore for InMemoryAuthStore {
             password_hash: password_hash.to_string(),
             role,
             active: true,
+            second_factor_enabled: false,
+            second_factor_secret_hex: None,
+            second_factor_last_step: None,
             created_at: now,
             updated_at: now,
         };
@@ -141,6 +201,11 @@ impl AuthStore for InMemoryAuthStore {
             .values()
             .find(|u| u.username == username)
             .cloned())
+    }
+
+    async fn find_user_record_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, ApiError> {
+        let state = self.inner.read().await;
+        Ok(state.users.get(&user_id).cloned())
     }
 
     async fn find_user_by_id(&self, user_id: Uuid) -> Result<Option<UserPublic>, ApiError> {
@@ -186,6 +251,11 @@ impl AuthStore for InMemoryAuthStore {
                 session.revoked_at = Some(now);
             }
         }
+        for challenge in state.second_factor_challenges.values_mut() {
+            if challenge.user_id == user_id && challenge.consumed_at.is_none() {
+                challenge.consumed_at = Some(now);
+            }
+        }
         Ok(public)
     }
 
@@ -208,7 +278,160 @@ impl AuthStore for InMemoryAuthStore {
                 session.revoked_at = Some(now);
             }
         }
+        for challenge in state.second_factor_challenges.values_mut() {
+            if challenge.user_id == user_id && challenge.consumed_at.is_none() {
+                challenge.consumed_at = Some(now);
+            }
+        }
         Ok(public)
+    }
+
+    async fn set_pending_second_factor_secret(
+        &self,
+        user_id: Uuid,
+        secret_hex: &str,
+    ) -> Result<(), ApiError> {
+        let mut state = self.inner.write().await;
+        let now = Utc::now();
+        let user = state
+            .users
+            .get_mut(&user_id)
+            .ok_or_else(|| ApiError::NotFound("user not found".to_string()))?;
+        user.second_factor_secret_hex = Some(secret_hex.to_string());
+        user.second_factor_last_step = None;
+        user.updated_at = now;
+        Ok(())
+    }
+
+    async fn enable_second_factor(
+        &self,
+        user_id: Uuid,
+        last_step: i64,
+        current_session_id: Uuid,
+        verified_at: DateTime<Utc>,
+    ) -> Result<UserPublic, ApiError> {
+        let mut state = self.inner.write().await;
+        let user = state
+            .users
+            .get_mut(&user_id)
+            .ok_or_else(|| ApiError::NotFound("user not found".to_string()))?;
+        user.second_factor_enabled = true;
+        user.second_factor_last_step = Some(last_step);
+        user.updated_at = verified_at;
+        let public = user.to_public();
+
+        for session in state.sessions.values_mut() {
+            if session.user_id == user_id {
+                if session.session_id == current_session_id {
+                    session.second_factor_verified_at = Some(verified_at);
+                } else if session.revoked_at.is_none() {
+                    session.revoked_at = Some(verified_at);
+                }
+            }
+        }
+        Ok(public)
+    }
+
+    async fn disable_second_factor(
+        &self,
+        user_id: Uuid,
+        keep_session_id: Option<Uuid>,
+    ) -> Result<UserPublic, ApiError> {
+        let mut state = self.inner.write().await;
+        let now = Utc::now();
+        let user = state
+            .users
+            .get_mut(&user_id)
+            .ok_or_else(|| ApiError::NotFound("user not found".to_string()))?;
+        user.second_factor_enabled = false;
+        user.second_factor_secret_hex = None;
+        user.second_factor_last_step = None;
+        user.updated_at = now;
+        let public = user.to_public();
+
+        for challenge in state.second_factor_challenges.values_mut() {
+            if challenge.user_id == user_id && challenge.consumed_at.is_none() {
+                challenge.consumed_at = Some(now);
+            }
+        }
+        for session in state.sessions.values_mut() {
+            if session.user_id == user_id
+                && session.revoked_at.is_none()
+                && Some(session.session_id) != keep_session_id
+            {
+                session.revoked_at = Some(now);
+            }
+        }
+        Ok(public)
+    }
+
+    async fn update_second_factor_last_step(
+        &self,
+        user_id: Uuid,
+        last_step: i64,
+    ) -> Result<(), ApiError> {
+        let mut state = self.inner.write().await;
+        if let Some(user) = state.users.get_mut(&user_id) {
+            user.second_factor_last_step = Some(last_step);
+            user.updated_at = Utc::now();
+        }
+        Ok(())
+    }
+
+    async fn create_second_factor_challenge(
+        &self,
+        user_id: Uuid,
+        challenge_hash: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<SecondFactorChallengeRecord, ApiError> {
+        let mut state = self.inner.write().await;
+        let now = Utc::now();
+        let record = SecondFactorChallengeRecord {
+            challenge_id: Uuid::new_v4(),
+            user_id,
+            challenge_hash: challenge_hash.to_string(),
+            expires_at,
+            created_at: now,
+            consumed_at: None,
+        };
+        state
+            .second_factor_challenges
+            .insert(record.challenge_id, record.clone());
+        Ok(record)
+    }
+
+    async fn get_second_factor_challenge_with_user(
+        &self,
+        challenge_hash: &str,
+    ) -> Result<Option<(SecondFactorChallengeRecord, UserRecord)>, ApiError> {
+        let state = self.inner.read().await;
+        let Some(challenge) = state
+            .second_factor_challenges
+            .values()
+            .find(|c| c.challenge_hash == challenge_hash)
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        let Some(user) = state.users.get(&challenge.user_id).cloned() else {
+            return Ok(None);
+        };
+        Ok(Some((challenge, user)))
+    }
+
+    async fn consume_second_factor_challenge(
+        &self,
+        challenge_id: Uuid,
+        consumed_at: DateTime<Utc>,
+    ) -> Result<bool, ApiError> {
+        let mut state = self.inner.write().await;
+        if let Some(challenge) = state.second_factor_challenges.get_mut(&challenge_id) {
+            if challenge.consumed_at.is_none() {
+                challenge.consumed_at = Some(consumed_at);
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     async fn create_session(
@@ -216,6 +439,17 @@ impl AuthStore for InMemoryAuthStore {
         user_id: Uuid,
         token_hash: &str,
         expires_at: DateTime<Utc>,
+    ) -> Result<SessionRecord, ApiError> {
+        self.create_verified_session(user_id, token_hash, expires_at, None)
+            .await
+    }
+
+    async fn create_verified_session(
+        &self,
+        user_id: Uuid,
+        token_hash: &str,
+        expires_at: DateTime<Utc>,
+        second_factor_verified_at: Option<DateTime<Utc>>,
     ) -> Result<SessionRecord, ApiError> {
         let mut state = self.inner.write().await;
         let now = Utc::now();
@@ -227,6 +461,7 @@ impl AuthStore for InMemoryAuthStore {
             created_at: now,
             last_seen_at: now,
             revoked_at: None,
+            second_factor_verified_at,
         };
         state.sessions.insert(session.session_id, session.clone());
         Ok(session)
@@ -251,6 +486,18 @@ impl AuthStore for InMemoryAuthStore {
         Ok(Some((session, user)))
     }
 
+    async fn list_user_sessions(&self, user_id: Uuid) -> Result<Vec<SessionRecord>, ApiError> {
+        let state = self.inner.read().await;
+        let mut list: Vec<SessionRecord> = state
+            .sessions
+            .values()
+            .filter(|s| s.user_id == user_id)
+            .cloned()
+            .collect();
+        list.sort_by_key(|s| std::cmp::Reverse(s.created_at));
+        Ok(list)
+    }
+
     async fn touch_session(
         &self,
         session_id: Uuid,
@@ -259,6 +506,18 @@ impl AuthStore for InMemoryAuthStore {
         let mut state = self.inner.write().await;
         if let Some(session) = state.sessions.get_mut(&session_id) {
             session.last_seen_at = seen_at;
+        }
+        Ok(())
+    }
+
+    async fn mark_session_second_factor_verified(
+        &self,
+        session_id: Uuid,
+        verified_at: DateTime<Utc>,
+    ) -> Result<(), ApiError> {
+        let mut state = self.inner.write().await;
+        if let Some(session) = state.sessions.get_mut(&session_id) {
+            session.second_factor_verified_at = Some(verified_at);
         }
         Ok(())
     }
@@ -276,6 +535,24 @@ impl AuthStore for InMemoryAuthStore {
         let now = Utc::now();
         for session in state.sessions.values_mut() {
             if session.user_id == user_id && session.revoked_at.is_none() {
+                session.revoked_at = Some(now);
+            }
+        }
+        Ok(())
+    }
+
+    async fn revoke_other_user_sessions(
+        &self,
+        user_id: Uuid,
+        keep_session_id: Uuid,
+    ) -> Result<(), ApiError> {
+        let mut state = self.inner.write().await;
+        let now = Utc::now();
+        for session in state.sessions.values_mut() {
+            if session.user_id == user_id
+                && session.session_id != keep_session_id
+                && session.revoked_at.is_none()
+            {
                 session.revoked_at = Some(now);
             }
         }

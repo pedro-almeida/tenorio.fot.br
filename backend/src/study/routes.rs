@@ -7,7 +7,7 @@
 @llm-security: Uses strictly typed JSON payloads and sanitized error responses.
 */
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -16,14 +16,22 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::ai::AiRequest;
+use crate::auth::models::AuthenticatedSession;
 use crate::error::ApiError;
 use crate::routes::AppState;
 use crate::study::models::{
-    CreateCardRequest, CreateNoteRequest, RecordReviewRequest, RecordReviewResponse,
-    ReviewQueueResponse, SearchQuery, SearchResponse, StudyAiSuggestionRequest,
-    StudyAiSuggestionResponse, StudyCard, StudyNote, StudyReview,
+    CreateCardRequest, CreateNoteRequest, CreateNotebookRequest, LocalSynthesisRequest,
+    RecordReviewRequest, RecordReviewResponse, ReviewQueueResponse, SearchQuery, SearchResponse,
+    StudyAiSuggestionRequest, StudyAiSuggestionResponse, StudyCard, StudyConsentStatus, StudyNote,
+    StudyNotebook, StudyReview, StudySynthesisSnapshot, UpdateNotebookConsentRequest,
 };
 use crate::study::store::{normalize_limit, DEFAULT_QUEUE_LIMIT, MAX_LIMIT};
+
+#[derive(Deserialize)]
+struct NoteListQuery {
+    #[serde(default)]
+    notebook_id: Option<Uuid>,
+}
 
 #[derive(Deserialize)]
 struct CardListQuery {
@@ -41,6 +49,23 @@ struct QueueQuery {
 
 pub fn study_routes() -> Router<AppState> {
     Router::new()
+        .route(
+            "/api/v1/study/notebooks",
+            post(create_notebook).get(list_notebooks),
+        )
+        .route("/api/v1/study/notebooks/{notebook_id}", get(get_notebook))
+        .route(
+            "/api/v1/study/notebooks/{notebook_id}/consent",
+            post(update_notebook_consent),
+        )
+        .route(
+            "/api/v1/study/notebooks/{notebook_id}/synthesize",
+            post(synthesize_notebook),
+        )
+        .route(
+            "/api/v1/study/notebooks/{notebook_id}/syntheses",
+            get(list_notebook_syntheses),
+        )
         .route("/api/v1/study/notes", post(create_note).get(list_notes))
         .route("/api/v1/study/notes/{note_id}", get(get_note))
         .route("/api/v1/study/cards", post(create_card).get(list_cards))
@@ -54,6 +79,66 @@ pub fn study_routes() -> Router<AppState> {
         .route("/api/v1/study/ai/suggestions", post(ai_suggestions))
 }
 
+async fn create_notebook(
+    State(state): State<AppState>,
+    Extension(session): Extension<AuthenticatedSession>,
+    Json(req): Json<CreateNotebookRequest>,
+) -> Result<(StatusCode, Json<StudyNotebook>), ApiError> {
+    let notebook = state
+        .study
+        .create_notebook(req, Some(session.user.user_id))
+        .await?;
+    Ok((StatusCode::CREATED, Json(notebook)))
+}
+
+async fn list_notebooks(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<StudyNotebook>>, ApiError> {
+    let notebooks = state.study.list_notebooks().await?;
+    Ok(Json(notebooks))
+}
+
+async fn get_notebook(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<Uuid>,
+) -> Result<Json<StudyNotebook>, ApiError> {
+    let notebook = state
+        .study
+        .get_notebook(notebook_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("study notebook '{notebook_id}' not found")))?;
+    Ok(Json(notebook))
+}
+
+async fn update_notebook_consent(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<Uuid>,
+    Json(req): Json<UpdateNotebookConsentRequest>,
+) -> Result<Json<StudyNotebook>, ApiError> {
+    let updated = state
+        .study
+        .update_notebook_consent(notebook_id, req)
+        .await?;
+    Ok(Json(updated))
+}
+
+async fn synthesize_notebook(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<Uuid>,
+    Json(req): Json<LocalSynthesisRequest>,
+) -> Result<(StatusCode, Json<StudySynthesisSnapshot>), ApiError> {
+    let snapshot = state.study.synthesize_notebook(notebook_id, req).await?;
+    Ok((StatusCode::CREATED, Json(snapshot)))
+}
+
+async fn list_notebook_syntheses(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<Uuid>,
+) -> Result<Json<Vec<StudySynthesisSnapshot>>, ApiError> {
+    let syntheses = state.study.list_notebook_syntheses(notebook_id).await?;
+    Ok(Json(syntheses))
+}
+
 async fn create_note(
     State(state): State<AppState>,
     Json(req): Json<CreateNoteRequest>,
@@ -62,8 +147,11 @@ async fn create_note(
     Ok((StatusCode::CREATED, Json(note)))
 }
 
-async fn list_notes(State(state): State<AppState>) -> Result<Json<Vec<StudyNote>>, ApiError> {
-    let notes = state.study.list_notes().await?;
+async fn list_notes(
+    State(state): State<AppState>,
+    Query(query): Query<NoteListQuery>,
+) -> Result<Json<Vec<StudyNote>>, ApiError> {
+    let notes = state.study.list_notes(query.notebook_id).await?;
     Ok(Json(notes))
 }
 
@@ -166,6 +254,18 @@ async fn ai_suggestions(
             .get_note(note_id)
             .await?
             .ok_or_else(|| ApiError::NotFound(format!("study note '{note_id}' not found")))?;
+        if let Some(nb_id) = note.notebook_id {
+            if let Some(notebook) = state.study.get_notebook(nb_id).await? {
+                if matches!(
+                    notebook.consent.status,
+                    StudyConsentStatus::Revoked | StudyConsentStatus::PendingVerification
+                ) {
+                    return Err(ApiError::Forbidden(
+                        "notebook consent does not allow AI suggestions for this note".to_string(),
+                    ));
+                }
+            }
+        }
         Some(format!("note_title={} note_body={}", note.title, note.body))
     } else {
         None
