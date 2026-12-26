@@ -184,7 +184,6 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
         .collect();
     let expected_keys: BTreeSet<String> = [
         "brand",
-        "commercial_phone",
         "description",
         "extra_photo",
         "hours",
@@ -205,7 +204,14 @@ async fn run_catalog_flow_assertions(app: &axum::Router) {
     );
 
     assert_eq!(catalog["brand"], SEED_BRAND);
-    assert_eq!(catalog["commercial_phone"], SEED_COMMERCIAL_PHONE);
+    assert!(
+        catalog.get("commercial_phone").is_none(),
+        "public catalog JSON must not serialize commercial_phone"
+    );
+    assert!(
+        !body_text.contains(SEED_COMMERCIAL_PHONE),
+        "public catalog JSON body must not contain commercial phone value"
+    );
     assert_eq!(catalog["site"], SEED_SITE);
     assert_eq!(catalog["instagram"], SEED_INSTAGRAM);
     assert_eq!(catalog["hours"], SEED_HOURS);

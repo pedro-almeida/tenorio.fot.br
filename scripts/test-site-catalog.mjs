@@ -167,7 +167,7 @@ assert.ok(packagesSection.includes('R$ 499,90'), 'Storefront Completo card must 
 assert.ok(packagesSection.includes('R$ 599,90'), 'Storefront Premium Pix must be R$ 599,90');
 assert.ok(packagesSection.includes('R$ 659,90'), 'Storefront Premium card must be R$ 659,90');
 
-// Feature flag guard: all 6 real gates must default to false in .env.example.
+// Feature flag guard: all 7 real gates must default to false in .env.example.
 const envExample = fs.readFileSync(path.join(repoRoot, '.env.example'), 'utf8');
 for (const flag of [
   'BOOKING_PUBLIC_ENABLED=false',
@@ -175,7 +175,8 @@ for (const flag of [
   'INFINITEPAY_ENABLED=false',
   'GOOGLE_CALENDAR_ENABLED=false',
   'EXPIRATION_SWEEP_ENABLED=false',
-  'DELIVERY_EMAIL_ENABLED=false'
+  'DELIVERY_EMAIL_ENABLED=false',
+  'CORPORATE_LINKTREE_ENABLED=false'
 ]) {
   assert.ok(envExample.includes(flag), `.env.example must keep ${flag}`);
 }

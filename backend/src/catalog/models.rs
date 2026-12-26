@@ -101,6 +101,7 @@ pub struct PublicExtraPhotoItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PublicCatalogResponse {
     pub brand: String,
+    #[serde(skip_serializing, default)]
     pub commercial_phone: String,
     pub site: String,
     pub instagram: String,
