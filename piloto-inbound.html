@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Painel local isolado de entrada (inbound) e prontidão de piloto Tenório com captura sintética, detecção de duplicidade, fila do operador (novo->qualificado->piloto->proposta), checklist de onboarding e plano de 14 dias sem ferramentas externas.
+[EN-GB]: Isolated local Tenório inbound conversion and pilot readiness operator view with synthetic lead capture, duplicate detection, operator queue (novo->qualificado->piloto->proposta), onboarding checklist, and 14-day plan without external tools.
+[AI-CTX]:
+@llm-context: Standalone noindex local operator view at piloto-inbound.html paired with assets/js/inbound-pilot.js and /api/v1/inbound/*.
+@llm-invariant: Synthetic records only; zero real contact data, zero email/WhatsApp sending, zero analytics trackers, zero innerHTML, zero window.location.href, unchecked consent checkbox by default.
+@llm-ui: Modelo B pure black/white IDV, local Chakra Petch typography, Fibonacci spacing, WCAG 2.1 AA landmarks and live status regions.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fila Inbound e Piloto Local (14 dias) — Tenório Fotografia</title>
+  <meta name="description" content="Fila local isolada para qualificação de leads sintéticos (novo, qualificado, piloto, proposta), detecção de duplicidade, checklist de onboarding e plano de piloto de 14 dias.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261225-1">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261225-1">
+</head>
+<body class="studio-surface">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Tenório Fotografia — Voltar ao site principal">
+        <img
+          class="brand-logo"
+          src="assets/img/logo-tenorio.webp"
+          alt="Tenório Fotografia"
+          width="560"
+          height="146"
+          decoding="async"
+        >
+      </a>
+
+      <nav class="site-nav" aria-label="Navegação da fila inbound e piloto">
+        <a class="nav-link nav-link-secondary" href="painel.html">Painel</a>
+        <a class="nav-link" href="#secao-captura">Capturar lead</a>
+        <a class="nav-link" href="#secao-fila">Fila do operador</a>
+        <a class="nav-link" href="#secao-checklist">Checklist piloto</a>
+        <a class="nav-link nav-cta" href="#secao-plano-14d">Plano 14 dias</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="section dashboard-intro" aria-labelledby="inbound-titulo">
+      <div class="container">
+        <div class="studio-intro-grid">
+          <div class="section-header">
+            <p class="kicker">Tenório Fotografia · Operação local isolada · Registros sintéticos</p>
+            <h1 id="inbound-titulo">Fila inbound e prontidão de piloto</h1>
+            <p class="section-lead">
+              Qualificação local de leads sintéticos (novo → qualificado → piloto → proposta), detecção de duplicidade, checklist de onboarding e plano de 14 dias sem ferramentas externas, sem envio automático e sem rastreadores.
+            </p>
+          </div>
+
+          <div class="dashboard-config-form" aria-label="Modo de armazenamento local">
+            <div class="form-field">
+              <label for="inbound-storage-mode">Origem dos dados locais</label>
+              <select id="inbound-storage-mode" name="storageMode">
+                <option value="local_memory">Modo local offline (memória com dados sintéticos)</option>
+                <option value="local_api">API local Rust + PostgreSQL (127.0.0.1:8080)</option>
+              </select>
+            </div>
+            <p class="health-indicator" id="inbound-mode-status" role="status" aria-live="polite">
+              Modo local offline ativo com registros sintéticos. Nenhum envio externo será realizado.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section panel-overview" aria-label="Resumo do funil inbound">
+      <div class="container">
+        <div class="panel-overview-grid" id="inbound-summary-grid">
+          <div class="overview-card" id="summary-novo">
+            <span class="overview-kicker">Etapa 1</span>
+            <strong class="overview-value" data-count-novo>0</strong>
+            <span class="overview-label">Novo</span>
+          </div>
+          <div class="overview-card" id="summary-qualificado">
+            <span class="overview-kicker">Etapa 2</span>
+            <strong class="overview-value" data-count-qualificado>0</strong>
+            <span class="overview-label">Qualificado</span>
+          </div>
+          <div class="overview-card" id="summary-piloto">
+            <span class="overview-kicker">Etapa 3</span>
+            <strong class="overview-value" data-count-piloto>0</strong>
+            <span class="overview-label">Piloto</span>
+          </div>
+          <div class="overview-card" id="summary-proposta">
+            <span class="overview-kicker">Etapa 4</span>
+            <strong class="overview-value" data-count-proposta>0</strong>
+            <span class="overview-label">Proposta</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="secao-captura" aria-labelledby="captura-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Entrada local sem dados pessoais literais</p>
+            <h2 id="captura-titulo">Capturar e qualificar lead sintético</h2>
+            <p class="panel-meta">
+              Use apenas identificadores sintéticos (ex.: <code>syn-lead-004</code>). E-mails, telefones, CPF/CNPJ e links externos são bloqueados automaticamente.
+            </p>
+          </div>
+        </div>
+
+        <form class="panel-write-form" id="inbound-lead-form" novalidate>
+          <p class="panel-write-form-title">Novo registro sintético na fila</p>
+
+          <div class="form-field">
+            <label for="lead-synthetic-ref">Referência sintética</label>
+            <input
+              id="lead-synthetic-ref"
+              name="syntheticRef"
+              type="text"
+              placeholder="syn-lead-004"
+              maxlength="64"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="lead-source">Origem</label>
+            <select id="lead-source" name="source" required>
+              <option value="site_direto">Site direto</option>
+              <option value="instagram_organico">Instagram orgânico</option>
+              <option value="indicacao_local">Indicação local</option>
+              <option value="portfolio_qr">QR do portfólio</option>
+              <option value="demo_local">Demonstração local</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="lead-interest">Interesse</label>
+            <select id="lead-interest" name="interest" required>
+              <option value="ensaio_essencial">Ensaio Essencial</option>
+              <option value="ensaio_completo">Ensaio Completo</option>
+              <option value="ensaio_premium">Ensaio Premium</option>
+              <option value="piloto_zorya">Piloto Zorya (Galeria)</option>
+              <option value="piloto_svitanok">Piloto Svitanok (Operação)</option>
+              <option value="piloto_combinado">Piloto Combinado (Local)</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="lead-budget-band">Faixa de orçamento</label>
+            <select id="lead-budget-band" name="budgetBand" required>
+              <option value="ate_350">Até R$ 350</option>
+              <option value="entre_350_500">Entre R$ 350 e R$ 500</option>
+              <option value="entre_500_800">Entre R$ 500 e R$ 800</option>
+              <option value="acima_800">Acima de R$ 800</option>
+              <option value="piloto_sob_consulta">Piloto sob consulta</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="lead-date-window">Janela de datas</label>
+            <input
+              id="lead-date-window"
+              name="dateWindow"
+              type="text"
+              placeholder="2026-06-01..2026-06-15"
+              maxlength="64"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="lead-notes">Observações operacionais (sem dados pessoais)</label>
+            <input
+              id="lead-notes"
+              name="notes"
+              type="text"
+              placeholder="Escopo sintético para demonstração local de 5 minutos"
+              maxlength="500"
+            >
+          </div>
+
+          <div class="form-field">
+            <label class="social-approval-step" for="lead-consent-flag">
+              <input id="lead-consent-flag" name="consentFlag" type="checkbox">
+              <span>Consentimento explícito registrado para qualificação local (desmarcado por padrão; obrigatório para avançar de novo para qualificado)</span>
+            </label>
+          </div>
+
+          <div class="panel-form-actions">
+            <button class="btn" id="btn-check-duplicate" type="button">Verificar duplicidade</button>
+            <button class="btn btn-primary" id="btn-create-lead" type="submit">Registrar lead sintético</button>
+          </div>
+        </form>
+
+        <div class="state-box state-success" id="inbound-form-status" role="status" aria-live="polite" hidden>
+          <p id="inbound-form-status-text"></p>
+        </div>
+
+        <div class="state-box state-error" id="inbound-form-error" role="alert" aria-live="assertive" hidden>
+          <p id="inbound-form-error-text"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="secao-fila" aria-labelledby="fila-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Fila do operador · Pipeline controlada</p>
+            <h2 id="fila-titulo">Fila de conversão e duplicidades</h2>
+            <p class="panel-meta" id="inbound-queue-meta">
+              Transições válidas apenas na ordem: <strong>novo → qualificado → piloto → proposta</strong>. Sem consentimento explícito, o avanço é bloqueado.
+            </p>
+          </div>
+
+          <div class="panel-controls">
+            <div class="form-field panel-control-inline">
+              <label for="queue-filter-status">Filtrar por etapa</label>
+              <select id="queue-filter-status" name="statusFilter">
+                <option value="all">Todas as etapas</option>
+                <option value="novo">Novo</option>
+                <option value="qualificado">Qualificado</option>
+                <option value="piloto">Piloto</option>
+                <option value="proposta">Proposta</option>
+              </select>
+            </div>
+            <div class="form-field panel-control-inline">
+              <label for="queue-filter-source">Filtrar por origem</label>
+              <select id="queue-filter-source" name="sourceFilter">
+                <option value="all">Todas as origens</option>
+                <option value="site_direto">Site direto</option>
+                <option value="instagram_organico">Instagram orgânico</option>
+                <option value="indicacao_local">Indicação local</option>
+                <option value="portfolio_qr">QR do portfólio</option>
+                <option value="demo_local">Demonstração local</option>
+              </select>
+            </div>
+            <button class="btn" id="btn-refresh-queue" type="button">Atualizar fila</button>
+          </div>
+        </div>
+
+        <div class="state-box state-error" id="inbound-queue-error" role="alert" aria-live="assertive" hidden>
+          <p id="inbound-queue-error-text"></p>
+        </div>
+
+        <div class="state-box" id="inbound-queue-empty" role="status" aria-live="polite" hidden>
+          <p>Nenhum lead sintético encontrado para o filtro selecionado.</p>
+        </div>
+
+        <ul class="social-queue-list" id="inbound-queue-list" aria-label="Fila de leads sintéticos"></ul>
+      </div>
+    </section>
+
+    <section class="section" id="secao-checklist" aria-labelledby="checklist-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Critérios de sucesso e prontidão local</p>
+            <h2 id="checklist-titulo">Checklist de onboarding do piloto</h2>
+            <p class="panel-meta">
+              Selecione um lead da fila ou valide o checklist padrão antes de apresentar proposta. Todas as 6 etapas devem ser confirmadas manualmente por Pedro.
+            </p>
+          </div>
+        </div>
+
+        <div class="panel-write-form" id="pilot-checklist-panel">
+          <p class="panel-write-form-title" id="pilot-checklist-target">Lead selecionado: nenhum (selecione um item na fila acima)</p>
+          <p class="panel-meta" id="pilot-checklist-progress" role="status" aria-live="polite">0 de 6 critérios concluídos.</p>
+          <fieldset class="social-approval-steps" id="pilot-checklist-fields">
+            <legend>Critérios obrigatórios de onboarding do piloto local</legend>
+            <label class="social-approval-step" for="chk-synthetic-scope">
+              <input id="chk-synthetic-scope" type="checkbox" data-checklist-key="synthetic_scope_confirmed">
+              <span>1. Escopo local isolado confirmado (Rust + PostgreSQL, sem Docker, sem SSO, sem sessão compartilhada)</span>
+            </label>
+            <label class="social-approval-step" for="chk-catalog-prices">
+              <input id="chk-catalog-prices" type="checkbox" data-checklist-key="catalog_prices_reviewed">
+              <span>2. Tabela transparente Pix/cartão revisada sem taxas ocultas ou urgência artificial</span>
+            </label>
+            <label class="social-approval-step" for="chk-local-demo">
+              <input id="chk-local-demo" type="checkbox" data-checklist-key="local_demo_completed">
+              <span>3. Demonstração local de 5 minutos concluída com registros sintéticos</span>
+            </label>
+            <label class="social-approval-step" for="chk-gallery-flow">
+              <input id="chk-gallery-flow" type="checkbox" data-checklist-key="gallery_flow_validated">
+              <span>4. Fluxo de galeria por token individual e trava humana de publicação validados</span>
+            </label>
+            <label class="social-approval-step" for="chk-success-criteria">
+              <input id="chk-success-criteria" type="checkbox" data-checklist-key="success_criteria_agreed">
+              <span>5. Critérios objetivos de sucesso (go/no-go de 14 dias) acordados literalmente</span>
+            </label>
+            <label class="social-approval-step" for="chk-manual-handoff">
+              <input id="chk-manual-handoff" type="checkbox" data-checklist-key="manual_handoff_ready">
+              <span>6. Passagem manual para Pedro pronta (sem envio automático de e-mail ou WhatsApp)</span>
+            </label>
+          </fieldset>
+          <div class="panel-form-actions">
+            <button class="btn btn-primary" id="btn-save-checklist" type="button">Salvar checklist do lead</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="secao-plano-14d" aria-labelledby="plano-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Execução local sem ferramentas externas</p>
+            <h2 id="plano-titulo">Plano de piloto local de 14 dias</h2>
+            <p class="panel-meta">
+              Roteiro autônomo que Pedro pode rodar apenas com este painel local, PostgreSQL nativo e anotações offline. Versão completa em <code>docs/piloto-inbound-14dias.md</code>.
+            </p>
+          </div>
+        </div>
+
+        <ol class="social-queue-list" id="pilot-14day-plan-list" aria-label="Etapas do plano de piloto de 14 dias"></ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-note">
+        Tenório Fotografia — Fila local de entrada e prontidão de piloto (somente registros sintéticos; zero rastreadores).
+        <a href="painel.html">Painel</a> ·
+        <a href="index.html">Site principal</a>.
+      </p>
+    </div>
+  </footer>
+
+  <script src="assets/js/inbound-pilot.js?v=20261226-1"></script>
+</body>
+</html>
