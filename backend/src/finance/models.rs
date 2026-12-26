@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Modelos de dados em centavos inteiros para contas, categorias, transações, orçamentos mensais, relatório mensal e sugestões de IA do Hedla.
-[EN-GB]: Integer-cent data models for Hedla accounts, categories, transactions, monthly budgets, monthly report, and AI suggestions.
+[PT-BR]: Modelos de dados em centavos inteiros para contas, categorias, transações, conciliação, orçamentos mensais, relatório mensal, prévia isolada e sugestões de IA do Hedla.
+[EN-GB]: Integer-cent data models for Hedla accounts, categories, transactions, reconciliation, monthly budgets, monthly report, isolated preview, and AI suggestions.
 [AI-CTX]:
 @llm-context: Hedla finance domain models at backend/src/finance/models.rs.
-@llm-invariant: All monetary fields are strictly i64 integer cents; never use floating-point numbers for money.
-@llm-workflow: Defines request/response JSON contracts for the /api/v1/finance API slice.
+@llm-invariant: All monetary fields are strictly i64 integer cents; never use floating-point numbers for money; all write request payloads deny unknown fields.
+@llm-workflow: Defines request/response JSON contracts for /api/v1/finance and isolated /api/hedla preview routes.
 */
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -68,7 +68,36 @@ impl CategoryKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReconciliationStatus {
+    #[default]
+    Pending,
+    Cleared,
+    Reconciled,
+}
+
+impl ReconciliationStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ReconciliationStatus::Pending => "pending",
+            ReconciliationStatus::Cleared => "cleared",
+            ReconciliationStatus::Reconciled => "reconciled",
+        }
+    }
+
+    pub fn from_str_checked(value: &str) -> Result<Self, String> {
+        match value {
+            "pending" => Ok(ReconciliationStatus::Pending),
+            "cleared" => Ok(ReconciliationStatus::Cleared),
+            "reconciled" => Ok(ReconciliationStatus::Reconciled),
+            other => Err(format!("unsupported reconciliation_status: {other}")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateAccountRequest {
     pub name: String,
     pub account_type: AccountType,
@@ -85,10 +114,17 @@ pub struct Account {
     pub account_type: AccountType,
     pub currency: String,
     pub initial_balance_cents: i64,
+    #[serde(default)]
+    pub reconciled_balance_cents: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_reconciled_on: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_reconciled_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateCategoryRequest {
     pub name: String,
     pub kind: CategoryKind,
@@ -103,6 +139,7 @@ pub struct Category {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateTransactionRequest {
     pub account_id: Uuid,
     pub category_id: Uuid,
@@ -121,6 +158,14 @@ pub struct Transaction {
     pub amount_cents: i64,
     pub occurred_on: NaiveDate,
     pub description: String,
+    #[serde(default)]
+    pub reconciliation_status: ReconciliationStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleared_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconciled_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconciliation_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -132,6 +177,33 @@ pub struct TransactionFilter {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateEntryReconciliationRequest {
+    pub status: ReconciliationStatus,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReconcileAccountRequest {
+    pub statement_date: NaiveDate,
+    pub statement_balance_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountReconciliation {
+    pub reconciliation_id: Uuid,
+    pub account_id: Uuid,
+    pub statement_date: NaiveDate,
+    pub statement_balance_cents: i64,
+    pub cleared_balance_cents: i64,
+    pub reconciled_entries_count: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconciled_by: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct UpsertBudgetRequest {
     pub month: String,
     pub category_id: Uuid,
@@ -171,6 +243,14 @@ pub struct AccountMonthlySummary {
     pub month_expense_cents: i64,
     pub month_net_cents: i64,
     pub ending_balance_cents: i64,
+    #[serde(default)]
+    pub cleared_balance_cents: i64,
+    #[serde(default)]
+    pub reconciled_balance_cents: i64,
+    #[serde(default)]
+    pub pending_net_cents: i64,
+    #[serde(default)]
+    pub unreconciled_count: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +267,7 @@ pub struct MonthlyReport {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FinanceAiSuggestionRequest {
     pub month: String,
     #[serde(default)]
@@ -199,4 +280,35 @@ pub struct FinanceAiSuggestionResponse {
     pub provider: String,
     pub model: String,
     pub suggestion: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateHedlaPreviewTransactionRequest {
+    pub account_id: Uuid,
+    pub category_id: Uuid,
+    pub amount_cents: i64,
+    pub occurred_on: NaiveDate,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HedlaPreviewOverviewResponse {
+    pub test_only: bool,
+    pub gates_off: bool,
+    pub month: String,
+    pub notice_ptbr: String,
+    pub accounts: Vec<Account>,
+    pub categories: Vec<Category>,
+    pub transactions: Vec<Transaction>,
+    pub report: MonthlyReport,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HedlaPreviewTransactionResponse {
+    pub test_only: bool,
+    pub gates_off: bool,
+    pub notice_ptbr: String,
+    pub transaction: Transaction,
 }

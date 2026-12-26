@@ -131,6 +131,23 @@ pub fn build_clear_cookie(secure: bool) -> HeaderValue {
     })
 }
 
+pub fn authorize_finance_role(role: Role, method: &Method) -> Result<(), ApiError> {
+    match *method {
+        Method::GET | Method::HEAD | Method::OPTIONS => match role {
+            Role::Owner | Role::Member | Role::Viewer => Ok(()),
+        },
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE => match role {
+            Role::Owner | Role::Member => Ok(()),
+            Role::Viewer => Err(ApiError::Forbidden(
+                "owner or member role required for finance mutations".to_string(),
+            )),
+        },
+        _ => Err(ApiError::Forbidden(
+            "unsupported HTTP method for finance route".to_string(),
+        )),
+    }
+}
+
 pub async fn require_auth_and_rbac(
     State(state): State<AppState>,
     mut req: Request,
@@ -208,6 +225,8 @@ pub async fn require_auth_and_rbac(
                 "owner role required for postpone draft proxy".to_string(),
             ));
         }
+    } else if path.starts_with("/api/v1/finance") {
+        authorize_finance_role(user.role, &method)?;
     } else if !is_auth_self_route && !is_safe_method && user.role == Role::Viewer {
         return Err(ApiError::Forbidden("viewer role is read-only".to_string()));
     }
@@ -269,4 +288,55 @@ pub async fn require_staff_or_gallery_token(
     }
 
     require_auth_and_rbac(State(state), req, next).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authorize_finance_role_matrix_allows_reads_and_restricts_writes() {
+        for safe in [Method::GET, Method::HEAD, Method::OPTIONS] {
+            assert!(authorize_finance_role(Role::Owner, &safe).is_ok());
+            assert!(authorize_finance_role(Role::Member, &safe).is_ok());
+            assert!(authorize_finance_role(Role::Viewer, &safe).is_ok());
+        }
+
+        for write in [Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+            assert!(authorize_finance_role(Role::Owner, &write).is_ok());
+            assert!(authorize_finance_role(Role::Member, &write).is_ok());
+            assert!(matches!(
+                authorize_finance_role(Role::Viewer, &write),
+                Err(ApiError::Forbidden(_))
+            ));
+        }
+
+        assert!(matches!(
+            authorize_finance_role(Role::Owner, &Method::TRACE),
+            Err(ApiError::Forbidden(_))
+        ));
+    }
+
+    #[test]
+    fn extract_session_cookie_parses_valid_and_rejects_empty_or_missing() {
+        let empty = HeaderMap::new();
+        assert_eq!(extract_session_cookie(&empty), None);
+
+        let mut blank_cookie = HeaderMap::new();
+        blank_cookie.insert(
+            header::COOKIE,
+            HeaderValue::from_static("other=1; tenorio_session=   "),
+        );
+        assert_eq!(extract_session_cookie(&blank_cookie), None);
+
+        let mut valid_cookie = HeaderMap::new();
+        valid_cookie.insert(
+            header::COOKIE,
+            HeaderValue::from_static("foo=bar; tenorio_session=syn-token-123; baz=qux"),
+        );
+        assert_eq!(
+            extract_session_cookie(&valid_cookie),
+            Some("syn-token-123".to_string())
+        );
+    }
 }

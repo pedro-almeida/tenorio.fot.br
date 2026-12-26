@@ -29,9 +29,13 @@ const {
   FINANCE_CATEGORY_KIND_LABELS,
   FINANCE_ACCOUNT_TYPES,
   FINANCE_ACCOUNT_TYPE_LABELS,
+  MAX_FINANCE_AMOUNT_CENTS,
+  FINANCE_RECONCILIATION_STATES,
+  FINANCE_RECONCILIATION_LABELS,
   formatCentsBrl,
   parseBrlToCents,
   filterCategoriesByKind,
+  verifyAccountLedgerConservation,
   toUtcIsoTimestamp,
   buildCreateJobPayload,
   buildCreateReservationPayload,
@@ -69,6 +73,7 @@ assert.ok(!/window\.location\.href/.test(stripJsComments(dashboardJs)), 'dashboa
 assert.ok(!/\bparseFloat\b/.test(stripJsComments(dashboardJs)), 'dashboard.js must not use parseFloat for money');
 assert.ok(!/assets\/img\/portfolio\//.test(dashboardHtml), 'painel.html must not reference real client portfolio photos');
 assert.ok(!/\/ai\//.test(stripJsComments(dashboardJs)), 'dashboard.js must not call any /ai/ endpoints');
+assert.ok(!/\/api\/hedla/.test(stripJsComments(dashboardJs)), 'dashboard.js must not call isolated /api/hedla preview endpoints');
 assert.ok(!/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(stripHtmlComments(dashboardHtml)), 'painel.html must not load external CDNs or frameworks');
 
 const requiredIds = [
@@ -369,6 +374,47 @@ assert.ok(parseBrlToCents('1e2').error);
 assert.ok(parseBrlToCents('abc').error);
 assert.ok(parseBrlToCents('12,34,56').error);
 assert.ok(parseBrlToCents('9999999999999999,99').error);
+assert.strictEqual(MAX_FINANCE_AMOUNT_CENTS, 100000000000);
+assert.deepStrictEqual(parseBrlToCents('1.000.000.000,00'), { cents: MAX_FINANCE_AMOUNT_CENTS });
+assert.ok(parseBrlToCents('1.000.000.000,01').error);
+
+assert.deepStrictEqual(FINANCE_RECONCILIATION_STATES, ['pending', 'cleared', 'reconciled']);
+assert.strictEqual(FINANCE_RECONCILIATION_LABELS.pending, 'Pendente');
+assert.strictEqual(FINANCE_RECONCILIATION_LABELS.cleared, 'Conferido');
+assert.strictEqual(FINANCE_RECONCILIATION_LABELS.reconciled, 'Conciliado');
+assert.strictEqual(
+  verifyAccountLedgerConservation({
+    month_income_cents: 150000,
+    month_expense_cents: 60000,
+    month_net_cents: 90000,
+    ending_balance_cents: 210000,
+    cleared_balance_cents: 225000,
+    pending_net_cents: -15000
+  }),
+  true
+);
+assert.strictEqual(
+  verifyAccountLedgerConservation({
+    month_income_cents: 150000,
+    month_expense_cents: 60000,
+    month_net_cents: 90000,
+    ending_balance_cents: 210000,
+    cleared_balance_cents: 200000,
+    pending_net_cents: 0
+  }),
+  false
+);
+assert.strictEqual(
+  verifyAccountLedgerConservation({
+    month_income_cents: 150000.5,
+    month_expense_cents: 60000,
+    month_net_cents: 90000.5,
+    ending_balance_cents: 210000,
+    cleared_balance_cents: 210000,
+    pending_net_cents: 0
+  }),
+  false
+);
 
 const syntheticAccounts = [
   { account_id: '00000000-0000-4000-8000-000000000501', name: 'Conta Sintética', account_type: 'checking', currency: 'BRL', initial_balance_cents: 0 }
@@ -411,6 +457,8 @@ assert.ok(txSuccessMsg.includes('Equipamento Sintético'));
 assert.ok(txSuccessMsg.includes('Conta Sintética'));
 assert.ok(txSuccessMsg.includes('2026-12-20'));
 
+assert.ok(formatFinanceActionError(Object.assign(new Error('authentication required'), { status: 401 })).includes('HTTP 401'));
+assert.ok(formatFinanceActionError(Object.assign(new Error('owner or member role required'), { status: 403 })).includes('HTTP 403'));
 assert.ok(formatFinanceActionError(Object.assign(new Error('amount_cents must be greater than zero'), { status: 400 })).includes('HTTP 400'));
 assert.ok(formatFinanceActionError(Object.assign(new Error('account not found'), { status: 404 })).includes('HTTP 404'));
 assert.ok(formatFinanceActionError(Object.assign(new Error('conflict'), { status: 409 })).includes('HTTP 409'));
@@ -434,6 +482,8 @@ assert.ok(buildCreateCategoryPayload({ name: 'syn-cat-01', kind: 'transfer' }).e
 
 assert.ok(formatFinanceAccountSuccess({ name: 'syn-acc-01', account_type: 'checking' }).includes('Conta corrente'));
 assert.ok(formatFinanceCategorySuccess({ name: 'syn-cat-01', kind: 'income' }).includes('Receita'));
+assert.ok(formatFinanceSetupError(Object.assign(new Error('authentication required'), { status: 401 }), 'account').includes('HTTP 401'));
+assert.ok(formatFinanceSetupError(Object.assign(new Error('owner or member role required'), { status: 403 }), 'category').includes('HTTP 403'));
 assert.ok(formatFinanceSetupError(Object.assign(new Error('account name must not be empty'), { status: 400 }), 'account').includes('HTTP 400'));
 assert.ok(formatFinanceSetupError(Object.assign(new Error('category already exists'), { status: 409 }), 'category').includes('HTTP 409'));
 assert.ok(formatFinanceSetupError(Object.assign(new Error('internal error'), { status: 500 }), 'account').includes('HTTP 500'));
@@ -780,6 +830,9 @@ const server = http.createServer((req, res) => {
       financeCategoriesDb.push(created);
       return sendJson(201, created);
     }
+    if (req.method === 'GET' && url.pathname === '/api/v1/finance/transactions') {
+      return sendJson(200, financeTxDb);
+    }
     if (req.method === 'POST' && url.pathname === '/api/v1/finance/transactions') {
       const body = JSON.parse(rawBody);
       if (!Number.isInteger(body.amount_cents) || body.amount_cents <= 0) {
@@ -801,10 +854,65 @@ const server = http.createServer((req, res) => {
         amount_cents: body.amount_cents,
         occurred_on: body.occurred_on,
         description: body.description || '',
+        reconciliation_status: 'pending',
         created_at: '2026-12-20T12:00:00Z'
       };
       financeTxDb.push(created);
       return sendJson(201, created);
+    }
+    const txReconMatch = url.pathname.match(/^\/api\/v1\/finance\/transactions\/([^/]+)\/reconciliation$/);
+    if (req.method === 'PATCH' && txReconMatch) {
+      if (!req.headers['x-requested-with']) {
+        return sendJson(403, { error: 'missing required X-Requested-With header' });
+      }
+      const txId = decodeURIComponent(txReconMatch[1]);
+      const tx = financeTxDb.find((t) => t.transaction_id === txId);
+      if (!tx) {
+        return sendJson(404, { error: `transaction '${txId}' not found` });
+      }
+      const body = JSON.parse(rawBody);
+      if (body.status === 'reconciled') {
+        return sendJson(400, { error: 'entries can only reach reconciled status via account statement reconciliation' });
+      }
+      tx.reconciliation_status = body.status;
+      tx.cleared_at = body.status === 'cleared' ? '2026-12-20T12:30:00Z' : undefined;
+      return sendJson(200, tx);
+    }
+    const acctReconMatch = url.pathname.match(/^\/api\/v1\/finance\/accounts\/([^/]+)\/reconciliations$/);
+    if (acctReconMatch) {
+      const accId = decodeURIComponent(acctReconMatch[1]);
+      const acc = financeAccountsDb.find((a) => a.account_id === accId);
+      if (!acc) {
+        return sendJson(404, { error: `account '${accId}' not found` });
+      }
+      acc._reconciliations = acc._reconciliations || [];
+      if (req.method === 'GET') {
+        return sendJson(200, acc._reconciliations);
+      }
+      if (req.method === 'POST') {
+        if (!req.headers['x-requested-with']) {
+          return sendJson(403, { error: 'missing required X-Requested-With header' });
+        }
+        const body = JSON.parse(rawBody);
+        const clearedNet = financeTxDb
+          .filter((t) => t.account_id === accId && t.occurred_on <= body.statement_date && (t.reconciliation_status === 'cleared' || t.reconciliation_status === 'reconciled'))
+          .reduce((sum, t) => sum + (t.category_kind === 'income' ? t.amount_cents : -t.amount_cents), 0);
+        const clearedBalance = (acc.initial_balance_cents || 0) + clearedNet;
+        if (body.statement_balance_cents !== clearedBalance) {
+          return sendJson(409, { error: 'statement balance mismatch' });
+        }
+        const rec = {
+          reconciliation_id: `00000000-0000-4000-8000-0000000008${String(acc._reconciliations.length + 10)}`,
+          account_id: accId,
+          statement_date: body.statement_date,
+          statement_balance_cents: body.statement_balance_cents,
+          cleared_balance_cents: clearedBalance,
+          reconciled_entries_count: 1,
+          created_at: '2026-12-20T13:00:00Z'
+        };
+        acc._reconciliations.push(rec);
+        return sendJson(201, rec);
+      }
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/finance/reports/monthly') {
       const extraIncome = financeTxDb
@@ -964,6 +1072,30 @@ try {
   const refreshedReport = await client.getMonthlyFinanceReport('2026-12');
   assert.strictEqual(refreshedReport.total_expense_cents, 15000 + 123456);
   assert.strictEqual(refreshedReport.net_cents, 50000 - (15000 + 123456));
+
+  const listedTxs = await client.listFinanceTransactions({ month: '2026-12' });
+  assert.strictEqual(listedTxs.length, 1);
+  assert.strictEqual(listedTxs[0].reconciliation_status, 'pending');
+
+  const clearedTx = await client.updateFinanceTransactionReconciliation(createdTx.transaction_id, {
+    status: 'cleared'
+  });
+  assert.strictEqual(clearedTx.reconciliation_status, 'cleared');
+
+  await assert.rejects(
+    () => client.reconcileFinanceAccount(validTxPayload.payload.account_id, {
+      statement_date: '2026-12-20',
+      statement_balance_cents: 0
+    }),
+    (err) => err.status === 409
+  );
+  const reconciled = await client.reconcileFinanceAccount(validTxPayload.payload.account_id, {
+    statement_date: '2026-12-20',
+    statement_balance_cents: -123456
+  });
+  assert.strictEqual(reconciled.cleared_balance_cents, -123456);
+  const reconHistory = await client.listFinanceAccountReconciliations(validTxPayload.payload.account_id);
+  assert.strictEqual(reconHistory.length, 1);
 } finally {
   await new Promise((resolve) => server.close(resolve));
 }
@@ -1006,15 +1138,23 @@ assert.strictEqual(formatRoleLabelPtBr('unknown'), 'Não identificado');
 assert.strictEqual(canPerformAdminAction('owner', 'users', 'read'), true);
 assert.strictEqual(canPerformAdminAction('owner', 'catalog', 'write'), true);
 assert.strictEqual(canPerformAdminAction('owner', 'audit', 'read'), true);
+assert.strictEqual(canPerformAdminAction('owner', 'finance', 'write'), true);
 assert.strictEqual(canPerformAdminAction('member', 'users', 'read'), false);
 assert.strictEqual(canPerformAdminAction('member', 'catalog', 'write'), false);
 assert.strictEqual(canPerformAdminAction('member', 'audit', 'read'), false);
 assert.strictEqual(canPerformAdminAction('member', 'jobs', 'write'), true);
 assert.strictEqual(canPerformAdminAction('member', 'booking', 'write'), true);
+assert.strictEqual(canPerformAdminAction('member', 'finance', 'read'), true);
+assert.strictEqual(canPerformAdminAction('member', 'finance', 'write'), true);
+assert.strictEqual(canPerformAdminAction('member', 'study', 'write'), true);
 assert.strictEqual(canPerformAdminAction('viewer', 'jobs', 'read'), true);
 assert.strictEqual(canPerformAdminAction('viewer', 'jobs', 'write'), false);
 assert.strictEqual(canPerformAdminAction('viewer', 'booking', 'read'), true);
 assert.strictEqual(canPerformAdminAction('viewer', 'booking', 'write'), false);
+assert.strictEqual(canPerformAdminAction('viewer', 'finance', 'read'), true);
+assert.strictEqual(canPerformAdminAction('viewer', 'finance', 'write'), false);
+assert.strictEqual(canPerformAdminAction('viewer', 'study', 'read'), true);
+assert.strictEqual(canPerformAdminAction('viewer', 'study', 'write'), false);
 
 // 10. Postpone manual-assisted draft queue fallback (account isolation & approval order)
 const {

@@ -460,11 +460,48 @@
     return `Categoria ${name}${kindPart} criada com sucesso.`;
   }
 
+  const MAX_FINANCE_AMOUNT_CENTS = 100000000000;
+
+  const FINANCE_RECONCILIATION_STATES = ['pending', 'cleared', 'reconciled'];
+
+  const FINANCE_RECONCILIATION_LABELS = {
+    pending: 'Pendente',
+    cleared: 'Conferido',
+    reconciled: 'Conciliado'
+  };
+
+  function verifyAccountLedgerConservation(summary) {
+    if (!summary || typeof summary !== 'object') {
+      return false;
+    }
+    const fields = [
+      summary.month_income_cents,
+      summary.month_expense_cents,
+      summary.month_net_cents,
+      summary.ending_balance_cents,
+      summary.cleared_balance_cents,
+      summary.pending_net_cents
+    ];
+    if (!fields.every((value) => Number.isSafeInteger(value))) {
+      return false;
+    }
+    return (
+      summary.month_income_cents - summary.month_expense_cents === summary.month_net_cents &&
+      summary.cleared_balance_cents + summary.pending_net_cents === summary.ending_balance_cents
+    );
+  }
+
   function formatFinanceSetupError(err, entity) {
     const isCategory = entity === 'category';
     const label = isCategory ? 'categoria' : 'conta';
     const status = err && typeof err.status === 'number' ? err.status : null;
     const detail = err && err.message ? err.message : `Erro desconhecido ao criar ${label}.`;
+    if (status === 401) {
+      return `Sessão expirada ou não autenticada (HTTP 401): ${detail}`;
+    }
+    if (status === 403) {
+      return `Permissão insuficiente para criar ${label} (HTTP 403): ${detail}`;
+    }
     if (status === 400) {
       return `Dados da ${label} inválidos (HTTP 400): ${detail}`;
     }
@@ -530,6 +567,9 @@
     const cents = parseInt(combinedStr, 10);
     if (!Number.isSafeInteger(cents) || cents <= 0) {
       return { error: 'O valor do lançamento deve ser maior que zero.' };
+    }
+    if (cents > MAX_FINANCE_AMOUNT_CENTS) {
+      return { error: 'Valor excede o limite máximo permitido em centavos inteiros.' };
     }
     return { cents };
   }
@@ -610,6 +650,12 @@
   function formatFinanceActionError(err) {
     const status = err && typeof err.status === 'number' ? err.status : null;
     const detail = err && err.message ? err.message : 'Erro desconhecido ao registrar lançamento.';
+    if (status === 401) {
+      return `Sessão expirada ou não autenticada (HTTP 401): ${detail}`;
+    }
+    if (status === 403) {
+      return `Permissão insuficiente para registrar lançamento (HTTP 403): ${detail}`;
+    }
     if (status === 400) {
       return `Dados do lançamento inválidos (HTTP 400): ${detail}`;
     }
@@ -766,11 +812,32 @@
           body: JSON.stringify(payload)
         });
       },
+      listFinanceTransactions(params) {
+        return requestJson(`/api/v1/finance/transactions${buildQueryString(params)}`, { method: 'GET' });
+      },
       createFinanceTransaction(payload) {
         return requestJson('/api/v1/finance/transactions', {
           method: 'POST',
           body: JSON.stringify(payload)
         });
+      },
+      updateFinanceTransactionReconciliation(transactionId, payload) {
+        const encoded = encodeURIComponent(String(transactionId || '').trim());
+        return requestJson(`/api/v1/finance/transactions/${encoded}/reconciliation`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        });
+      },
+      reconcileFinanceAccount(accountId, payload) {
+        const encoded = encodeURIComponent(String(accountId || '').trim());
+        return requestJson(`/api/v1/finance/accounts/${encoded}/reconciliations`, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      },
+      listFinanceAccountReconciliations(accountId) {
+        const encoded = encodeURIComponent(String(accountId || '').trim());
+        return requestJson(`/api/v1/finance/accounts/${encoded}/reconciliations`, { method: 'GET' });
       },
       getMonthlyFinanceReport(month) {
         return requestJson(`/api/v1/finance/reports/monthly${buildQueryString({ month })}`, { method: 'GET' });
@@ -2599,7 +2666,7 @@
     if (s === 'users' || s === 'catalog' || s === 'audit') {
       return r === 'owner';
     }
-    if (s === 'jobs' || s === 'booking') {
+    if (s === 'jobs' || s === 'booking' || s === 'finance' || s === 'study') {
       if (a === 'read') {
         return true;
       }
@@ -2688,12 +2755,16 @@
     FINANCE_CATEGORY_KIND_LABELS,
     FINANCE_ACCOUNT_TYPES,
     FINANCE_ACCOUNT_TYPE_LABELS,
+    MAX_FINANCE_AMOUNT_CENTS,
+    FINANCE_RECONCILIATION_STATES,
+    FINANCE_RECONCILIATION_LABELS,
     ROLE_LABELS_PT_BR,
     POSTPONE_ACCOUNTS,
     POSTPONE_APPROVAL_ORDER,
     formatCentsBrl,
     parseBrlToCents,
     filterCategoriesByKind,
+    verifyAccountLedgerConservation,
     toUtcIsoTimestamp,
     buildCreateJobPayload,
     buildCreateReservationPayload,

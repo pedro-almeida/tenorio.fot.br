@@ -41,7 +41,7 @@ use crate::catalog::routes::{
 };
 use crate::catalog::store::CatalogStore;
 use crate::error::ApiError;
-use crate::finance::routes::finance_routes;
+use crate::finance::routes::{finance_routes, hedla_preview_routes};
 use crate::finance::store::FinanceStore;
 use crate::jobs::routes::job_routes;
 use crate::jobs::store::JobStore;
@@ -127,6 +127,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(client_gallery_routes)
         .merge(protected_routes)
         .with_state(state)
+        .merge(hedla_preview_routes())
         .layer(middleware::from_fn(cors_layer))
 }
 
