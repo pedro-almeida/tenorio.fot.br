@@ -21,10 +21,18 @@
   var VLIBRAS_SRC = 'https://vlibras.gov.br/app/vlibras-plugin.js';
   var vlibrasState = 'idle';
 
+  function systemPrefersDark() {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false;
+  }
+
   function loadPrefs() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return Object.assign({}, DEFAULT_PREFS);
+      if (!raw) {
+        return Object.assign({}, DEFAULT_PREFS, { dark: systemPrefersDark() });
+      }
       var parsed = JSON.parse(raw);
       return {
         dark: Boolean(parsed.dark),
@@ -35,7 +43,7 @@
         readingFocus: Boolean(parsed.readingFocus)
       };
     } catch (_err) {
-      return Object.assign({}, DEFAULT_PREFS);
+      return Object.assign({}, DEFAULT_PREFS, { dark: systemPrefersDark() });
     }
   }
 
@@ -81,6 +89,7 @@
   function applyPrefs(prefs) {
     var root = document.documentElement;
     root.classList.toggle('a11y-dark', prefs.dark);
+    root.classList.toggle('a11y-light', !prefs.dark);
     root.classList.toggle('a11y-dyslexia', prefs.dyslexia);
     root.classList.toggle('a11y-reduced-motion', prefs.reducedMotion);
     root.classList.toggle('a11y-reading-focus', prefs.readingFocus);

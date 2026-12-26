@@ -367,9 +367,34 @@
       .finally(function () { if (timerId !== null) clearTimeout(timerId); });
   }
 
+  function replaceWithFallback(img) {
+    if (!img || !img.parentNode || img.dataset.fallbackApplied === 'true') return;
+    img.dataset.fallbackApplied = 'true';
+    var box = document.createElement('div');
+    box.className = 'img-fallback-placeholder';
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', img.alt || 'Imagem indisponível');
+    box.textContent = 'Imagem indisponível';
+    img.parentNode.replaceChild(box, img);
+  }
+
+  function attachImageFallbacks(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    root.querySelectorAll('img').forEach(function (img) {
+      if (img.dataset.fallbackBound === 'true') return;
+      img.dataset.fallbackBound = 'true';
+      if (img.complete && img.naturalWidth === 0) {
+        replaceWithFallback(img);
+        return;
+      }
+      img.addEventListener('error', function () { replaceWithFallback(img); }, { once: true });
+    });
+  }
+
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
       hydratePublicLinks(); initPortfolio(); initAiModal(); initFormPreselection(); initQuoteForm();
+      attachImageFallbacks(document);
       loadPublicCatalog(SITE_CONFIG, document);
     });
   }
@@ -378,7 +403,8 @@
       SITE_CONFIG: SITE_CONFIG, formatCentsBrl: formatCentsBrl,
       validatePublicCatalogPayload: validatePublicCatalogPayload,
       applyCatalogToDom: applyCatalogToDom, loadPublicCatalog: loadPublicCatalog,
-      catalogEndpoint: catalogEndpoint, buildWhatsAppUrl: buildWhatsAppUrl, buildQuoteMessage: buildQuoteMessage
+      catalogEndpoint: catalogEndpoint, buildWhatsAppUrl: buildWhatsAppUrl, buildQuoteMessage: buildQuoteMessage,
+      attachImageFallbacks: attachImageFallbacks
     };
   }
 })();
