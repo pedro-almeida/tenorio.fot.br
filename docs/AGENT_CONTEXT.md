@@ -51,3 +51,11 @@ node scripts/test-public-booking.mjs
 node scripts/test-graphify-local.mjs
 (cd backend && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test --all-targets)
 ```
+
+## 4. Mistse Preview Reservation Slice (`feat/mistse-reserva-v1`, Base `067aa08`)
+
+- **Backend (`backend/src/booking/models.rs`, `routes.rs`, `backend/src/routes.rs`):** reuses existing `BookingStore` (`InMemoryBookingStore` and `PgBookingStore`) with zero new migrations. Exposes PII-free preview routes: `GET /api/mistse/resources`, `GET /api/mistse/slots`, `POST /api/mistse/test-holds` (`deny_unknown_fields`, `holder_id = "mistse-test-hold"`, transactional anti-overlap `409 Conflict`), and `POST /api/mistse/test-holds/{hold_id}/cancel` (`403 Forbidden` for non-test reservations).
+- **Frontend (`reserva.html`, `assets/css/reserva.css`, `assets/js/reserva.js`, `?v=20261226-3`):** accessible `pt-BR` warm editorial screen with golden-ratio `61.8fr / 38.2fr` desktop split, coherent light/dark theme toggle, free vs. occupied slots (zero other-customer data), test-only hold creation, and cancellation.
+- **Gates (all 7 remain `false`):** `BOOKING_PUBLIC_ENABLED`, `AUTENTIQUE_ENABLED`, `INFINITEPAY_ENABLED`, `GOOGLE_CALENDAR_ENABLED`, `EXPIRATION_SWEEP_ENABLED`, `DELIVERY_EMAIL_ENABLED`, `CORPORATE_LINKTREE_ENABLED`.
+- **Run locally without Docker:** start the Rust backend with `DATABASE_URL` pointing to a local PostgreSQL instance (`cargo run` in `backend/`) and serve static files via `python3 -m http.server 8000 --bind 127.0.0.1`, or run `node scripts/test-reserva.mjs` for the self-contained synthetic stub check.
+- **Manual pendencies:** merge decision for `feat/mistse-reserva-v1`, seeding real studio resources/availability windows when ready, enabling any external provider gate, legal review of privacy/terms, and `IMG_0111.jpg`.
