@@ -7,19 +7,25 @@
 @llm-security: Uses strictly typed JSON payloads and sanitized error responses.
 */
 
+use std::sync::Arc;
+
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
+use tokio::sync::OnceCell;
 
 use crate::ai::AiRequest;
 use crate::error::ApiError;
 use crate::finance::models::{
-    Account, Category, CreateAccountRequest, CreateCategoryRequest, CreateTransactionRequest,
-    FinanceAiSuggestionRequest, FinanceAiSuggestionResponse, MonthlyBudget, MonthlyReport,
-    Transaction, TransactionFilter, UpsertBudgetRequest,
+    Account, AccountType, Category, CategoryKind, CreateAccountRequest, CreateCategoryRequest,
+    CreateHedlaPreviewTransactionRequest, CreateTransactionRequest, FinanceAiSuggestionRequest,
+    FinanceAiSuggestionResponse, HedlaPreviewOverviewResponse, HedlaPreviewTransactionResponse,
+    MonthlyBudget, MonthlyReport, Transaction, TransactionFilter, UpsertBudgetRequest,
 };
+use crate::finance::store::{FinanceStore, InMemoryFinanceStore};
 use crate::routes::AppState;
 
 #[derive(Deserialize)]
@@ -161,4 +167,210 @@ async fn ai_suggestions(
         model: resp.model,
         suggestion: resp.output,
     }))
+}
+
+const HEDLA_PREVIEW_NOTICE_PTBR: &str =
+    "Prévia financeira com dados fictícios de teste em centavos inteiros. Sem pagamentos, transferências, bancos reais ou exposição de registros privados.";
+const MAX_PREVIEW_DESCRIPTION_LEN: usize = 120;
+
+#[derive(Clone)]
+struct HedlaPreviewState {
+    store: Arc<InMemoryFinanceStore>,
+    seeded: Arc<OnceCell<()>>,
+}
+
+#[derive(Default, Deserialize)]
+struct OptionalMonthQuery {
+    #[serde(default)]
+    month: Option<String>,
+}
+
+impl HedlaPreviewState {
+    fn new() -> Self {
+        Self {
+            store: Arc::new(InMemoryFinanceStore::new()),
+            seeded: Arc::new(OnceCell::new()),
+        }
+    }
+
+    async fn ensure_seeded(&self) -> Result<(), ApiError> {
+        self.seeded
+            .get_or_try_init(|| async {
+                let now = Utc::now().date_naive();
+                let month = now.format("%Y-%m").to_string();
+                let day1 = NaiveDate::from_ymd_opt(now.year(), now.month(), 1)
+                    .ok_or_else(|| ApiError::Internal("invalid seed date".to_string()))?;
+                let day5 = NaiveDate::from_ymd_opt(now.year(), now.month(), 5)
+                    .ok_or_else(|| ApiError::Internal("invalid seed date".to_string()))?;
+
+                let caixa = self
+                    .store
+                    .create_account(CreateAccountRequest {
+                        name: "Conta Teste Caixa".to_string(),
+                        account_type: AccountType::Cash,
+                        currency: Some("BRL".to_string()),
+                        initial_balance_cents: 150_000,
+                    })
+                    .await?;
+                let estudio = self
+                    .store
+                    .create_account(CreateAccountRequest {
+                        name: "Conta Teste Estúdio".to_string(),
+                        account_type: AccountType::Checking,
+                        currency: Some("BRL".to_string()),
+                        initial_balance_cents: 320_000,
+                    })
+                    .await?;
+
+                let rec = self
+                    .store
+                    .create_category(CreateCategoryRequest {
+                        name: "Receita Teste Sessões".to_string(),
+                        kind: CategoryKind::Income,
+                    })
+                    .await?;
+                let equip = self
+                    .store
+                    .create_category(CreateCategoryRequest {
+                        name: "Despesa Teste Equipamentos".to_string(),
+                        kind: CategoryKind::Expense,
+                    })
+                    .await?;
+                let op = self
+                    .store
+                    .create_category(CreateCategoryRequest {
+                        name: "Despesa Teste Operação".to_string(),
+                        kind: CategoryKind::Expense,
+                    })
+                    .await?;
+
+                self.store
+                    .upsert_budget(UpsertBudgetRequest {
+                        month: month.clone(),
+                        category_id: equip.category_id,
+                        limit_cents: 120_000,
+                    })
+                    .await?;
+                self.store
+                    .upsert_budget(UpsertBudgetRequest {
+                        month,
+                        category_id: op.category_id,
+                        limit_cents: 80_000,
+                    })
+                    .await?;
+
+                self.store
+                    .create_transaction(CreateTransactionRequest {
+                        account_id: estudio.account_id,
+                        category_id: rec.category_id,
+                        amount_cents: 250_000,
+                        occurred_on: day1,
+                        description: Some("Lançamento teste receita 01".to_string()),
+                    })
+                    .await?;
+                self.store
+                    .create_transaction(CreateTransactionRequest {
+                        account_id: estudio.account_id,
+                        category_id: equip.category_id,
+                        amount_cents: 45_000,
+                        occurred_on: day5,
+                        description: Some("Lançamento teste manutenção 01".to_string()),
+                    })
+                    .await?;
+                self.store
+                    .create_transaction(CreateTransactionRequest {
+                        account_id: caixa.account_id,
+                        category_id: op.category_id,
+                        amount_cents: 30_000,
+                        occurred_on: day5,
+                        description: Some("Lançamento teste insumos 01".to_string()),
+                    })
+                    .await?;
+
+                Ok::<(), ApiError>(())
+            })
+            .await
+            .map(|_| ())
+    }
+}
+
+pub fn hedla_preview_routes() -> Router {
+    let preview_state = HedlaPreviewState::new();
+    Router::new()
+        .route("/api/hedla/overview", get(get_hedla_preview_overview))
+        .route(
+            "/api/hedla/transactions",
+            post(create_hedla_preview_transaction),
+        )
+        .with_state(preview_state)
+}
+
+async fn get_hedla_preview_overview(
+    State(preview): State<HedlaPreviewState>,
+    Query(query): Query<OptionalMonthQuery>,
+) -> Result<Json<HedlaPreviewOverviewResponse>, ApiError> {
+    preview.ensure_seeded().await?;
+    let month = query
+        .month
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| Utc::now().format("%Y-%m").to_string());
+
+    let report = preview.store.get_monthly_report(&month).await?;
+    let accounts = preview.store.list_accounts().await?;
+    let categories = preview.store.list_categories().await?;
+    let transactions = preview
+        .store
+        .list_transactions(TransactionFilter {
+            month: Some(month.clone()),
+            account_id: None,
+            category_id: None,
+        })
+        .await?;
+
+    Ok(Json(HedlaPreviewOverviewResponse {
+        test_only: true,
+        gates_off: true,
+        month,
+        notice_ptbr: HEDLA_PREVIEW_NOTICE_PTBR,
+        accounts,
+        categories,
+        transactions,
+        report,
+    }))
+}
+
+async fn create_hedla_preview_transaction(
+    State(preview): State<HedlaPreviewState>,
+    Json(req): Json<CreateHedlaPreviewTransactionRequest>,
+) -> Result<(StatusCode, Json<HedlaPreviewTransactionResponse>), ApiError> {
+    preview.ensure_seeded().await?;
+    let desc = req.description.map(|d| d.trim().to_string());
+    if let Some(ref d) = desc {
+        if d.chars().count() > MAX_PREVIEW_DESCRIPTION_LEN {
+            return Err(ApiError::BadRequest(format!(
+                "description must be at most {MAX_PREVIEW_DESCRIPTION_LEN} characters"
+            )));
+        }
+    }
+    let transaction = preview
+        .store
+        .create_transaction(CreateTransactionRequest {
+            account_id: req.account_id,
+            category_id: req.category_id,
+            amount_cents: req.amount_cents,
+            occurred_on: req.occurred_on,
+            description: desc,
+        })
+        .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(HedlaPreviewTransactionResponse {
+            test_only: true,
+            gates_off: true,
+            notice_ptbr: HEDLA_PREVIEW_NOTICE_PTBR,
+            transaction,
+        }),
+    ))
 }

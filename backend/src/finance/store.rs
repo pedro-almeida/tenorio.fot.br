@@ -76,10 +76,17 @@ pub fn normalize_category_name(name: &str) -> Result<String, ApiError> {
     Ok(trimmed.to_string())
 }
 
+pub const MAX_TRANSACTION_AMOUNT_CENTS: i64 = 100_000_000_000;
+
 pub fn validate_transaction_amount(amount_cents: i64) -> Result<(), ApiError> {
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest(
             "amount_cents must be greater than zero".to_string(),
+        ));
+    }
+    if amount_cents > MAX_TRANSACTION_AMOUNT_CENTS {
+        return Err(ApiError::BadRequest(
+            "amount_cents exceeds maximum allowed limit".to_string(),
         ));
     }
     Ok(())
@@ -89,6 +96,11 @@ pub fn validate_budget_limit(limit_cents: i64) -> Result<(), ApiError> {
     if limit_cents < 0 {
         return Err(ApiError::BadRequest(
             "limit_cents must be non-negative".to_string(),
+        ));
+    }
+    if limit_cents > MAX_TRANSACTION_AMOUNT_CENTS {
+        return Err(ApiError::BadRequest(
+            "limit_cents exceeds maximum allowed limit".to_string(),
         ));
     }
     Ok(())
@@ -153,22 +165,26 @@ pub fn build_monthly_report(
                 CategoryKind::Income => tx.amount_cents,
                 CategoryKind::Expense => -tx.amount_cents,
             };
-            *acct_cumulative_net.entry(tx.account_id).or_insert(0) += signed;
+            *acct_cumulative_net.entry(tx.account_id).or_insert(0) = acct_cumulative_net
+                .get(&tx.account_id)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(signed);
         }
         if tx.occurred_on >= start && tx.occurred_on < end_exclusive {
             let entry = cat_totals.entry(tx.category_id).or_insert((0, 0));
-            entry.0 += tx.amount_cents;
-            entry.1 += 1;
+            entry.0 = entry.0.saturating_add(tx.amount_cents);
+            entry.1 = entry.1.saturating_add(1);
 
             let acct_entry = acct_month.entry(tx.account_id).or_insert((0, 0));
             match tx.category_kind {
                 CategoryKind::Income => {
-                    total_income_cents += tx.amount_cents;
-                    acct_entry.0 += tx.amount_cents;
+                    total_income_cents = total_income_cents.saturating_add(tx.amount_cents);
+                    acct_entry.0 = acct_entry.0.saturating_add(tx.amount_cents);
                 }
                 CategoryKind::Expense => {
-                    total_expense_cents += tx.amount_cents;
-                    acct_entry.1 += tx.amount_cents;
+                    total_expense_cents = total_expense_cents.saturating_add(tx.amount_cents);
+                    acct_entry.1 = acct_entry.1.saturating_add(tx.amount_cents);
                 }
             }
         }
@@ -185,7 +201,8 @@ pub fn build_monthly_report(
             let (total_cents, transaction_count) =
                 cat_totals.get(&cat_id).copied().unwrap_or((0, 0));
             let budget_limit_cents = budget_map.get(&cat_id).copied();
-            let budget_remaining_cents = budget_limit_cents.map(|limit| limit - total_cents);
+            let budget_remaining_cents =
+                budget_limit_cents.map(|limit| limit.saturating_sub(total_cents));
             let over_budget = budget_limit_cents
                 .map(|limit| total_cents > limit)
                 .unwrap_or(false);
@@ -212,18 +229,19 @@ pub fn build_monthly_report(
     let mut total_budget_spent_cents: i64 = 0;
     for item in &by_category {
         if let Some(limit) = item.budget_limit_cents {
-            total_budget_limit_cents += limit;
-            total_budget_spent_cents += item.total_cents;
+            total_budget_limit_cents = total_budget_limit_cents.saturating_add(limit);
+            total_budget_spent_cents = total_budget_spent_cents.saturating_add(item.total_cents);
         }
     }
-    let total_budget_remaining_cents = total_budget_limit_cents - total_budget_spent_cents;
+    let total_budget_remaining_cents =
+        total_budget_limit_cents.saturating_sub(total_budget_spent_cents);
 
     let mut by_account: Vec<AccountMonthlySummary> = accounts
         .iter()
         .map(|acct| {
             let (month_income_cents, month_expense_cents) =
                 acct_month.get(&acct.account_id).copied().unwrap_or((0, 0));
-            let month_net_cents = month_income_cents - month_expense_cents;
+            let month_net_cents = month_income_cents.saturating_sub(month_expense_cents);
             let cumulative_net = acct_cumulative_net
                 .get(&acct.account_id)
                 .copied()
@@ -237,7 +255,7 @@ pub fn build_monthly_report(
                 month_income_cents,
                 month_expense_cents,
                 month_net_cents,
-                ending_balance_cents: acct.initial_balance_cents + cumulative_net,
+                ending_balance_cents: acct.initial_balance_cents.saturating_add(cumulative_net),
             }
         })
         .collect();

@@ -558,3 +558,207 @@ async fn postgres_hedla_finance_flow() {
     });
     run_hedla_finance_assertions(&app).await;
 }
+
+#[tokio::test]
+async fn hedla_preview_isolation_integer_cents_validation_and_report_update() {
+    let app = build_router(AppState {
+        store: Arc::new(InMemoryGalleryStore::new()),
+        booking: Arc::new(InMemoryBookingStore::new()),
+        public_booking: Arc::new(
+            tenorio_zorya_backend::public_booking::service::PublicBookingService::default_disabled(
+            ),
+        ),
+        catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
+        catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
+        jobs: Arc::new(InMemoryJobStore::new()),
+        finance: Arc::new(InMemoryFinanceStore::new()),
+        study: Arc::new(InMemoryStudyStore::new()),
+        ai: Arc::new(LocalDeterministicProvider),
+        auth: test_auth_store().await,
+        auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
+        login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
+        ai_enabled: false,
+    });
+
+    // Seed a real/private account into /api/v1/finance/* to prove isolation.
+    let (status, _) = send_json(
+        &app,
+        "POST",
+        "/api/v1/finance/accounts",
+        Some(json!({
+            "name": "PRIVATE_DO_NOT_LEAK",
+            "account_type": "checking",
+            "currency": "BRL",
+            "initial_balance_cents": 999_999
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Confirm backend provider gates all default to false.
+    let pb_cfg = tenorio_zorya_backend::public_booking::models::PublicBookingConfig::default();
+    assert!(!pb_cfg.booking_public_enabled);
+    assert!(!pb_cfg.autentique_enabled);
+    assert!(!pb_cfg.infinitepay_enabled);
+    assert!(!pb_cfg.google_calendar_enabled);
+    assert!(!pb_cfg.expiration_sweep_enabled);
+    assert!(!pb_cfg.delivery_email_enabled);
+
+    // Fetch isolated preview overview (no auth required because it is strictly test-only).
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/hedla/overview")
+        .body(Body::empty())
+        .expect("build overview req");
+    let resp = app.clone().oneshot(req).await.expect("overview oneshot");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+    let overview: Value = serde_json::from_slice(&bytes).expect("overview json");
+    assert_eq!(overview["test_only"], true);
+    assert_eq!(overview["gates_off"], true);
+
+    let overview_str = overview.to_string();
+    assert!(
+        !overview_str.contains("PRIVATE_DO_NOT_LEAK"),
+        "preview route must never leak real /api/v1/finance records"
+    );
+
+    let accounts = overview["accounts"].as_array().expect("accounts array");
+    let categories = overview["categories"].as_array().expect("categories array");
+    assert_eq!(accounts.len(), 2);
+    assert_eq!(categories.len(), 3);
+    assert_eq!(overview["report"]["total_income_cents"], 250_000);
+    assert_eq!(overview["report"]["total_expense_cents"], 75_000);
+    assert_eq!(overview["report"]["net_cents"], 175_000);
+
+    let account_id = accounts[0]["account_id"].as_str().expect("account_id");
+    let equip_cat_id = categories
+        .iter()
+        .find(|c| c["name"] == "Despesa Teste Equipamentos")
+        .and_then(|c| c["category_id"].as_str())
+        .expect("equip category");
+    let month = overview["month"].as_str().expect("month");
+    let tx_date = format!("{month}-10");
+
+    // Helper for unauthenticated POST to /api/hedla/transactions.
+    let post_preview = |body: Value| {
+        let app_clone = app.clone();
+        async move {
+            let req = Request::builder()
+                .method("POST")
+                .uri("/api/hedla/transactions")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("build tx req");
+            let resp = app_clone.oneshot(req).await.expect("tx oneshot");
+            let status = resp.status();
+            let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+            (status, bytes)
+        }
+    };
+
+    // Reject zero, negative, and overflow amounts.
+    let (status, _) = post_preview(json!({
+        "account_id": account_id,
+        "category_id": equip_cat_id,
+        "amount_cents": 0,
+        "occurred_on": tx_date,
+        "description": "zero"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = post_preview(json!({
+        "account_id": account_id,
+        "category_id": equip_cat_id,
+        "amount_cents": -500,
+        "occurred_on": tx_date,
+        "description": "negative"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = post_preview(json!({
+        "account_id": account_id,
+        "category_id": equip_cat_id,
+        "amount_cents": i64::MAX,
+        "occurred_on": tx_date,
+        "description": "overflow"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Reject unknown / PII / client-total fields (deny_unknown_fields -> 422).
+    let (status, _) = post_preview(json!({
+        "account_id": account_id,
+        "category_id": equip_cat_id,
+        "amount_cents": 1000,
+        "occurred_on": tx_date,
+        "description": "pii attempt",
+        "cpf": "00000000000"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, _) = post_preview(json!({
+        "account_id": account_id,
+        "category_id": equip_cat_id,
+        "amount_cents": 1000,
+        "occurred_on": tx_date,
+        "description": "client total attempt",
+        "total_cents": 999
+    }))
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Reject nonexistent references (404).
+    let (status, _) = post_preview(json!({
+        "account_id": Uuid::new_v4(),
+        "category_id": equip_cat_id,
+        "amount_cents": 1000,
+        "occurred_on": tx_date,
+        "description": "missing account"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Add valid expense (100_000 cents = R$ 1.000,00) into Equipamentos (budget 120_000, spent 45_000).
+    let (status, created_bytes) = post_preview(json!({
+        "account_id": account_id,
+        "category_id": equip_cat_id,
+        "amount_cents": 100_000,
+        "occurred_on": tx_date,
+        "description": "Lançamento teste lente"
+    }))
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let created: Value = serde_json::from_slice(&created_bytes).expect("created json");
+    assert_eq!(created["test_only"], true);
+    assert_eq!(created["gates_off"], true);
+    assert_eq!(created["transaction"]["amount_cents"], 100_000);
+
+    // Verify server-authoritative overview recalculation.
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/hedla/overview")
+        .body(Body::empty())
+        .expect("build overview req 2");
+    let resp = app.clone().oneshot(req).await.expect("overview oneshot 2");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.expect("body 2").to_bytes();
+    let after: Value = serde_json::from_slice(&bytes).expect("after json");
+    assert_eq!(after["transactions"].as_array().expect("tx array").len(), 4);
+    assert_eq!(after["report"]["total_income_cents"], 250_000);
+    assert_eq!(after["report"]["total_expense_cents"], 175_000);
+    assert_eq!(after["report"]["net_cents"], 75_000);
+
+    let equip_summary = after["report"]["by_category"]
+        .as_array()
+        .expect("by_category")
+        .iter()
+        .find(|c| c["category_id"] == equip_cat_id)
+        .expect("equip summary");
+    assert_eq!(equip_summary["total_cents"], 145_000);
+    assert_eq!(equip_summary["budget_remaining_cents"], -25_000);
+    assert_eq!(equip_summary["over_budget"], true);
+}

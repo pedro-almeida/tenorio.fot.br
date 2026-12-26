@@ -200,3 +200,34 @@ pub struct FinanceAiSuggestionResponse {
     pub model: String,
     pub suggestion: String,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateHedlaPreviewTransactionRequest {
+    pub account_id: Uuid,
+    pub category_id: Uuid,
+    pub amount_cents: i64,
+    pub occurred_on: NaiveDate,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HedlaPreviewOverviewResponse {
+    pub test_only: bool,
+    pub gates_off: bool,
+    pub month: String,
+    pub notice_ptbr: &'static str,
+    pub accounts: Vec<Account>,
+    pub categories: Vec<Category>,
+    pub transactions: Vec<Transaction>,
+    pub report: MonthlyReport,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HedlaPreviewTransactionResponse {
+    pub test_only: bool,
+    pub gates_off: bool,
+    pub notice_ptbr: &'static str,
+    pub transaction: Transaction,
+}
