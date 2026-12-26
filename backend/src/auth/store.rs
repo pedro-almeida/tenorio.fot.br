@@ -16,8 +16,8 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 use crate::auth::models::{
-    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SecondFactorChallengeRecord,
-    SessionRecord, UserPublic, UserRecord,
+    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, GalleryTokenRole, Role,
+    SecondFactorChallengeRecord, SessionRecord, UserPublic, UserRecord,
 };
 use crate::auth::password::{validate_argon2id_hash, validate_username};
 use crate::error::ApiError;
@@ -114,6 +114,7 @@ pub trait AuthStore: Send + Sync {
         &self,
         gallery_id: &str,
         token_hash: &str,
+        role: GalleryTokenRole,
         label: Option<&str>,
         expires_at: DateTime<Utc>,
         created_by: Uuid,
@@ -563,6 +564,7 @@ impl AuthStore for InMemoryAuthStore {
         &self,
         gallery_id: &str,
         token_hash: &str,
+        role: GalleryTokenRole,
         label: Option<&str>,
         expires_at: DateTime<Utc>,
         created_by: Uuid,
@@ -573,6 +575,7 @@ impl AuthStore for InMemoryAuthStore {
             token_id: Uuid::new_v4(),
             gallery_id: gallery_id.to_string(),
             token_hash: token_hash.to_string(),
+            role,
             label: label.map(str::to_string),
             expires_at,
             revoked_at: None,

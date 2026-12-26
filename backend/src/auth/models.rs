@@ -211,11 +211,37 @@ pub const MIN_GALLERY_TOKEN_TTL_HOURS: i64 = 1;
 pub const MAX_GALLERY_TOKEN_TTL_HOURS: i64 = 720; // 30 days
 pub const MAX_GALLERY_TOKEN_LABEL_LEN: usize = 120;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GalleryTokenRole {
+    #[default]
+    Guest,
+    Editor,
+}
+
+impl GalleryTokenRole {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            GalleryTokenRole::Guest => "guest",
+            GalleryTokenRole::Editor => "editor",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "guest" => Some(GalleryTokenRole::Guest),
+            "editor" => Some(GalleryTokenRole::Editor),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GalleryAccessTokenRecord {
     pub token_id: Uuid,
     pub gallery_id: String,
     pub token_hash: String,
+    pub role: GalleryTokenRole,
     pub label: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub revoked_at: Option<DateTime<Utc>>,
@@ -229,6 +255,7 @@ impl GalleryAccessTokenRecord {
         GalleryAccessTokenMetadata {
             token_id: self.token_id,
             gallery_id: self.gallery_id.clone(),
+            role: self.role,
             label: self.label.clone(),
             expires_at: self.expires_at,
             revoked_at: self.revoked_at,
@@ -243,6 +270,8 @@ impl GalleryAccessTokenRecord {
 pub struct GalleryAccessTokenMetadata {
     pub token_id: Uuid,
     pub gallery_id: String,
+    #[serde(default)]
+    pub role: GalleryTokenRole,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     pub expires_at: DateTime<Utc>,
@@ -260,6 +289,8 @@ pub struct IssueGalleryTokenRequest {
     pub expires_in_hours: Option<i64>,
     #[serde(default)]
     pub label: Option<String>,
+    #[serde(default)]
+    pub role: Option<GalleryTokenRole>,
 }
 
 #[derive(Debug, Serialize)]
@@ -268,6 +299,7 @@ pub struct IssueGalleryTokenResponse {
     pub header_name: &'static str,
     pub token_id: Uuid,
     pub gallery_id: String,
+    pub role: GalleryTokenRole,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     pub expires_at: DateTime<Utc>,
@@ -284,6 +316,7 @@ pub struct GalleryTokensListResponse {
 pub struct GalleryTokenScope {
     pub token_id: Uuid,
     pub gallery_id: String,
+    pub role: GalleryTokenRole,
 }
 
 #[derive(Debug, Clone)]

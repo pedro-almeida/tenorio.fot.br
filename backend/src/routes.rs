@@ -13,7 +13,7 @@ use axum::extract::{Extension, Path, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::{Duration, Utc};
 use serde::Serialize;
@@ -25,9 +25,10 @@ use crate::auth::middleware::{
     GALLERY_TOKEN_HEADER_DISPLAY,
 };
 use crate::auth::models::{
-    AuthConfig, AuthenticatedSession, GalleryTokenScope, GalleryTokensListResponse,
-    IssueGalleryTokenRequest, IssueGalleryTokenResponse, DEFAULT_GALLERY_TOKEN_TTL_HOURS,
-    MAX_GALLERY_TOKEN_LABEL_LEN, MAX_GALLERY_TOKEN_TTL_HOURS, MIN_GALLERY_TOKEN_TTL_HOURS,
+    AuthConfig, AuthenticatedSession, GalleryTokenRole, GalleryTokenScope,
+    GalleryTokensListResponse, IssueGalleryTokenRequest, IssueGalleryTokenResponse, Role,
+    DEFAULT_GALLERY_TOKEN_TTL_HOURS, MAX_GALLERY_TOKEN_LABEL_LEN, MAX_GALLERY_TOKEN_TTL_HOURS,
+    MIN_GALLERY_TOKEN_TTL_HOURS,
 };
 use crate::auth::password::generate_session_token;
 use crate::auth::routes::{protected_auth_routes, public_auth_routes};
@@ -46,8 +47,11 @@ use crate::finance::store::FinanceStore;
 use crate::jobs::routes::{job_routes, svitanok_isolated_routes};
 use crate::jobs::store::JobStore;
 use crate::models::{
-    GalleryMetadata, SelectionRecord, SelectionsDocument, SubmitSelectionRequest,
-    UpsertGalleryRequest,
+    CreatePrintReleaseRequest, CreateSyntheticMediaRequest, DecidePublicationApprovalRequest,
+    DownloadFormat, DownloadRecord, EditQueueStatus, GalleryMetadata, PrintReleaseRecord,
+    PublicationApprovalRecord, RecordDownloadRequest, RequestPublicationApprovalRequest,
+    SelectionRecord, SelectionsDocument, SubmitSelectionRequest, SyntheticMediaRecord,
+    UpdateEditQueueRequest, UpsertGalleryRequest,
 };
 use crate::public_booking::routes::{public_booking_routes, PUBLIC_BOOKING_CONFIG_PATH};
 use crate::public_booking::service::PublicBookingService;
@@ -95,6 +99,26 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/galleries/{gallery_id}/selections",
             post(submit_selection),
         )
+        .route(
+            "/api/v1/galleries/{gallery_id}/media",
+            get(list_synthetic_media).post(create_synthetic_media),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/media/{media_id}/queue",
+            patch(update_edit_queue),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/downloads",
+            get(list_downloads).post(record_download),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/print-releases",
+            get(list_print_releases),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/publication-approvals",
+            get(list_publication_approvals).post(request_publication_approval),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_staff_or_gallery_token,
@@ -109,6 +133,18 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/galleries/{gallery_id}/tokens/{token_id}/revoke",
             post(revoke_gallery_token),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/print-releases",
+            post(create_print_release),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/print-releases/{release_id}/revoke",
+            post(revoke_print_release),
+        )
+        .route(
+            "/api/v1/galleries/{gallery_id}/publication-approvals/{approval_id}/decide",
+            post(decide_publication_approval),
         )
         .route("/api/v1/ai/assist", post(ai_assist))
         .route("/api/v1/postpone/draft", post(postpone_draft_proxy))
@@ -336,6 +372,7 @@ async fn issue_gallery_token(
         }
     }
 
+    let role = req.role.unwrap_or_default();
     let (raw_token, token_hash) = generate_session_token();
     let expires_at = Utc::now() + Duration::hours(ttl_hours);
     let record = state
@@ -343,6 +380,7 @@ async fn issue_gallery_token(
         .create_gallery_token(
             &gallery_id,
             &token_hash,
+            role,
             label.as_deref(),
             expires_at,
             session.user.user_id,
@@ -356,6 +394,7 @@ async fn issue_gallery_token(
             header_name: GALLERY_TOKEN_HEADER_DISPLAY,
             token_id: record.token_id,
             gallery_id: record.gallery_id,
+            role: record.role,
             label: record.label,
             expires_at: record.expires_at,
             created_by: record.created_by,
@@ -384,6 +423,247 @@ async fn revoke_gallery_token(
     let updated = state
         .auth
         .revoke_gallery_token(&gallery_id, token_id)
+        .await?;
+    Ok(Json(updated))
+}
+
+fn ensure_editor_or_staff_write(
+    scope: Option<&GalleryTokenScope>,
+    session: Option<&AuthenticatedSession>,
+    gallery_id: &str,
+) -> Result<(), ApiError> {
+    ensure_gallery_scope(scope, gallery_id)?;
+    if let Some(token_scope) = scope {
+        if token_scope.role != GalleryTokenRole::Editor {
+            return Err(ApiError::Forbidden(
+                "editor token or staff session required for this operation".to_string(),
+            ));
+        }
+        return Ok(());
+    }
+    if let Some(sess) = session {
+        if sess.user.role == Role::Viewer {
+            return Err(ApiError::Forbidden("viewer role is read-only".to_string()));
+        }
+        return Ok(());
+    }
+    Err(ApiError::Unauthorized(
+        "authentication required".to_string(),
+    ))
+}
+
+fn ensure_editor_or_staff_read(
+    scope: Option<&GalleryTokenScope>,
+    gallery_id: &str,
+) -> Result<(), ApiError> {
+    ensure_gallery_scope(scope, gallery_id)?;
+    if let Some(token_scope) = scope {
+        if token_scope.role != GalleryTokenRole::Editor {
+            return Err(ApiError::Forbidden(
+                "editor token or staff session required to view this resource".to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn resolve_actor_identity(
+    scope: Option<&GalleryTokenScope>,
+    session: Option<&AuthenticatedSession>,
+) -> Result<(String, String), ApiError> {
+    if let Some(token_scope) = scope {
+        return Ok((
+            token_scope.role.as_str().to_string(),
+            format!("token:{}", token_scope.token_id),
+        ));
+    }
+    if let Some(sess) = session {
+        return Ok((
+            sess.user.role.as_str().to_string(),
+            format!("staff:{}", sess.user.username),
+        ));
+    }
+    Err(ApiError::Unauthorized(
+        "authentication required".to_string(),
+    ))
+}
+
+async fn create_synthetic_media(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+    session: Option<Extension<AuthenticatedSession>>,
+    Json(req): Json<CreateSyntheticMediaRequest>,
+) -> Result<(StatusCode, Json<SyntheticMediaRecord>), ApiError> {
+    ensure_editor_or_staff_write(
+        scope.as_ref().map(|e| &e.0),
+        session.as_ref().map(|e| &e.0),
+        &gallery_id,
+    )?;
+    let saved = state.store.create_synthetic_media(&gallery_id, req).await?;
+    Ok((StatusCode::CREATED, Json(saved)))
+}
+
+async fn list_synthetic_media(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+) -> Result<Json<Vec<SyntheticMediaRecord>>, ApiError> {
+    ensure_gallery_scope(scope.as_ref().map(|e| &e.0), &gallery_id)?;
+    let list = state.store.list_synthetic_media(&gallery_id).await?;
+    Ok(Json(list))
+}
+
+async fn update_edit_queue(
+    State(state): State<AppState>,
+    Path((gallery_id, media_id)): Path<(String, Uuid)>,
+    scope: Option<Extension<GalleryTokenScope>>,
+    session: Option<Extension<AuthenticatedSession>>,
+    Json(req): Json<UpdateEditQueueRequest>,
+) -> Result<Json<SyntheticMediaRecord>, ApiError> {
+    ensure_editor_or_staff_write(
+        scope.as_ref().map(|e| &e.0),
+        session.as_ref().map(|e| &e.0),
+        &gallery_id,
+    )?;
+    if scope.is_some()
+        && matches!(
+            req.edit_status,
+            EditQueueStatus::Approved | EditQueueStatus::Rejected
+        )
+    {
+        return Err(ApiError::Forbidden(
+            "editor tokens may advance queue to in_progress or ready_for_review; staff approval is required for approved/rejected".to_string(),
+        ));
+    }
+    let updated = state
+        .store
+        .update_edit_queue(&gallery_id, media_id, req)
+        .await?;
+    Ok(Json(updated))
+}
+
+async fn record_download(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+    session: Option<Extension<AuthenticatedSession>>,
+    Json(req): Json<RecordDownloadRequest>,
+) -> Result<(StatusCode, Json<DownloadRecord>), ApiError> {
+    let scope_ref = scope.as_ref().map(|e| &e.0);
+    let session_ref = session.as_ref().map(|e| &e.0);
+    ensure_gallery_scope(scope_ref, &gallery_id)?;
+
+    if let Some(token_scope) = scope_ref {
+        if token_scope.role == GalleryTokenRole::Guest && req.format != DownloadFormat::WebProof {
+            let releases = state.store.list_print_releases(&gallery_id).await?;
+            let has_active_release = releases
+                .iter()
+                .any(|r| r.revoked_at.is_none() && r.allowed_media_ids.contains(&req.media_id));
+            if !has_active_release {
+                return Err(ApiError::Forbidden(
+                    "guest tokens require an active print release for high_res_local or print_master downloads".to_string(),
+                ));
+            }
+        }
+    }
+
+    let (actor_role, actor_ref) = resolve_actor_identity(scope_ref, session_ref)?;
+    let record = state
+        .store
+        .record_download(&gallery_id, &actor_role, &actor_ref, req)
+        .await?;
+    Ok((StatusCode::CREATED, Json(record)))
+}
+
+async fn list_downloads(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+) -> Result<Json<Vec<DownloadRecord>>, ApiError> {
+    ensure_editor_or_staff_read(scope.as_ref().map(|e| &e.0), &gallery_id)?;
+    let list = state.store.list_downloads(&gallery_id).await?;
+    Ok(Json(list))
+}
+
+async fn create_print_release(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    Extension(session): Extension<AuthenticatedSession>,
+    Json(req): Json<CreatePrintReleaseRequest>,
+) -> Result<(StatusCode, Json<PrintReleaseRecord>), ApiError> {
+    let issued_by = format!("staff:{}", session.user.username);
+    let record = state
+        .store
+        .create_print_release(&gallery_id, &issued_by, req)
+        .await?;
+    Ok((StatusCode::CREATED, Json(record)))
+}
+
+async fn list_print_releases(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+) -> Result<Json<Vec<PrintReleaseRecord>>, ApiError> {
+    ensure_gallery_scope(scope.as_ref().map(|e| &e.0), &gallery_id)?;
+    let list = state.store.list_print_releases(&gallery_id).await?;
+    Ok(Json(list))
+}
+
+async fn revoke_print_release(
+    State(state): State<AppState>,
+    Path((gallery_id, release_id)): Path<(String, Uuid)>,
+) -> Result<Json<PrintReleaseRecord>, ApiError> {
+    let updated = state
+        .store
+        .revoke_print_release(&gallery_id, release_id)
+        .await?;
+    Ok(Json(updated))
+}
+
+async fn request_publication_approval(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+    session: Option<Extension<AuthenticatedSession>>,
+    Json(req): Json<RequestPublicationApprovalRequest>,
+) -> Result<(StatusCode, Json<PublicationApprovalRecord>), ApiError> {
+    let scope_ref = scope.as_ref().map(|e| &e.0);
+    let session_ref = session.as_ref().map(|e| &e.0);
+    ensure_editor_or_staff_write(scope_ref, session_ref, &gallery_id)?;
+    let (_, actor_ref) = resolve_actor_identity(scope_ref, session_ref)?;
+    let record = state
+        .store
+        .request_publication_approval(&gallery_id, &actor_ref, req)
+        .await?;
+    Ok((StatusCode::CREATED, Json(record)))
+}
+
+async fn list_publication_approvals(
+    State(state): State<AppState>,
+    Path(gallery_id): Path<String>,
+    scope: Option<Extension<GalleryTokenScope>>,
+) -> Result<Json<Vec<PublicationApprovalRecord>>, ApiError> {
+    ensure_editor_or_staff_read(scope.as_ref().map(|e| &e.0), &gallery_id)?;
+    let list = state.store.list_publication_approvals(&gallery_id).await?;
+    Ok(Json(list))
+}
+
+async fn decide_publication_approval(
+    State(state): State<AppState>,
+    Path((gallery_id, approval_id)): Path<(String, Uuid)>,
+    Extension(session): Extension<AuthenticatedSession>,
+    Json(req): Json<DecidePublicationApprovalRequest>,
+) -> Result<Json<PublicationApprovalRecord>, ApiError> {
+    if session.user.role != Role::Owner {
+        return Err(ApiError::Forbidden(
+            "owner role required for explicit human publication approval".to_string(),
+        ));
+    }
+    let decided_by = format!("staff:{}", session.user.username);
+    let updated = state
+        .store
+        .decide_publication_approval(&gallery_id, approval_id, &decided_by, req)
         .await?;
     Ok(Json(updated))
 }
