@@ -602,3 +602,352 @@ async fn production_mode_secure_cookie_allows_authenticated_admin_routes() {
     .await;
     assert_eq!(gallery_get_status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn optional_second_factor_and_session_revocation_without_jwt() {
+    use tenorio_zorya_backend::auth::second_factor::{generate_totp_code_for_step, totp_step};
+
+    let auth = Arc::new(InMemoryAuthStore::new());
+    let owner_hash = hash_password(SYN_OWNER_PASS).expect("owner hash");
+    let member_hash = hash_password(SYN_MEMBER_PASS).expect("member hash");
+    auth.create_user("syn-2fa-owner", &owner_hash, Role::Owner)
+        .await
+        .expect("create owner");
+    let member = auth
+        .create_user("syn-2fa-member", &member_hash, Role::Member)
+        .await
+        .expect("create member");
+
+    let app = build_test_app(
+        auth.clone(),
+        AuthConfig {
+            cookie_secure: true,
+            session_ttl_seconds: 3600,
+            max_login_attempts: 5,
+            lockout_seconds: 300,
+            ..AuthConfig::default()
+        },
+    );
+
+    // Owner logs in (no 2FA yet)
+    let (status, owner_headers, owner_login) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-2fa-owner", "password": SYN_OWNER_PASS })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(owner_login["second_factor_verified"], false);
+    let owner_cookie = cookie_pair_from_headers(&owner_headers);
+
+    // Member logs in twice to create two separate opaque sessions
+    let (status, m1_headers, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-2fa-member", "password": SYN_MEMBER_PASS })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let m1_cookie = cookie_pair_from_headers(&m1_headers);
+    // Confirm cookie token is opaque 64-char hex, NOT a JWT (no '.' separators)
+    let raw_token = m1_cookie
+        .strip_prefix("tenorio_session=")
+        .expect("cookie prefix");
+    assert_eq!(raw_token.len(), 64);
+    assert!(!raw_token.contains('.'));
+    assert!(raw_token.bytes().all(|b| b.is_ascii_hexdigit()));
+
+    let (status, m2_headers, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-2fa-member", "password": SYN_MEMBER_PASS })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let m2_cookie = cookie_pair_from_headers(&m2_headers);
+
+    // Member starts optional 2FA setup on session 1
+    let (status, _, setup) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/second-factor/setup",
+        Some(&m1_cookie),
+        true,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let secret_hex = setup["secret_hex"]
+        .as_str()
+        .expect("secret_hex")
+        .to_string();
+    assert_eq!(setup["algorithm"], "TOTP-SHA256");
+
+    let base_step = totp_step(Utc::now().timestamp());
+    let code_prev = generate_totp_code_for_step(&secret_hex, base_step - 1).expect("prev");
+    let code_curr = generate_totp_code_for_step(&secret_hex, base_step).expect("curr");
+    let code_next = generate_totp_code_for_step(&secret_hex, base_step + 1).expect("next");
+
+    // Enable 2FA with code at base_step - 1 so subsequent logins in same test run use base_step and base_step + 1
+    let (status, _, enabled_user) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/second-factor/enable",
+        Some(&m1_cookie),
+        true,
+        None,
+        Some(json!({ "code": code_prev })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(enabled_user["second_factor_enabled"], true);
+    assert!(enabled_user.get("second_factor_secret_hex").is_none());
+    assert!(enabled_user.get("second_factor_last_step").is_none());
+
+    // Older pre-2FA session (m2) is immediately revoked
+    let (status, _, _) = send_req(
+        &app,
+        "GET",
+        "/api/v1/auth/me",
+        Some(&m2_cookie),
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Current session (m1) is marked second_factor_verified and never exposes secret
+    let (status, _, me_body) = send_req(
+        &app,
+        "GET",
+        "/api/v1/auth/me",
+        Some(&m1_cookie),
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me_body["second_factor_verified"], true);
+    assert_eq!(me_body["user"]["second_factor_enabled"], true);
+    assert!(me_body["user"].get("second_factor_secret_hex").is_none());
+
+    // Wrong password still returns generic 401 without revealing 2FA status
+    let (status, _, body) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-2fa-member", "password": "wrong-password-123" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"], "invalid credentials");
+
+    // Login without 2FA code returns 202 Accepted with opaque challenge_token and NO Set-Cookie
+    let (status, challenge_headers, challenge_body) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-2fa-member", "password": SYN_MEMBER_PASS })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(challenge_body["status"], "second_factor_required");
+    assert!(challenge_headers.get(header::SET_COOKIE).is_none());
+    let challenge_token = challenge_body["challenge_token"]
+        .as_str()
+        .expect("challenge token")
+        .to_string();
+
+    // Challenge token cannot be used as a session cookie
+    let fake_cookie = format!("tenorio_session={challenge_token}");
+    let (status, _, _) = send_req(
+        &app,
+        "GET",
+        "/api/v1/auth/me",
+        Some(&fake_cookie),
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Wrong code and replayed base_step - 1 code fail
+    for bad_code in ["000000", code_prev.as_str()] {
+        let (status, _, _) = send_req(
+            &app,
+            "POST",
+            "/api/v1/auth/login/second-factor",
+            None,
+            false,
+            None,
+            Some(json!({ "challenge_token": challenge_token, "code": bad_code })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    // Valid code at base_step completes login and issues opaque verified cookie
+    let (status, m3_headers, m3_body) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login/second-factor",
+        None,
+        false,
+        None,
+        Some(json!({ "challenge_token": challenge_token, "code": code_curr })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(m3_body["second_factor_verified"], true);
+    let m3_cookie = cookie_pair_from_headers(&m3_headers);
+
+    // Reusing consumed challenge fails
+    let (status, _, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login/second-factor",
+        None,
+        false,
+        None,
+        Some(json!({ "challenge_token": challenge_token, "code": code_next })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Inline login with valid second_factor_code at base_step + 1 succeeds
+    let (status, m4_headers, m4_body) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({
+            "username": "syn-2fa-member",
+            "password": SYN_MEMBER_PASS,
+            "second_factor_code": code_next
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(m4_body["second_factor_verified"], true);
+    let m4_cookie = cookie_pair_from_headers(&m4_headers);
+
+    // Session listing exposes metadata only (no token_hash)
+    let (status, _, sessions_body) = send_req(
+        &app,
+        "GET",
+        "/api/v1/auth/sessions",
+        Some(&m4_cookie),
+        false,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let sessions = sessions_body["sessions"]
+        .as_array()
+        .expect("sessions array");
+    assert!(sessions.len() >= 3);
+    assert!(sessions.iter().all(|s| s.get("token_hash").is_none()));
+    assert!(sessions.iter().any(|s| s["current"] == true));
+
+    // Member cannot invoke owner-only revoke-sessions or reset-second-factor
+    for admin_path in [
+        format!("/api/v1/users/{}/revoke-sessions", member.user_id),
+        format!("/api/v1/users/{}/reset-second-factor", member.user_id),
+    ] {
+        let (status, _, _) = send_req(
+            &app,
+            "POST",
+            &admin_path,
+            Some(&m4_cookie),
+            true,
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    // logout-all revokes both m3 and m4
+    let (status, _, _) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/logout-all",
+        Some(&m4_cookie),
+        true,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for c in [&m1_cookie, &m3_cookie, &m4_cookie] {
+        let (status, _, _) =
+            send_req(&app, "GET", "/api/v1/auth/me", Some(c), false, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    // Owner resets member 2FA cleanly
+    let (status, _, reset_body) = send_req(
+        &app,
+        "POST",
+        &format!("/api/v1/users/{}/reset-second-factor", member.user_id),
+        Some(&owner_cookie),
+        true,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reset_body["second_factor_enabled"], false);
+
+    // Owner revoke-sessions endpoint works
+    let (status, _, _) = send_req(
+        &app,
+        "POST",
+        &format!("/api/v1/users/{}/revoke-sessions", member.user_id),
+        Some(&owner_cookie),
+        true,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // After reset, member logs in with password only (no 2FA challenge)
+    let (status, _, post_reset) = send_req(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        false,
+        None,
+        Some(json!({ "username": "syn-2fa-member", "password": SYN_MEMBER_PASS })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(post_reset["second_factor_verified"], false);
+}

@@ -18,12 +18,15 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::study::models::{
-    CreateCardRequest, CreateNoteRequest, RecordReviewRequest, RecordReviewResponse,
-    ReviewQueueResponse, SearchQuery, SearchResponse, StudyCard, StudyNote, StudyReview,
+    CreateCardRequest, CreateNoteRequest, CreateNotebookRequest, LocalSynthesisRequest,
+    RecordReviewRequest, RecordReviewResponse, ReviewQueueResponse, SearchQuery, SearchResponse,
+    StudyCard, StudyConsentMetadata, StudyConsentStatus, StudyNote, StudyNotebook, StudyReview,
+    StudySourceMetadata, StudySourceOrigin, StudySynthesisSnapshot, UpdateNotebookConsentRequest,
 };
 use crate::study::scheduler::{
     schedule_review, ScheduleState, INITIAL_DIFFICULTY, INITIAL_STABILITY_DAYS,
 };
+use crate::study::synthesis::synthesize_notebook_locally;
 
 pub const DEFAULT_QUEUE_LIMIT: usize = 50;
 pub const DEFAULT_SEARCH_LIMIT: usize = 50;
@@ -31,8 +34,30 @@ pub const MAX_LIMIT: usize = 200;
 
 #[async_trait]
 pub trait StudyStore: Send + Sync {
+    async fn create_notebook(
+        &self,
+        req: CreateNotebookRequest,
+        created_by: Option<Uuid>,
+    ) -> Result<StudyNotebook, ApiError>;
+    async fn list_notebooks(&self) -> Result<Vec<StudyNotebook>, ApiError>;
+    async fn get_notebook(&self, notebook_id: Uuid) -> Result<Option<StudyNotebook>, ApiError>;
+    async fn update_notebook_consent(
+        &self,
+        notebook_id: Uuid,
+        req: UpdateNotebookConsentRequest,
+    ) -> Result<StudyNotebook, ApiError>;
+    async fn synthesize_notebook(
+        &self,
+        notebook_id: Uuid,
+        req: LocalSynthesisRequest,
+    ) -> Result<StudySynthesisSnapshot, ApiError>;
+    async fn list_notebook_syntheses(
+        &self,
+        notebook_id: Uuid,
+    ) -> Result<Vec<StudySynthesisSnapshot>, ApiError>;
+
     async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError>;
-    async fn list_notes(&self) -> Result<Vec<StudyNote>, ApiError>;
+    async fn list_notes(&self, notebook_id: Option<Uuid>) -> Result<Vec<StudyNote>, ApiError>;
     async fn get_note(&self, note_id: Uuid) -> Result<Option<StudyNote>, ApiError>;
 
     async fn create_card(&self, req: CreateCardRequest) -> Result<StudyCard, ApiError>;
@@ -60,6 +85,39 @@ pub fn normalize_non_empty(value: &str, field: &str) -> Result<String, ApiError>
         return Err(ApiError::BadRequest(format!("{field} must not be empty")));
     }
     Ok(trimmed.to_string())
+}
+
+pub fn normalize_optional(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+pub fn validate_notebook_source_and_consent(
+    source: &StudySourceMetadata,
+    consent_status: StudyConsentStatus,
+    contains_personal_data: bool,
+) -> Result<StudySourceMetadata, ApiError> {
+    let reference = normalize_non_empty(&source.reference, "source.reference")?;
+    let license = normalize_optional(source.license.as_deref());
+    if contains_personal_data {
+        return Err(ApiError::BadRequest(
+            "study notebooks must not contain personal or client data".to_string(),
+        ));
+    }
+    if source.origin == StudySourceOrigin::ExplicitThirdPartyConsent
+        && consent_status == StudyConsentStatus::SelfAuthored
+    {
+        return Err(ApiError::BadRequest(
+            "third-party source origin cannot use self_authored consent status".to_string(),
+        ));
+    }
+    Ok(StudySourceMetadata {
+        origin: source.origin,
+        reference,
+        license,
+    })
 }
 
 pub fn normalize_tags(tags: &[String]) -> Vec<String> {
@@ -103,6 +161,8 @@ pub fn normalize_search_query(
 
 #[derive(Default)]
 struct MemoryState {
+    notebooks: HashMap<Uuid, StudyNotebook>,
+    syntheses: Vec<StudySynthesisSnapshot>,
     notes: HashMap<Uuid, StudyNote>,
     cards: HashMap<Uuid, StudyCard>,
     reviews: Vec<StudyReview>,
@@ -121,30 +181,182 @@ impl InMemoryStudyStore {
 
 #[async_trait]
 impl StudyStore for InMemoryStudyStore {
-    async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError> {
-        let title = normalize_non_empty(&req.title, "note title")?;
-        let body = normalize_non_empty(&req.body, "note body")?;
+    async fn create_notebook(
+        &self,
+        req: CreateNotebookRequest,
+        created_by: Option<Uuid>,
+    ) -> Result<StudyNotebook, ApiError> {
+        let title = normalize_non_empty(&req.title, "notebook title")?;
+        let description = req.description.trim().to_string();
+        let source = validate_notebook_source_and_consent(
+            &req.source,
+            req.consent_status,
+            req.contains_personal_data,
+        )?;
         let tags = normalize_tags(&req.tags);
         let now = Utc::now();
-        let note = StudyNote {
-            note_id: Uuid::new_v4(),
+        let notebook = StudyNotebook {
+            notebook_id: Uuid::new_v4(),
             title,
-            body,
+            description,
+            source,
+            consent: StudyConsentMetadata {
+                status: req.consent_status,
+                scope: req.consent_scope,
+                contains_personal_data: req.contains_personal_data,
+                recorded_at: now,
+            },
             tags,
+            created_by,
             created_at: now,
             updated_at: now,
         };
         self.inner
             .write()
             .await
+            .notebooks
+            .insert(notebook.notebook_id, notebook.clone());
+        Ok(notebook)
+    }
+
+    async fn list_notebooks(&self) -> Result<Vec<StudyNotebook>, ApiError> {
+        let state = self.inner.read().await;
+        let mut notebooks: Vec<StudyNotebook> = state.notebooks.values().cloned().collect();
+        notebooks.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.notebook_id.cmp(&b.notebook_id))
+        });
+        Ok(notebooks)
+    }
+
+    async fn get_notebook(&self, notebook_id: Uuid) -> Result<Option<StudyNotebook>, ApiError> {
+        Ok(self.inner.read().await.notebooks.get(&notebook_id).cloned())
+    }
+
+    async fn update_notebook_consent(
+        &self,
+        notebook_id: Uuid,
+        req: UpdateNotebookConsentRequest,
+    ) -> Result<StudyNotebook, ApiError> {
+        let mut state = self.inner.write().await;
+        let now = Utc::now();
+        let notebook = state.notebooks.get_mut(&notebook_id).ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        let _ = validate_notebook_source_and_consent(
+            &notebook.source,
+            req.status,
+            req.contains_personal_data,
+        )?;
+        notebook.consent = StudyConsentMetadata {
+            status: req.status,
+            scope: req.scope,
+            contains_personal_data: req.contains_personal_data,
+            recorded_at: now,
+        };
+        notebook.updated_at = now;
+        Ok(notebook.clone())
+    }
+
+    async fn synthesize_notebook(
+        &self,
+        notebook_id: Uuid,
+        req: LocalSynthesisRequest,
+    ) -> Result<StudySynthesisSnapshot, ApiError> {
+        let mut state = self.inner.write().await;
+        let notebook = state.notebooks.get(&notebook_id).cloned().ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        let mut notes: Vec<StudyNote> = state
             .notes
-            .insert(note.note_id, note.clone());
+            .values()
+            .filter(|n| n.notebook_id == Some(notebook_id))
+            .cloned()
+            .collect();
+        notes.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.note_id.cmp(&b.note_id))
+        });
+        let cards: Vec<StudyCard> = state.cards.values().cloned().collect();
+        let snapshot = synthesize_notebook_locally(&notebook, &notes, &cards, &req)?;
+        state.syntheses.push(snapshot.clone());
+        Ok(snapshot)
+    }
+
+    async fn list_notebook_syntheses(
+        &self,
+        notebook_id: Uuid,
+    ) -> Result<Vec<StudySynthesisSnapshot>, ApiError> {
+        let state = self.inner.read().await;
+        let notebook = state.notebooks.get(&notebook_id).ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; syntheses are blocked".to_string(),
+            ));
+        }
+        let mut list: Vec<StudySynthesisSnapshot> = state
+            .syntheses
+            .iter()
+            .filter(|s| s.notebook_id == notebook_id)
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| b.synthesis_id.cmp(&a.synthesis_id))
+        });
+        Ok(list)
+    }
+
+    async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError> {
+        let title = normalize_non_empty(&req.title, "note title")?;
+        let body = normalize_non_empty(&req.body, "note body")?;
+        let tags = normalize_tags(&req.tags);
+        let source_reference = normalize_optional(req.source_reference.as_deref());
+        let now = Utc::now();
+
+        let mut state = self.inner.write().await;
+        if let Some(nb_id) = req.notebook_id {
+            let notebook = state
+                .notebooks
+                .get(&nb_id)
+                .ok_or_else(|| ApiError::NotFound(format!("study notebook '{nb_id}' not found")))?;
+            if notebook.consent.status == StudyConsentStatus::Revoked {
+                return Err(ApiError::Forbidden(
+                    "notebook consent is revoked; adding notes is blocked".to_string(),
+                ));
+            }
+        }
+
+        let note = StudyNote {
+            note_id: Uuid::new_v4(),
+            notebook_id: req.notebook_id,
+            source_reference,
+            title,
+            body,
+            tags,
+            created_at: now,
+            updated_at: now,
+        };
+        state.notes.insert(note.note_id, note.clone());
         Ok(note)
     }
 
-    async fn list_notes(&self) -> Result<Vec<StudyNote>, ApiError> {
+    async fn list_notes(&self, notebook_id: Option<Uuid>) -> Result<Vec<StudyNote>, ApiError> {
         let state = self.inner.read().await;
-        let mut notes: Vec<StudyNote> = state.notes.values().cloned().collect();
+        let mut notes: Vec<StudyNote> = state
+            .notes
+            .values()
+            .filter(|n| match notebook_id {
+                Some(filter_id) => n.notebook_id == Some(filter_id),
+                None => true,
+            })
+            .cloned()
+            .collect();
         notes.sort_by(|a, b| {
             b.created_at
                 .cmp(&a.created_at)

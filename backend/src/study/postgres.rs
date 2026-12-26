@@ -14,15 +14,20 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::study::models::{
-    CreateCardRequest, CreateNoteRequest, RecordReviewRequest, RecordReviewResponse, ReviewOutcome,
-    ReviewQueueResponse, SearchQuery, SearchResponse, StudyCard, StudyNote, StudyReview,
+    CreateCardRequest, CreateNoteRequest, CreateNotebookRequest, LocalSynthesisRequest,
+    RecordReviewRequest, RecordReviewResponse, ReviewOutcome, ReviewQueueResponse, SearchQuery,
+    SearchResponse, StudyCard, StudyConsentMetadata, StudyConsentScope, StudyConsentStatus,
+    StudyNote, StudyNotebook, StudyReview, StudySourceMetadata, StudySourceOrigin,
+    StudySynthesisSnapshot, UpdateNotebookConsentRequest,
 };
 use crate::study::scheduler::{
     schedule_review, ScheduleState, INITIAL_DIFFICULTY, INITIAL_STABILITY_DAYS,
 };
 use crate::study::store::{
-    normalize_non_empty, normalize_search_query, normalize_tags, StudyStore,
+    normalize_non_empty, normalize_optional, normalize_search_query, normalize_tags,
+    validate_notebook_source_and_consent, StudyStore,
 };
+use crate::study::synthesis::synthesize_notebook_locally;
 
 #[derive(Clone)]
 pub struct PgStudyStore {
@@ -49,9 +54,41 @@ fn escape_like(input: &str) -> String {
     format!("%{out}%")
 }
 
+fn map_notebook_row(row: &sqlx::postgres::PgRow) -> Result<StudyNotebook, ApiError> {
+    let raw_origin: String = row.try_get("source_origin")?;
+    let origin = StudySourceOrigin::from_str_checked(&raw_origin).map_err(ApiError::Internal)?;
+    let raw_status: String = row.try_get("consent_status")?;
+    let status = StudyConsentStatus::from_str_checked(&raw_status).map_err(ApiError::Internal)?;
+    let raw_scope: String = row.try_get("consent_scope")?;
+    let scope = StudyConsentScope::from_str_checked(&raw_scope).map_err(ApiError::Internal)?;
+
+    Ok(StudyNotebook {
+        notebook_id: row.try_get("notebook_id")?,
+        title: row.try_get("title")?,
+        description: row.try_get("description")?,
+        source: StudySourceMetadata {
+            origin,
+            reference: row.try_get("source_reference")?,
+            license: row.try_get("source_license")?,
+        },
+        consent: StudyConsentMetadata {
+            status,
+            scope,
+            contains_personal_data: row.try_get("contains_personal_data")?,
+            recorded_at: row.try_get("consent_recorded_at")?,
+        },
+        tags: row.try_get("tags")?,
+        created_by: row.try_get("created_by")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
 fn map_note_row(row: &sqlx::postgres::PgRow) -> Result<StudyNote, ApiError> {
     Ok(StudyNote {
         note_id: row.try_get("note_id")?,
+        notebook_id: row.try_get("notebook_id")?,
+        source_reference: row.try_get("source_reference")?,
         title: row.try_get("title")?,
         body: row.try_get("body")?,
         tags: row.try_get("tags")?,
@@ -99,21 +136,279 @@ fn map_review_row(row: &sqlx::postgres::PgRow) -> Result<StudyReview, ApiError> 
 
 #[async_trait]
 impl StudyStore for PgStudyStore {
-    async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError> {
-        let title = normalize_non_empty(&req.title, "note title")?;
-        let body = normalize_non_empty(&req.body, "note body")?;
+    async fn create_notebook(
+        &self,
+        req: CreateNotebookRequest,
+        created_by: Option<Uuid>,
+    ) -> Result<StudyNotebook, ApiError> {
+        let title = normalize_non_empty(&req.title, "notebook title")?;
+        let description = req.description.trim().to_string();
+        let source = validate_notebook_source_and_consent(
+            &req.source,
+            req.consent_status,
+            req.contains_personal_data,
+        )?;
         let tags = normalize_tags(&req.tags);
-        let note_id = Uuid::new_v4();
+        let notebook_id = Uuid::new_v4();
         let now = Utc::now();
 
         let row = sqlx::query(
             r#"
-            INSERT INTO study_notes (note_id, title, body, tags, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $5)
-            RETURNING note_id, title, body, tags, created_at, updated_at
+            INSERT INTO study_notebooks (
+                notebook_id, title, description,
+                source_origin, source_reference, source_license,
+                consent_status, consent_scope, contains_personal_data, consent_recorded_at,
+                tags, created_by, created_at, updated_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $10, $10)
+            RETURNING
+                notebook_id, title, description,
+                source_origin, source_reference, source_license,
+                consent_status, consent_scope, contains_personal_data, consent_recorded_at,
+                tags, created_by, created_at, updated_at
+            "#,
+        )
+        .bind(notebook_id)
+        .bind(&title)
+        .bind(&description)
+        .bind(source.origin.as_str())
+        .bind(&source.reference)
+        .bind(&source.license)
+        .bind(req.consent_status.as_str())
+        .bind(req.consent_scope.as_str())
+        .bind(req.contains_personal_data)
+        .bind(now)
+        .bind(&tags)
+        .bind(created_by)
+        .fetch_one(&self.pool)
+        .await?;
+        map_notebook_row(&row)
+    }
+
+    async fn list_notebooks(&self) -> Result<Vec<StudyNotebook>, ApiError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT
+                notebook_id, title, description,
+                source_origin, source_reference, source_license,
+                consent_status, consent_scope, contains_personal_data, consent_recorded_at,
+                tags, created_by, created_at, updated_at
+            FROM study_notebooks
+            ORDER BY created_at DESC, notebook_id ASC
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(map_notebook_row).collect()
+    }
+
+    async fn get_notebook(&self, notebook_id: Uuid) -> Result<Option<StudyNotebook>, ApiError> {
+        let row = sqlx::query(
+            r#"
+            SELECT
+                notebook_id, title, description,
+                source_origin, source_reference, source_license,
+                consent_status, consent_scope, contains_personal_data, consent_recorded_at,
+                tags, created_by, created_at, updated_at
+            FROM study_notebooks
+            WHERE notebook_id = $1
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.as_ref().map(map_notebook_row).transpose()
+    }
+
+    async fn update_notebook_consent(
+        &self,
+        notebook_id: Uuid,
+        req: UpdateNotebookConsentRequest,
+    ) -> Result<StudyNotebook, ApiError> {
+        let mut tx = self.pool.begin().await?;
+        let existing_row = sqlx::query(
+            r#"
+            SELECT
+                notebook_id, title, description,
+                source_origin, source_reference, source_license,
+                consent_status, consent_scope, contains_personal_data, consent_recorded_at,
+                tags, created_by, created_at, updated_at
+            FROM study_notebooks
+            WHERE notebook_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("study notebook '{notebook_id}' not found")))?;
+        let existing = map_notebook_row(&existing_row)?;
+        let _ = validate_notebook_source_and_consent(
+            &existing.source,
+            req.status,
+            req.contains_personal_data,
+        )?;
+        let now = Utc::now();
+        let updated_row = sqlx::query(
+            r#"
+            UPDATE study_notebooks
+            SET
+                consent_status = $2,
+                consent_scope = $3,
+                contains_personal_data = $4,
+                consent_recorded_at = $5,
+                updated_at = $5
+            WHERE notebook_id = $1
+            RETURNING
+                notebook_id, title, description,
+                source_origin, source_reference, source_license,
+                consent_status, consent_scope, contains_personal_data, consent_recorded_at,
+                tags, created_by, created_at, updated_at
+            "#,
+        )
+        .bind(notebook_id)
+        .bind(req.status.as_str())
+        .bind(req.scope.as_str())
+        .bind(req.contains_personal_data)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        map_notebook_row(&updated_row)
+    }
+
+    async fn synthesize_notebook(
+        &self,
+        notebook_id: Uuid,
+        req: LocalSynthesisRequest,
+    ) -> Result<StudySynthesisSnapshot, ApiError> {
+        let notebook = self.get_notebook(notebook_id).await?.ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        let note_rows = sqlx::query(
+            r#"
+            SELECT note_id, notebook_id, source_reference, title, body, tags, created_at, updated_at
+            FROM study_notes
+            WHERE notebook_id = $1
+            ORDER BY created_at ASC, note_id ASC
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let notes: Vec<StudyNote> = note_rows
+            .iter()
+            .map(map_note_row)
+            .collect::<Result<_, _>>()?;
+        let card_rows = sqlx::query(
+            r#"
+            SELECT
+                c.card_id, c.note_id, c.front, c.back, c.tags,
+                c.stability_days, c.difficulty, c.reps, c.lapses, c.last_interval_days,
+                c.due_on, c.last_reviewed_at, c.created_at, c.updated_at
+            FROM study_cards c
+            INNER JOIN study_notes n ON n.note_id = c.note_id
+            WHERE n.notebook_id = $1
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let cards: Vec<StudyCard> = card_rows
+            .iter()
+            .map(map_card_row)
+            .collect::<Result<_, _>>()?;
+
+        let snapshot = synthesize_notebook_locally(&notebook, &notes, &cards, &req)?;
+        let payload = serde_json::to_value(&snapshot)
+            .map_err(|e| ApiError::Internal(format!("failed to serialize synthesis: {e}")))?;
+        sqlx::query(
+            r#"
+            INSERT INTO study_syntheses (
+                synthesis_id, notebook_id, focus_query, engine, uses_external_ai, payload, created_at
+            )
+            VALUES ($1, $2, $3, $4, FALSE, $5, $6)
+            "#,
+        )
+        .bind(snapshot.synthesis_id)
+        .bind(snapshot.notebook_id)
+        .bind(&snapshot.focus_query)
+        .bind(&snapshot.provenance.engine)
+        .bind(payload)
+        .bind(snapshot.created_at)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(snapshot)
+    }
+
+    async fn list_notebook_syntheses(
+        &self,
+        notebook_id: Uuid,
+    ) -> Result<Vec<StudySynthesisSnapshot>, ApiError> {
+        let notebook = self.get_notebook(notebook_id).await?.ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; syntheses are blocked".to_string(),
+            ));
+        }
+
+        let rows = sqlx::query(
+            r#"
+            SELECT payload
+            FROM study_syntheses
+            WHERE notebook_id = $1
+            ORDER BY created_at DESC, synthesis_id DESC
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut list = Vec::with_capacity(rows.len());
+        for row in rows {
+            let payload: serde_json::Value = row.try_get("payload")?;
+            let snapshot: StudySynthesisSnapshot =
+                serde_json::from_value(payload).map_err(|e| {
+                    ApiError::Internal(format!("invalid stored synthesis payload: {e}"))
+                })?;
+            list.push(snapshot);
+        }
+        Ok(list)
+    }
+
+    async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError> {
+        let title = normalize_non_empty(&req.title, "note title")?;
+        let body = normalize_non_empty(&req.body, "note body")?;
+        let tags = normalize_tags(&req.tags);
+        let source_reference = normalize_optional(req.source_reference.as_deref());
+        let note_id = Uuid::new_v4();
+        let now = Utc::now();
+
+        if let Some(nb_id) = req.notebook_id {
+            let notebook = self
+                .get_notebook(nb_id)
+                .await?
+                .ok_or_else(|| ApiError::NotFound(format!("study notebook '{nb_id}' not found")))?;
+            if notebook.consent.status == StudyConsentStatus::Revoked {
+                return Err(ApiError::Forbidden(
+                    "notebook consent is revoked; adding notes is blocked".to_string(),
+                ));
+            }
+        }
+
+        let row = sqlx::query(
+            r#"
+            INSERT INTO study_notes (note_id, notebook_id, source_reference, title, body, tags, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+            RETURNING note_id, notebook_id, source_reference, title, body, tags, created_at, updated_at
             "#,
         )
         .bind(note_id)
+        .bind(req.notebook_id)
+        .bind(&source_reference)
         .bind(&title)
         .bind(&body)
         .bind(&tags)
@@ -123,23 +418,26 @@ impl StudyStore for PgStudyStore {
         map_note_row(&row)
     }
 
-    async fn list_notes(&self) -> Result<Vec<StudyNote>, ApiError> {
-        let rows = sqlx::query(
+    async fn list_notes(&self, notebook_id: Option<Uuid>) -> Result<Vec<StudyNote>, ApiError> {
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             r#"
-            SELECT note_id, title, body, tags, created_at, updated_at
+            SELECT note_id, notebook_id, source_reference, title, body, tags, created_at, updated_at
             FROM study_notes
-            ORDER BY created_at DESC, note_id ASC
             "#,
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        );
+        if let Some(filter_id) = notebook_id {
+            qb.push(" WHERE notebook_id = ");
+            qb.push_bind(filter_id);
+        }
+        qb.push(" ORDER BY created_at DESC, note_id ASC");
+        let rows = qb.build().fetch_all(&self.pool).await?;
         rows.iter().map(map_note_row).collect()
     }
 
     async fn get_note(&self, note_id: Uuid) -> Result<Option<StudyNote>, ApiError> {
         let row = sqlx::query(
             r#"
-            SELECT note_id, title, body, tags, created_at, updated_at
+            SELECT note_id, notebook_id, source_reference, title, body, tags, created_at, updated_at
             FROM study_notes
             WHERE note_id = $1
             "#,
@@ -406,7 +704,7 @@ impl StudyStore for PgStudyStore {
 
         let mut note_qb: QueryBuilder<Postgres> = QueryBuilder::new(
             r#"
-            SELECT note_id, title, body, tags, created_at, updated_at
+            SELECT note_id, notebook_id, source_reference, title, body, tags, created_at, updated_at
             FROM study_notes
             WHERE TRUE
             "#,

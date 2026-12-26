@@ -152,6 +152,12 @@ pub async fn require_auth_and_rbac(
         ));
     }
 
+    if user.second_factor_enabled && session.second_factor_verified_at.is_none() {
+        return Err(ApiError::Unauthorized(
+            "second factor verification required".to_string(),
+        ));
+    }
+
     state.auth.touch_session(session.session_id, now).await?;
 
     let method = req.method().clone();
@@ -173,7 +179,16 @@ pub async fn require_auth_and_rbac(
     }
 
     let path = req.uri().path().to_string();
-    let is_auth_self_route = path == "/api/v1/auth/me" || path == "/api/v1/auth/logout";
+    let is_auth_self_route = matches!(
+        path.as_str(),
+        "/api/v1/auth/me"
+            | "/api/v1/auth/logout"
+            | "/api/v1/auth/logout-all"
+            | "/api/v1/auth/sessions"
+            | "/api/v1/auth/second-factor/setup"
+            | "/api/v1/auth/second-factor/enable"
+            | "/api/v1/auth/second-factor/disable"
+    );
 
     if path.starts_with("/api/v1/users") {
         if user.role != Role::Owner {
@@ -200,6 +215,7 @@ pub async fn require_auth_and_rbac(
     req.extensions_mut().insert(AuthenticatedSession {
         session_id: session.session_id,
         user,
+        second_factor_verified: session.second_factor_verified_at.is_some(),
     });
 
     Ok(next.run(req).await)

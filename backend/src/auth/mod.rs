@@ -12,4 +12,5 @@ pub mod models;
 pub mod password;
 pub mod postgres;
 pub mod routes;
+pub mod second_factor;
 pub mod store;

@@ -12,3 +12,4 @@ pub mod postgres;
 pub mod routes;
 pub mod scheduler;
 pub mod store;
+pub mod synthesis;

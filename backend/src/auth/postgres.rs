@@ -13,8 +13,8 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::auth::models::{
-    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SessionRecord, UserPublic,
-    UserRecord,
+    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SecondFactorChallengeRecord,
+    SessionRecord, UserPublic, UserRecord,
 };
 use crate::auth::store::AuthStore;
 use crate::error::ApiError;
@@ -39,8 +39,40 @@ fn map_user_public(row: &sqlx::postgres::PgRow) -> Result<UserPublic, ApiError> 
         username: row.try_get("username")?,
         role,
         active: row.try_get("active")?,
+        second_factor_enabled: row.try_get("second_factor_enabled")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
+    })
+}
+
+fn map_user_record(row: &sqlx::postgres::PgRow) -> Result<UserRecord, ApiError> {
+    let role_str: String = row.try_get("role")?;
+    let role = Role::parse(&role_str)
+        .ok_or_else(|| ApiError::Internal(format!("invalid stored role: {role_str}")))?;
+    Ok(UserRecord {
+        user_id: row.try_get("user_id")?,
+        username: row.try_get("username")?,
+        password_hash: row.try_get("password_hash")?,
+        role,
+        active: row.try_get("active")?,
+        second_factor_enabled: row.try_get("second_factor_enabled")?,
+        second_factor_secret_hex: row.try_get("second_factor_secret_hex")?,
+        second_factor_last_step: row.try_get("second_factor_last_step")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+fn map_session_record(row: &sqlx::postgres::PgRow) -> Result<SessionRecord, ApiError> {
+    Ok(SessionRecord {
+        session_id: row.try_get("session_id")?,
+        user_id: row.try_get("user_id")?,
+        token_hash: row.try_get("token_hash")?,
+        expires_at: row.try_get("expires_at")?,
+        created_at: row.try_get("created_at")?,
+        last_seen_at: row.try_get("last_seen_at")?,
+        revoked_at: row.try_get("revoked_at")?,
+        second_factor_verified_at: row.try_get("second_factor_verified_at")?,
     })
 }
 
@@ -72,7 +104,7 @@ impl AuthStore for PgAuthStore {
             r#"
             INSERT INTO users (user_id, username, password_hash, role, active)
             VALUES ($1, $2, $3, $4, TRUE)
-            RETURNING user_id, username, role, active, created_at, updated_at
+            RETURNING user_id, username, role, active, second_factor_enabled, created_at, updated_at
             "#,
         )
         .bind(user_id)
@@ -94,7 +126,10 @@ impl AuthStore for PgAuthStore {
     async fn find_user_by_username(&self, username: &str) -> Result<Option<UserRecord>, ApiError> {
         let row = sqlx::query(
             r#"
-            SELECT user_id, username, password_hash, role, active, created_at, updated_at
+            SELECT
+                user_id, username, password_hash, role, active,
+                second_factor_enabled, second_factor_secret_hex, second_factor_last_step,
+                created_at, updated_at
             FROM users
             WHERE username = $1
             "#,
@@ -103,27 +138,30 @@ impl AuthStore for PgAuthStore {
         .fetch_optional(&self.pool)
         .await?;
 
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let role_str: String = row.try_get("role")?;
-        let role = Role::parse(&role_str)
-            .ok_or_else(|| ApiError::Internal(format!("invalid stored role: {role_str}")))?;
-        Ok(Some(UserRecord {
-            user_id: row.try_get("user_id")?,
-            username: row.try_get("username")?,
-            password_hash: row.try_get("password_hash")?,
-            role,
-            active: row.try_get("active")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-        }))
+        row.as_ref().map(map_user_record).transpose()
+    }
+
+    async fn find_user_record_by_id(&self, user_id: Uuid) -> Result<Option<UserRecord>, ApiError> {
+        let row = sqlx::query(
+            r#"
+            SELECT
+                user_id, username, password_hash, role, active,
+                second_factor_enabled, second_factor_secret_hex, second_factor_last_step,
+                created_at, updated_at
+            FROM users
+            WHERE user_id = $1
+            "#,
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.as_ref().map(map_user_record).transpose()
     }
 
     async fn find_user_by_id(&self, user_id: Uuid) -> Result<Option<UserPublic>, ApiError> {
         let row = sqlx::query(
             r#"
-            SELECT user_id, username, role, active, created_at, updated_at
+            SELECT user_id, username, role, active, second_factor_enabled, created_at, updated_at
             FROM users
             WHERE user_id = $1
             "#,
@@ -137,7 +175,7 @@ impl AuthStore for PgAuthStore {
     async fn list_users(&self) -> Result<Vec<UserPublic>, ApiError> {
         let rows = sqlx::query(
             r#"
-            SELECT user_id, username, role, active, created_at, updated_at
+            SELECT user_id, username, role, active, second_factor_enabled, created_at, updated_at
             FROM users
             ORDER BY username ASC
             "#,
@@ -176,7 +214,7 @@ impl AuthStore for PgAuthStore {
             UPDATE users
             SET active = FALSE, updated_at = NOW()
             WHERE user_id = $1
-            RETURNING user_id, username, role, active, created_at, updated_at
+            RETURNING user_id, username, role, active, second_factor_enabled, created_at, updated_at
             "#,
         )
         .bind(user_id)
@@ -185,6 +223,13 @@ impl AuthStore for PgAuthStore {
 
         sqlx::query(
             "UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "UPDATE auth_second_factor_challenges SET consumed_at = NOW() WHERE user_id = $1 AND consumed_at IS NULL",
         )
         .bind(user_id)
         .execute(&mut *tx)
@@ -205,7 +250,7 @@ impl AuthStore for PgAuthStore {
             UPDATE users
             SET password_hash = $2, updated_at = NOW()
             WHERE user_id = $1
-            RETURNING user_id, username, role, active, created_at, updated_at
+            RETURNING user_id, username, role, active, second_factor_enabled, created_at, updated_at
             "#,
         )
         .bind(user_id)
@@ -221,8 +266,251 @@ impl AuthStore for PgAuthStore {
         .execute(&mut *tx)
         .await?;
 
+        sqlx::query(
+            "UPDATE auth_second_factor_challenges SET consumed_at = NOW() WHERE user_id = $1 AND consumed_at IS NULL",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
         tx.commit().await?;
         map_user_public(&updated)
+    }
+
+    async fn set_pending_second_factor_secret(
+        &self,
+        user_id: Uuid,
+        secret_hex: &str,
+    ) -> Result<(), ApiError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE users
+            SET second_factor_secret_hex = $2, second_factor_last_step = NULL, updated_at = NOW()
+            WHERE user_id = $1
+            "#,
+        )
+        .bind(user_id)
+        .bind(secret_hex)
+        .execute(&self.pool)
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(ApiError::NotFound("user not found".to_string()));
+        }
+        Ok(())
+    }
+
+    async fn enable_second_factor(
+        &self,
+        user_id: Uuid,
+        last_step: i64,
+        current_session_id: Uuid,
+        verified_at: DateTime<Utc>,
+    ) -> Result<UserPublic, ApiError> {
+        let mut tx = self.pool.begin().await?;
+        let updated = sqlx::query(
+            r#"
+            UPDATE users
+            SET second_factor_enabled = TRUE, second_factor_last_step = $2, updated_at = $3
+            WHERE user_id = $1
+            RETURNING user_id, username, role, active, second_factor_enabled, created_at, updated_at
+            "#,
+        )
+        .bind(user_id)
+        .bind(last_step)
+        .bind(verified_at)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("user not found".to_string()))?;
+
+        sqlx::query(
+            "UPDATE sessions SET second_factor_verified_at = $2 WHERE session_id = $1 AND user_id = $3",
+        )
+        .bind(current_session_id)
+        .bind(verified_at)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "UPDATE sessions SET revoked_at = $3 WHERE user_id = $1 AND session_id <> $2 AND revoked_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(current_session_id)
+        .bind(verified_at)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        map_user_public(&updated)
+    }
+
+    async fn disable_second_factor(
+        &self,
+        user_id: Uuid,
+        keep_session_id: Option<Uuid>,
+    ) -> Result<UserPublic, ApiError> {
+        let mut tx = self.pool.begin().await?;
+        let updated = sqlx::query(
+            r#"
+            UPDATE users
+            SET
+                second_factor_enabled = FALSE,
+                second_factor_secret_hex = NULL,
+                second_factor_last_step = NULL,
+                updated_at = NOW()
+            WHERE user_id = $1
+            RETURNING user_id, username, role, active, second_factor_enabled, created_at, updated_at
+            "#,
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("user not found".to_string()))?;
+
+        sqlx::query(
+            "UPDATE auth_second_factor_challenges SET consumed_at = NOW() WHERE user_id = $1 AND consumed_at IS NULL",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+
+        match keep_session_id {
+            Some(keep_id) => {
+                sqlx::query(
+                    "UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND session_id <> $2 AND revoked_at IS NULL",
+                )
+                .bind(user_id)
+                .bind(keep_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+            None => {
+                sqlx::query(
+                    "UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
+                )
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+
+        tx.commit().await?;
+        map_user_public(&updated)
+    }
+
+    async fn update_second_factor_last_step(
+        &self,
+        user_id: Uuid,
+        last_step: i64,
+    ) -> Result<(), ApiError> {
+        sqlx::query(
+            "UPDATE users SET second_factor_last_step = $2, updated_at = NOW() WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .bind(last_step)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn create_second_factor_challenge(
+        &self,
+        user_id: Uuid,
+        challenge_hash: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<SecondFactorChallengeRecord, ApiError> {
+        let challenge_id = Uuid::new_v4();
+        let row = sqlx::query(
+            r#"
+            INSERT INTO auth_second_factor_challenges (challenge_id, user_id, challenge_hash, expires_at)
+            VALUES ($1, $2, $3, $4)
+            RETURNING challenge_id, user_id, challenge_hash, expires_at, created_at, consumed_at
+            "#,
+        )
+        .bind(challenge_id)
+        .bind(user_id)
+        .bind(challenge_hash)
+        .bind(expires_at)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(SecondFactorChallengeRecord {
+            challenge_id: row.try_get("challenge_id")?,
+            user_id: row.try_get("user_id")?,
+            challenge_hash: row.try_get("challenge_hash")?,
+            expires_at: row.try_get("expires_at")?,
+            created_at: row.try_get("created_at")?,
+            consumed_at: row.try_get("consumed_at")?,
+        })
+    }
+
+    async fn get_second_factor_challenge_with_user(
+        &self,
+        challenge_hash: &str,
+    ) -> Result<Option<(SecondFactorChallengeRecord, UserRecord)>, ApiError> {
+        let row = sqlx::query(
+            r#"
+            SELECT
+                c.challenge_id, c.user_id, c.challenge_hash, c.expires_at,
+                c.created_at AS c_created_at, c.consumed_at,
+                u.username, u.password_hash, u.role, u.active,
+                u.second_factor_enabled, u.second_factor_secret_hex, u.second_factor_last_step,
+                u.created_at AS u_created_at, u.updated_at AS u_updated_at
+            FROM auth_second_factor_challenges c
+            INNER JOIN users u ON u.user_id = c.user_id
+            WHERE c.challenge_hash = $1
+            "#,
+        )
+        .bind(challenge_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let role_str: String = row.try_get("role")?;
+        let role = Role::parse(&role_str)
+            .ok_or_else(|| ApiError::Internal(format!("invalid stored role: {role_str}")))?;
+        let challenge = SecondFactorChallengeRecord {
+            challenge_id: row.try_get("challenge_id")?,
+            user_id: row.try_get("user_id")?,
+            challenge_hash: row.try_get("challenge_hash")?,
+            expires_at: row.try_get("expires_at")?,
+            created_at: row.try_get("c_created_at")?,
+            consumed_at: row.try_get("consumed_at")?,
+        };
+        let user = UserRecord {
+            user_id: row.try_get("user_id")?,
+            username: row.try_get("username")?,
+            password_hash: row.try_get("password_hash")?,
+            role,
+            active: row.try_get("active")?,
+            second_factor_enabled: row.try_get("second_factor_enabled")?,
+            second_factor_secret_hex: row.try_get("second_factor_secret_hex")?,
+            second_factor_last_step: row.try_get("second_factor_last_step")?,
+            created_at: row.try_get("u_created_at")?,
+            updated_at: row.try_get("u_updated_at")?,
+        };
+        Ok(Some((challenge, user)))
+    }
+
+    async fn consume_second_factor_challenge(
+        &self,
+        challenge_id: Uuid,
+        consumed_at: DateTime<Utc>,
+    ) -> Result<bool, ApiError> {
+        let result = sqlx::query(
+            r#"
+            UPDATE auth_second_factor_challenges
+            SET consumed_at = $2
+            WHERE challenge_id = $1 AND consumed_at IS NULL
+            "#,
+        )
+        .bind(challenge_id)
+        .bind(consumed_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
     }
 
     async fn create_session(
@@ -231,30 +519,36 @@ impl AuthStore for PgAuthStore {
         token_hash: &str,
         expires_at: DateTime<Utc>,
     ) -> Result<SessionRecord, ApiError> {
+        self.create_verified_session(user_id, token_hash, expires_at, None)
+            .await
+    }
+
+    async fn create_verified_session(
+        &self,
+        user_id: Uuid,
+        token_hash: &str,
+        expires_at: DateTime<Utc>,
+        second_factor_verified_at: Option<DateTime<Utc>>,
+    ) -> Result<SessionRecord, ApiError> {
         let session_id = Uuid::new_v4();
         let row = sqlx::query(
             r#"
-            INSERT INTO sessions (session_id, user_id, token_hash, expires_at)
-            VALUES ($1, $2, $3, $4)
-            RETURNING session_id, user_id, token_hash, expires_at, created_at, last_seen_at, revoked_at
+            INSERT INTO sessions (session_id, user_id, token_hash, expires_at, second_factor_verified_at)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING
+                session_id, user_id, token_hash, expires_at,
+                created_at, last_seen_at, revoked_at, second_factor_verified_at
             "#,
         )
         .bind(session_id)
         .bind(user_id)
         .bind(token_hash)
         .bind(expires_at)
+        .bind(second_factor_verified_at)
         .fetch_one(&self.pool)
         .await?;
 
-        Ok(SessionRecord {
-            session_id: row.try_get("session_id")?,
-            user_id: row.try_get("user_id")?,
-            token_hash: row.try_get("token_hash")?,
-            expires_at: row.try_get("expires_at")?,
-            created_at: row.try_get("created_at")?,
-            last_seen_at: row.try_get("last_seen_at")?,
-            revoked_at: row.try_get("revoked_at")?,
-        })
+        map_session_record(&row)
     }
 
     async fn get_session_with_user(
@@ -266,7 +560,8 @@ impl AuthStore for PgAuthStore {
             SELECT
                 s.session_id, s.user_id, s.token_hash, s.expires_at,
                 s.created_at AS s_created_at, s.last_seen_at, s.revoked_at,
-                u.username, u.role, u.active,
+                s.second_factor_verified_at,
+                u.username, u.role, u.active, u.second_factor_enabled,
                 u.created_at AS u_created_at, u.updated_at AS u_updated_at
             FROM sessions s
             INNER JOIN users u ON u.user_id = s.user_id
@@ -291,16 +586,35 @@ impl AuthStore for PgAuthStore {
             created_at: row.try_get("s_created_at")?,
             last_seen_at: row.try_get("last_seen_at")?,
             revoked_at: row.try_get("revoked_at")?,
+            second_factor_verified_at: row.try_get("second_factor_verified_at")?,
         };
         let user = UserPublic {
             user_id: row.try_get("user_id")?,
             username: row.try_get("username")?,
             role,
             active: row.try_get("active")?,
+            second_factor_enabled: row.try_get("second_factor_enabled")?,
             created_at: row.try_get("u_created_at")?,
             updated_at: row.try_get("u_updated_at")?,
         };
         Ok(Some((session, user)))
+    }
+
+    async fn list_user_sessions(&self, user_id: Uuid) -> Result<Vec<SessionRecord>, ApiError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT
+                session_id, user_id, token_hash, expires_at,
+                created_at, last_seen_at, revoked_at, second_factor_verified_at
+            FROM sessions
+            WHERE user_id = $1
+            ORDER BY created_at DESC
+            "#,
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(map_session_record).collect()
     }
 
     async fn touch_session(
@@ -311,6 +625,19 @@ impl AuthStore for PgAuthStore {
         sqlx::query("UPDATE sessions SET last_seen_at = $2 WHERE session_id = $1")
             .bind(session_id)
             .bind(seen_at)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn mark_session_second_factor_verified(
+        &self,
+        session_id: Uuid,
+        verified_at: DateTime<Utc>,
+    ) -> Result<(), ApiError> {
+        sqlx::query("UPDATE sessions SET second_factor_verified_at = $2 WHERE session_id = $1")
+            .bind(session_id)
+            .bind(verified_at)
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -331,6 +658,21 @@ impl AuthStore for PgAuthStore {
             "UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
         )
         .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn revoke_other_user_sessions(
+        &self,
+        user_id: Uuid,
+        keep_session_id: Uuid,
+    ) -> Result<(), ApiError> {
+        sqlx::query(
+            "UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND session_id <> $2 AND revoked_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(keep_session_id)
         .execute(&self.pool)
         .await?;
         Ok(())
