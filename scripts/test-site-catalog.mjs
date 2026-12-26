@@ -24,9 +24,18 @@ assert.strictEqual(main.SITE_CONFIG.brand, 'Tenório Fotografias');
 assert.strictEqual(main.SITE_CONFIG.catalogApiUrl, 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(main.catalogEndpoint(main.SITE_CONFIG.catalogApiUrl), 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(main.catalogEndpoint('https://api.example.test/'), 'https://api.example.test/api/publico/catalogo');
-assert.ok(main.SITE_CONFIG.whatsappNumber.startsWith('55889'), 'WhatsApp number must include the mobile 9');
-assert.ok(!html.includes('wa.me/c/558881260225'), 'old WhatsApp catalog number without 9 must be gone');
-assert.ok(!html.includes('wa.me/558881260225'), 'old WhatsApp number without 9 must be gone');
+assert.strictEqual(main.SITE_CONFIG.whatsappNumber, '', 'SITE_CONFIG.whatsappNumber must not embed a hardcoded phone number');
+assert.strictEqual(main.SITE_CONFIG.whatsappCatalogUrl, '', 'SITE_CONFIG.whatsappCatalogUrl must not embed a hardcoded phone link');
+assert.strictEqual(main.buildWhatsAppUrl('Teste'), '', 'buildWhatsAppUrl must return empty string when no public number is configured');
+const mainJsRaw = fs.readFileSync(path.join(repoRoot, 'assets/js/main.js'), 'utf8');
+for (const [label, rx] of [
+  ['wa.me phone link', /wa\.me\/(?:c\/)?\d{8,}/],
+  ['formatted CNPJ pattern', /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/],
+  ['Brazilian phone digit string', /(?<!\d)55\d{10,11}(?!\d)/]
+]) {
+  assert.ok(!rx.test(html), `index.html must not contain ${label}`);
+  assert.ok(!rx.test(mainJsRaw), `assets/js/main.js must not contain ${label}`);
+}
 
 for (const snippet of [
   '<title>Tenório Fotografias —',

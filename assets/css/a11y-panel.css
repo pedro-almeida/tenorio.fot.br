@@ -229,8 +229,14 @@ html.a11y-dark {
   --ink: #EDE7DD;
   --muted: #D6CCC0;
   --line: #594A3E;
+  --danger: #F2B8B5;
+  --success: #B8DFBE;
   filter: none;
   color-scheme: dark;
+}
+
+html.a11y-dark :focus-visible {
+  outline-color: #F7F4EF;
 }
 
 html.a11y-dark body {
