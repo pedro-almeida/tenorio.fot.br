@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Interface isolada do Svitlo para Acervo (fontes sintéticas e consentimento explícito), Diálogo com citações verificáveis (fonte, chunk, página/timestamp, hash SHA-256) e Bancada (notas, flashcards com revisão espaçada, quiz e jobs de áudio de estudo), com IA externa desligada por padrão.
+[EN-GB]: Standalone isolated Svitlo UI for Acervo (synthetic sources and explicit consent), Diálogo with verifiable citations (source, chunk, page/timestamp, SHA-256 hash), and Bancada (notes, spaced-repetition flashcards, quiz, and study-audio job records), with external AI OFF by default.
+[AI-CTX]:
+@llm-context: Standalone isolated operator view at svitlo.html (never modifies index.html or painel.html; talks solely to /api/svitlo/...).
+@llm-invariant: Uses isolated svitlo_session cookie (zero SSO, zero shared tenorio_session), synthetic sources only, explicit unchecked AI/cloud consent, external AI OFF by default, zero innerHTML, zero window.location.href, zero external CDNs.
+@llm-ui: Follows Modelo B pure black/white IDV, local Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks, labels, and live regions.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Svitlo — Acervo, Diálogo e Bancada de Estudos</title>
+  <meta name="description" content="Caderno de fontes Svitlo com citações verificáveis (fonte, chunk, página ou timestamp, hash SHA-256), consentimento explícito e provedor de IA externa desligado por padrão.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261225-1">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261225-1">
+</head>
+<body class="studio-surface">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Tenório Fotografias — Voltar ao site principal">
+        <img
+          class="brand-logo"
+          src="assets/img/logo-tenorio.webp"
+          alt="Tenório Fotografias"
+          width="560"
+          height="146"
+          decoding="async"
+        >
+      </a>
+
+      <nav class="site-nav" aria-label="Navegação do Svitlo">
+        <a class="nav-link" href="#svl-acervo">Acervo</a>
+        <a class="nav-link" href="#svl-dialogo">Diálogo</a>
+        <a class="nav-link nav-cta" href="#svl-bancada">Bancada</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="section dashboard-intro" aria-labelledby="svl-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Svitlo · Sessão isolada (Mriya2)</p>
+          <h1 id="svl-titulo">Acervo, Diálogo e Bancada de Estudos</h1>
+          <p class="section-lead">
+            Caderno de fontes sintéticas com citações verificáveis (fonte, chunk, página ou timestamp e hash SHA-256), consentimento explícito por fonte e provedor de IA externa desligado por padrão.
+          </p>
+        </div>
+
+        <div class="state-box" id="svl-policy-banner" role="status" aria-live="polite">
+          <p><strong>Política ativa:</strong> Provedor de IA externa <strong>DESLIGADO por padrão</strong>. Nenhuma fonte sai do sistema sem consentimento explícito registrado.</p>
+        </div>
+
+        <div class="auth-section" id="svl-auth-section" aria-labelledby="svl-auth-titulo">
+          <h2 id="svl-auth-titulo" class="auth-title">Entrar no Svitlo</h2>
+          <p class="panel-meta">Sessão dedicada via cookie isolado (<code>svitlo_session</code>), com Argon2id e sem SSO compartilhado.</p>
+          <form class="panel-write-form auth-login-form" id="svl-login-form" novalidate>
+            <div class="form-field">
+              <label for="svl-login-username">Operador</label>
+              <input id="svl-login-username" name="username" type="text" autocomplete="username" placeholder="syn-svitlo-ops" required>
+            </div>
+            <div class="form-field">
+              <label for="svl-login-password">Senha</label>
+              <input id="svl-login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svl-btn-login" type="submit">Entrar no Svitlo</button>
+            </div>
+          </form>
+          <div class="state-box state-error" id="svl-login-error" role="alert" aria-live="assertive" hidden>
+            <p id="svl-login-error-text"></p>
+          </div>
+        </div>
+
+        <div class="session-bar" id="svl-session-bar" hidden>
+          <p class="session-user-label" id="svl-session-label" role="status" aria-live="polite"></p>
+          <button class="btn" id="svl-btn-logout" type="button">Encerrar sessão</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="svl-workspace" hidden>
+      <section class="section panel-overview" aria-label="Indicadores do caderno Svitlo">
+        <div class="container">
+          <div class="panel-overview-grid">
+            <div class="overview-card">
+              <span class="overview-kicker">Acervo</span>
+              <strong class="overview-value" id="svl-kpi-sources">0</strong>
+              <span class="overview-label">Fontes sintéticas</span>
+            </div>
+            <div class="overview-card">
+              <span class="overview-kicker">Diálogo</span>
+              <strong class="overview-value" id="svl-kpi-turns">0</strong>
+              <span class="overview-label">Turnos citados</span>
+            </div>
+            <div class="overview-card">
+              <span class="overview-kicker">Revisão hoje</span>
+              <strong class="overview-value" id="svl-kpi-due">0</strong>
+              <span class="overview-label">Flashcards pendentes</span>
+            </div>
+            <div class="overview-card">
+              <span class="overview-kicker">IA externa</span>
+              <strong class="overview-value" id="svl-kpi-ai">DESLIGADA</strong>
+              <span class="overview-label">Padrão fechado (OFF)</span>
+            </div>
+          </div>
+
+          <div class="form-field" style="margin-top: 21px;">
+            <label for="svl-notebook-select">Caderno ativo</label>
+            <select id="svl-notebook-select" name="notebook_id"></select>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. ACERVO -->
+      <section class="section" id="svl-acervo" aria-labelledby="svl-acervo-titulo">
+        <div class="container">
+          <div class="section-header">
+            <p class="kicker">01 · Acervo</p>
+            <h2 id="svl-acervo-titulo">Fontes sintéticas, chunks e consentimento explícito</h2>
+            <p class="section-lead">
+              Cada fonte recebe hash SHA-256 e divisão determinística em chunks com página (<code>[p.N]</code>) ou timestamp (<code>[MM:SS]</code>). O consentimento para IA/nuvem começa desmarcado.
+            </p>
+          </div>
+
+          <form class="panel-write-form" id="svl-source-form" novalidate>
+            <div class="form-field">
+              <label for="svl-source-title">Título da fonte sintética</label>
+              <input id="svl-source-title" name="title" type="text" placeholder="Ex.: Guia Sintético de Transações PostgreSQL" required>
+            </div>
+            <div class="form-field">
+              <label for="svl-source-kind">Formato</label>
+              <select id="svl-source-kind" name="source_kind">
+                <option value="pdf_extract">Extrato PDF (página)</option>
+                <option value="text">Texto (página)</option>
+                <option value="markdown">Markdown (página)</option>
+                <option value="audio_transcript">Transcrição de áudio (timestamp)</option>
+                <option value="transcript">Transcrição (timestamp)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svl-source-origin">Origem</label>
+              <select id="svl-source-origin" name="origin">
+                <option value="author_original">Autoral original</option>
+                <option value="public_domain">Domínio público</option>
+                <option value="open_license">Licença aberta</option>
+                <option value="explicit_third_party_consent">Consentimento explícito de terceiros</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="svl-source-ref">Referência da fonte</label>
+              <input id="svl-source-ref" name="reference" type="text" placeholder="synthetic://acervo/pg-mvcc-01" required>
+            </div>
+            <div class="form-field">
+              <label for="svl-source-content">Conteúdo sintético (use [p.1] ou [00:30] para marcadores)</label>
+              <textarea id="svl-source-content" name="content" rows="4" placeholder="[p.1] Isolamento MVCC garante leituras consistentes." required></textarea>
+            </div>
+            <div class="form-field">
+              <label for="svl-source-ai-consent">
+                <input id="svl-source-ai-consent" name="ai_cloud_consent_explicit" type="checkbox">
+                Autorizo explicitamente o uso desta fonte em IA/nuvem (apenas se o adaptador for ativado pelo operador)
+              </label>
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svl-btn-add-source" type="submit">Adicionar fonte ao Acervo</button>
+            </div>
+          </form>
+
+          <div class="state-box" id="svl-acervo-status" role="status" aria-live="polite" hidden>
+            <p id="svl-acervo-status-text"></p>
+          </div>
+
+          <div id="svl-sources-list" aria-label="Lista de fontes do Acervo"></div>
+        </div>
+      </section>
+
+      <!-- 2. DIÁLOGO -->
+      <section class="section" id="svl-dialogo" aria-labelledby="svl-dialogo-titulo">
+        <div class="container">
+          <div class="section-header">
+            <p class="kicker">02 · Diálogo</p>
+            <h2 id="svl-dialogo-titulo">Perguntas ancoradas com citações verificáveis</h2>
+            <p class="section-lead">
+              Respostas locais determinísticas com registros de citação contendo fonte, chunk, página ou timestamp e hash SHA-256.
+            </p>
+          </div>
+
+          <form class="panel-write-form" id="svl-dialog-form" novalidate>
+            <div class="form-field">
+              <label for="svl-dialog-question">Pergunta sobre as fontes consentidas</label>
+              <input id="svl-dialog-question" name="question" type="text" placeholder="Como funciona o isolamento de sessões ou MVCC?" required>
+            </div>
+            <div class="form-field">
+              <label for="svl-dialog-use-ai">
+                <input id="svl-dialog-use-ai" name="use_ai_cloud" type="checkbox">
+                Solicitar IA/nuvem (bloqueado enquanto provedor estiver DESLIGADO ou sem consentimento explícito por fonte)
+              </label>
+            </div>
+            <div class="panel-form-actions">
+              <button class="btn btn-primary" id="svl-btn-ask" type="submit">Consultar com citações</button>
+            </div>
+          </form>
+
+          <div class="state-box" id="svl-dialog-status" role="status" aria-live="polite" hidden>
+            <p id="svl-dialog-status-text"></p>
+          </div>
+
+          <div id="svl-dialog-turns" aria-label="Histórico de Diálogo com citações"></div>
+        </div>
+      </section>
+
+      <!-- 3. BANCADA -->
+      <section class="section" id="svl-bancada" aria-labelledby="svl-bancada-titulo">
+        <div class="container">
+          <div class="section-header">
+            <p class="kicker">03 · Bancada</p>
+            <h2 id="svl-bancada-titulo">Notas, Flashcards (revisão espaçada), Quiz e Áudio de Estudo</h2>
+            <p class="section-lead">
+              Consolide o estudo em notas vinculadas, revise flashcards com agendamento explicável, responda quizzes citados e registre roteiros de áudio de estudo localmente.
+            </p>
+          </div>
+
+          <!-- 3A. Notas -->
+          <div class="panel-subsection" aria-labelledby="svl-notas-titulo">
+            <h3 id="svl-notas-titulo">Notas do caderno</h3>
+            <form class="panel-write-form" id="svl-note-form" novalidate>
+              <div class="form-field">
+                <label for="svl-note-title">Título da nota</label>
+                <input id="svl-note-title" name="title" type="text" placeholder="Resumo de ownership e sessões" required>
+              </div>
+              <div class="form-field">
+                <label for="svl-note-body">Corpo da nota</label>
+                <textarea id="svl-note-body" name="body" rows="3" placeholder="Escreva sua síntese sintética..." required></textarea>
+              </div>
+              <div class="panel-form-actions">
+                <button class="btn btn-primary" type="submit">Salvar nota</button>
+              </div>
+            </form>
+            <div id="svl-notes-list" aria-label="Notas salvas"></div>
+          </div>
+
+          <!-- 3B. Flashcards & Revisão Espaçada -->
+          <div class="panel-subsection" aria-labelledby="svl-cards-titulo" style="margin-top: 34px;">
+            <h3 id="svl-cards-titulo">Flashcards e fila de revisão espaçada</h3>
+            <form class="panel-write-form" id="svl-card-form" novalidate>
+              <div class="form-field">
+                <label for="svl-card-front">Frente do cartão</label>
+                <input id="svl-card-front" name="front" type="text" placeholder="Pergunta para recuperação ativa" required>
+              </div>
+              <div class="form-field">
+                <label for="svl-card-back">Verso do cartão</label>
+                <input id="svl-card-back" name="back" type="text" placeholder="Resposta literal" required>
+              </div>
+              <div class="panel-form-actions">
+                <button class="btn btn-primary" type="submit">Criar flashcard</button>
+              </div>
+            </form>
+            <div id="svl-queue-list" aria-label="Fila de flashcards para revisão"></div>
+          </div>
+
+          <!-- 3C. Quiz -->
+          <div class="panel-subsection" aria-labelledby="svl-quiz-titulo" style="margin-top: 34px;">
+            <h3 id="svl-quiz-titulo">Quiz ancorado nas fontes</h3>
+            <form class="panel-write-form" id="svl-quiz-form" novalidate>
+              <div class="form-field">
+                <label for="svl-quiz-title">Título do quiz (opcional)</label>
+                <input id="svl-quiz-title" name="title" type="text" placeholder="Verificação do caderno">
+              </div>
+              <div class="panel-form-actions">
+                <button class="btn btn-primary" id="svl-btn-create-quiz" type="submit">Gerar quiz local</button>
+              </div>
+            </form>
+            <div id="svl-quizzes-list" aria-label="Quizzes do caderno"></div>
+          </div>
+
+          <!-- 3D. Jobs de Áudio de Estudo -->
+          <div class="panel-subsection" aria-labelledby="svl-audio-titulo" style="margin-top: 34px;">
+            <h3 id="svl-audio-titulo">Registros de jobs de áudio de estudo</h3>
+            <form class="panel-write-form" id="svl-audio-form" novalidate>
+              <div class="form-field">
+                <label for="svl-audio-title">Título do job de áudio (opcional)</label>
+                <input id="svl-audio-title" name="title" type="text" placeholder="Resumo auditivo do caderno">
+              </div>
+              <div class="form-field">
+                <label for="svl-audio-format">Formato do roteiro</label>
+                <select id="svl-audio-format" name="format">
+                  <option value="briefing">Briefing (narrador único)</option>
+                  <option value="dialogue_duo">Diálogo em dupla (Voz A / Voz B)</option>
+                  <option value="flashcard_drill">Treino auditivo de flashcards</option>
+                </select>
+              </div>
+              <div class="panel-form-actions">
+                <button class="btn btn-primary" id="svl-btn-create-audio" type="submit">Registrar job de áudio</button>
+              </div>
+            </form>
+            <div id="svl-audio-jobs-list" aria-label="Registros de jobs de áudio"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="assets/js/svitlo.js?v=20261226-1" defer></script>
+</body>
+</html>

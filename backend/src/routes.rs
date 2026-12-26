@@ -52,7 +52,7 @@ use crate::models::{
 use crate::public_booking::routes::{public_booking_routes, PUBLIC_BOOKING_CONFIG_PATH};
 use crate::public_booking::service::PublicBookingService;
 use crate::store::GalleryStore;
-use crate::study::routes::study_routes;
+use crate::study::routes::{study_routes, svitlo_isolated_routes};
 use crate::study::store::StudyStore;
 
 #[derive(Clone)]
@@ -129,6 +129,7 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state)
         .merge(hedla_preview_routes())
         .merge(svitanok_isolated_routes())
+        .merge(svitlo_isolated_routes())
         .layer(middleware::from_fn(cors_layer))
 }
 

@@ -379,6 +379,8 @@ pub struct StudyAiSuggestionRequest {
     #[serde(default)]
     pub note_id: Option<Uuid>,
     #[serde(default)]
+    pub source_id: Option<Uuid>,
+    #[serde(default)]
     pub topic: Option<String>,
     #[serde(default)]
     pub max_cards: Option<u8>,
@@ -389,4 +391,391 @@ pub struct StudyAiSuggestionResponse {
     pub provider: String,
     pub model: String,
     pub suggestion: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StudySourceKind {
+    Text,
+    Markdown,
+    Transcript,
+    PdfExtract,
+    AudioTranscript,
+}
+
+impl StudySourceKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            StudySourceKind::Text => "text",
+            StudySourceKind::Markdown => "markdown",
+            StudySourceKind::Transcript => "transcript",
+            StudySourceKind::PdfExtract => "pdf_extract",
+            StudySourceKind::AudioTranscript => "audio_transcript",
+        }
+    }
+
+    pub fn from_str_checked(value: &str) -> Result<Self, String> {
+        match value {
+            "text" => Ok(StudySourceKind::Text),
+            "markdown" => Ok(StudySourceKind::Markdown),
+            "transcript" => Ok(StudySourceKind::Transcript),
+            "pdf_extract" => Ok(StudySourceKind::PdfExtract),
+            "audio_transcript" => Ok(StudySourceKind::AudioTranscript),
+            other => Err(format!("unsupported study source kind: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StudySourceConsentScope {
+    LocalStudyOnly,
+    LocalSynthesisAllowed,
+    AiCloudAllowed,
+}
+
+impl StudySourceConsentScope {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            StudySourceConsentScope::LocalStudyOnly => "local_study_only",
+            StudySourceConsentScope::LocalSynthesisAllowed => "local_synthesis_allowed",
+            StudySourceConsentScope::AiCloudAllowed => "ai_cloud_allowed",
+        }
+    }
+
+    pub fn from_str_checked(value: &str) -> Result<Self, String> {
+        match value {
+            "local_study_only" => Ok(StudySourceConsentScope::LocalStudyOnly),
+            "local_synthesis_allowed" => Ok(StudySourceConsentScope::LocalSynthesisAllowed),
+            "ai_cloud_allowed" => Ok(StudySourceConsentScope::AiCloudAllowed),
+            other => Err(format!("unsupported source consent scope: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudySourceConsent {
+    pub status: StudyConsentStatus,
+    pub scope: StudySourceConsentScope,
+    pub ai_cloud_consent_explicit: bool,
+    pub contains_personal_data: bool,
+    pub recorded_at: DateTime<Utc>,
+}
+
+impl StudySourceConsent {
+    pub fn local_retrieval_block_reason(&self) -> Option<&'static str> {
+        if self.contains_personal_data {
+            return Some("source contains personal data and is blocked");
+        }
+        match self.status {
+            StudyConsentStatus::Revoked => {
+                Some("source consent is revoked; retrieval and synthesis are blocked")
+            }
+            StudyConsentStatus::PendingVerification => {
+                Some("source consent is pending verification; retrieval and synthesis are blocked")
+            }
+            StudyConsentStatus::SelfAuthored | StudyConsentStatus::ExplicitConsentRecorded => None,
+        }
+    }
+
+    pub fn ai_cloud_block_reason(&self) -> Option<&'static str> {
+        if let Some(reason) = self.local_retrieval_block_reason() {
+            return Some(reason);
+        }
+        if !self.ai_cloud_consent_explicit {
+            return Some(
+                "explicit source consent (ai_cloud_consent_explicit=true) is required before any AI/cloud use",
+            );
+        }
+        if self.scope != StudySourceConsentScope::AiCloudAllowed {
+            return Some("source consent scope must be 'ai_cloud_allowed' before any AI/cloud use");
+        }
+        None
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateSourceRequest {
+    pub title: String,
+    #[serde(default = "default_source_kind")]
+    pub source_kind: StudySourceKind,
+    pub origin: StudySourceOrigin,
+    pub reference: String,
+    #[serde(default)]
+    pub license: Option<String>,
+    pub content: String,
+    pub consent_status: StudyConsentStatus,
+    pub consent_scope: StudySourceConsentScope,
+    #[serde(default)]
+    pub ai_cloud_consent_explicit: bool,
+    #[serde(default)]
+    pub contains_personal_data: bool,
+}
+
+fn default_source_kind() -> StudySourceKind {
+    StudySourceKind::Text
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateSourceConsentRequest {
+    pub status: StudyConsentStatus,
+    pub scope: StudySourceConsentScope,
+    #[serde(default)]
+    pub ai_cloud_consent_explicit: bool,
+    #[serde(default)]
+    pub contains_personal_data: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudySource {
+    pub source_id: Uuid,
+    pub notebook_id: Uuid,
+    pub title: String,
+    pub source_kind: StudySourceKind,
+    pub origin: StudySourceOrigin,
+    pub reference: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    pub content: String,
+    pub content_hash: String,
+    pub consent: StudySourceConsent,
+    pub chunk_count: usize,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudySourceChunk {
+    pub chunk_id: Uuid,
+    pub source_id: Uuid,
+    pub notebook_id: Uuid,
+    pub chunk_index: i32,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_number: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_ms: Option<i64>,
+    pub content_hash: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudySourceWithChunks {
+    pub source: StudySource,
+    pub chunks: Vec<StudySourceChunk>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CitationRecord {
+    pub citation_id: Uuid,
+    pub source_id: Uuid,
+    pub source_title: String,
+    pub source_reference: String,
+    pub chunk_id: Uuid,
+    pub chunk_index: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_number: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_ms: Option<i64>,
+    pub content_hash: String,
+    pub excerpt: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DialogMode {
+    LocalGrounded,
+    AiCloudAssisted,
+}
+
+impl DialogMode {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DialogMode::LocalGrounded => "local_grounded",
+            DialogMode::AiCloudAssisted => "ai_cloud_assisted",
+        }
+    }
+
+    pub fn from_str_checked(value: &str) -> Result<Self, String> {
+        match value {
+            "local_grounded" => Ok(DialogMode::LocalGrounded),
+            "ai_cloud_assisted" => Ok(DialogMode::AiCloudAssisted),
+            other => Err(format!("unsupported dialog mode: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateDialogTurnRequest {
+    pub question: String,
+    #[serde(default)]
+    pub source_ids: Vec<Uuid>,
+    #[serde(default)]
+    pub max_citations: Option<usize>,
+    #[serde(default)]
+    pub use_ai_cloud: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudyDialogTurn {
+    pub turn_id: Uuid,
+    pub notebook_id: Uuid,
+    pub question: String,
+    pub answer: String,
+    pub citations: Vec<CitationRecord>,
+    pub mode: DialogMode,
+    pub uses_external_ai: bool,
+    pub engine: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuizQuestion {
+    pub question_id: Uuid,
+    pub prompt: String,
+    pub options: Vec<String>,
+    pub correct_option_index: usize,
+    pub explanation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citation: Option<CitationRecord>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CreateQuizRequest {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub max_questions: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudyQuiz {
+    pub quiz_id: Uuid,
+    pub notebook_id: Uuid,
+    pub title: String,
+    pub questions: Vec<QuizQuestion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_score: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_total: Option<i32>,
+    pub attempts_count: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SubmitQuizRequest {
+    pub answers: Vec<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuizQuestionResult {
+    pub question_id: Uuid,
+    pub selected_index: usize,
+    pub correct_option_index: usize,
+    pub is_correct: bool,
+    pub explanation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citation: Option<CitationRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubmitQuizResponse {
+    pub quiz_id: Uuid,
+    pub score: i32,
+    pub total: i32,
+    pub attempts_count: i32,
+    pub results: Vec<QuizQuestionResult>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioJobFormat {
+    Briefing,
+    DialogueDuo,
+    FlashcardDrill,
+}
+
+impl AudioJobFormat {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AudioJobFormat::Briefing => "briefing",
+            AudioJobFormat::DialogueDuo => "dialogue_duo",
+            AudioJobFormat::FlashcardDrill => "flashcard_drill",
+        }
+    }
+
+    pub fn from_str_checked(value: &str) -> Result<Self, String> {
+        match value {
+            "briefing" => Ok(AudioJobFormat::Briefing),
+            "dialogue_duo" => Ok(AudioJobFormat::DialogueDuo),
+            "flashcard_drill" => Ok(AudioJobFormat::FlashcardDrill),
+            other => Err(format!("unsupported audio job format: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioJobStatus {
+    Queued,
+    ScriptReady,
+    Completed,
+    Cancelled,
+}
+
+impl AudioJobStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AudioJobStatus::Queued => "queued",
+            AudioJobStatus::ScriptReady => "script_ready",
+            AudioJobStatus::Completed => "completed",
+            AudioJobStatus::Cancelled => "cancelled",
+        }
+    }
+
+    pub fn from_str_checked(value: &str) -> Result<Self, String> {
+        match value {
+            "queued" => Ok(AudioJobStatus::Queued),
+            "script_ready" => Ok(AudioJobStatus::ScriptReady),
+            "completed" => Ok(AudioJobStatus::Completed),
+            "cancelled" => Ok(AudioJobStatus::Cancelled),
+            other => Err(format!("unsupported audio job status: {other}")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateAudioJobRequest {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default = "default_audio_job_format")]
+    pub format: AudioJobFormat,
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+fn default_audio_job_format() -> AudioJobFormat {
+    AudioJobFormat::Briefing
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct UpdateAudioJobStatusRequest {
+    pub status: AudioJobStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudyAudioJob {
+    pub audio_job_id: Uuid,
+    pub notebook_id: Uuid,
+    pub title: String,
+    pub format: AudioJobFormat,
+    pub language: String,
+    pub status: AudioJobStatus,
+    pub script_text: String,
+    pub citations: Vec<CitationRecord>,
+    pub estimated_duration_secs: i32,
+    pub uses_external_ai: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }

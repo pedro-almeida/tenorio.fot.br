@@ -13,19 +13,27 @@ use sqlx::{PgPool, Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
 use crate::error::ApiError;
+use crate::study::grounding::{
+    build_study_audio_job_locally, chunk_source_content, generate_quiz_locally, grade_quiz,
+    sha256_hex,
+};
 use crate::study::models::{
-    CreateCardRequest, CreateNoteRequest, CreateNotebookRequest, LocalSynthesisRequest,
-    RecordReviewRequest, RecordReviewResponse, ReviewOutcome, ReviewQueueResponse, SearchQuery,
-    SearchResponse, StudyCard, StudyConsentMetadata, StudyConsentScope, StudyConsentStatus,
-    StudyNote, StudyNotebook, StudyReview, StudySourceMetadata, StudySourceOrigin,
-    StudySynthesisSnapshot, UpdateNotebookConsentRequest,
+    AudioJobFormat, AudioJobStatus, CitationRecord, CreateAudioJobRequest, CreateCardRequest,
+    CreateNoteRequest, CreateNotebookRequest, CreateQuizRequest, CreateSourceRequest, DialogMode,
+    LocalSynthesisRequest, QuizQuestion, RecordReviewRequest, RecordReviewResponse, ReviewOutcome,
+    ReviewQueueResponse, SearchQuery, SearchResponse, StudyAudioJob, StudyCard,
+    StudyConsentMetadata, StudyConsentScope, StudyConsentStatus, StudyDialogTurn, StudyNote,
+    StudyNotebook, StudyQuiz, StudyReview, StudySource, StudySourceChunk, StudySourceConsent,
+    StudySourceConsentScope, StudySourceKind, StudySourceMetadata, StudySourceOrigin,
+    StudySourceWithChunks, StudySynthesisSnapshot, SubmitQuizRequest, SubmitQuizResponse,
+    UpdateAudioJobStatusRequest, UpdateNotebookConsentRequest, UpdateSourceConsentRequest,
 };
 use crate::study::scheduler::{
     schedule_review, ScheduleState, INITIAL_DIFFICULTY, INITIAL_STABILITY_DAYS,
 };
 use crate::study::store::{
     normalize_non_empty, normalize_optional, normalize_search_query, normalize_tags,
-    validate_notebook_source_and_consent, StudyStore,
+    validate_notebook_source_and_consent, validate_source_consent, StudyStore,
 };
 use crate::study::synthesis::synthesize_notebook_locally;
 
@@ -131,6 +139,115 @@ fn map_review_row(row: &sqlx::postgres::PgRow) -> Result<StudyReview, ApiError> 
         difficulty: row.try_get("difficulty")?,
         explanation: row.try_get("explanation")?,
         reviewed_at: row.try_get("reviewed_at")?,
+    })
+}
+
+fn map_source_row(row: &sqlx::postgres::PgRow) -> Result<StudySource, ApiError> {
+    let raw_kind: String = row.try_get("source_kind")?;
+    let source_kind = StudySourceKind::from_str_checked(&raw_kind).map_err(ApiError::Internal)?;
+    let raw_origin: String = row.try_get("origin")?;
+    let origin = StudySourceOrigin::from_str_checked(&raw_origin).map_err(ApiError::Internal)?;
+    let raw_status: String = row.try_get("consent_status")?;
+    let status = StudyConsentStatus::from_str_checked(&raw_status).map_err(ApiError::Internal)?;
+    let raw_scope: String = row.try_get("consent_scope")?;
+    let scope =
+        StudySourceConsentScope::from_str_checked(&raw_scope).map_err(ApiError::Internal)?;
+    let chunk_count_i64: i64 = row.try_get("chunk_count")?;
+
+    Ok(StudySource {
+        source_id: row.try_get("source_id")?,
+        notebook_id: row.try_get("notebook_id")?,
+        title: row.try_get("title")?,
+        source_kind,
+        origin,
+        reference: row.try_get("reference")?,
+        license: row.try_get("license")?,
+        content: row.try_get("content")?,
+        content_hash: row.try_get("content_hash")?,
+        consent: StudySourceConsent {
+            status,
+            scope,
+            ai_cloud_consent_explicit: row.try_get("ai_cloud_consent_explicit")?,
+            contains_personal_data: row.try_get("contains_personal_data")?,
+            recorded_at: row.try_get("consent_recorded_at")?,
+        },
+        chunk_count: usize::try_from(chunk_count_i64).unwrap_or(0),
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+fn map_chunk_row(row: &sqlx::postgres::PgRow) -> Result<StudySourceChunk, ApiError> {
+    Ok(StudySourceChunk {
+        chunk_id: row.try_get("chunk_id")?,
+        source_id: row.try_get("source_id")?,
+        notebook_id: row.try_get("notebook_id")?,
+        chunk_index: row.try_get("chunk_index")?,
+        content: row.try_get("content")?,
+        page_number: row.try_get("page_number")?,
+        timestamp_ms: row.try_get("timestamp_ms")?,
+        content_hash: row.try_get("content_hash")?,
+        created_at: row.try_get("created_at")?,
+    })
+}
+
+fn map_dialog_turn_row(row: &sqlx::postgres::PgRow) -> Result<StudyDialogTurn, ApiError> {
+    let raw_mode: String = row.try_get("mode")?;
+    let mode = DialogMode::from_str_checked(&raw_mode).map_err(ApiError::Internal)?;
+    let citations_val: serde_json::Value = row.try_get("citations")?;
+    let citations: Vec<CitationRecord> = serde_json::from_value(citations_val)
+        .map_err(|e| ApiError::Internal(format!("invalid stored dialog citations: {e}")))?;
+    Ok(StudyDialogTurn {
+        turn_id: row.try_get("turn_id")?,
+        notebook_id: row.try_get("notebook_id")?,
+        question: row.try_get("question")?,
+        answer: row.try_get("answer")?,
+        citations,
+        mode,
+        uses_external_ai: row.try_get("uses_external_ai")?,
+        engine: row.try_get("engine")?,
+        created_at: row.try_get("created_at")?,
+    })
+}
+
+fn map_quiz_row(row: &sqlx::postgres::PgRow) -> Result<StudyQuiz, ApiError> {
+    let questions_val: serde_json::Value = row.try_get("questions")?;
+    let questions: Vec<QuizQuestion> = serde_json::from_value(questions_val)
+        .map_err(|e| ApiError::Internal(format!("invalid stored quiz questions: {e}")))?;
+    Ok(StudyQuiz {
+        quiz_id: row.try_get("quiz_id")?,
+        notebook_id: row.try_get("notebook_id")?,
+        title: row.try_get("title")?,
+        questions,
+        last_score: row.try_get("last_score")?,
+        last_total: row.try_get("last_total")?,
+        attempts_count: row.try_get("attempts_count")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+fn map_audio_job_row(row: &sqlx::postgres::PgRow) -> Result<StudyAudioJob, ApiError> {
+    let raw_format: String = row.try_get("format")?;
+    let format = AudioJobFormat::from_str_checked(&raw_format).map_err(ApiError::Internal)?;
+    let raw_status: String = row.try_get("status")?;
+    let status = AudioJobStatus::from_str_checked(&raw_status).map_err(ApiError::Internal)?;
+    let citations_val: serde_json::Value = row.try_get("citations")?;
+    let citations: Vec<CitationRecord> = serde_json::from_value(citations_val)
+        .map_err(|e| ApiError::Internal(format!("invalid stored audio job citations: {e}")))?;
+    Ok(StudyAudioJob {
+        audio_job_id: row.try_get("audio_job_id")?,
+        notebook_id: row.try_get("notebook_id")?,
+        title: row.try_get("title")?,
+        format,
+        language: row.try_get("language")?,
+        status,
+        script_text: row.try_get("script_text")?,
+        citations,
+        estimated_duration_secs: row.try_get("estimated_duration_secs")?,
+        uses_external_ai: row.try_get("uses_external_ai")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
     })
 }
 
@@ -377,6 +494,640 @@ impl StudyStore for PgStudyStore {
             list.push(snapshot);
         }
         Ok(list)
+    }
+
+    async fn create_source(
+        &self,
+        notebook_id: Uuid,
+        req: CreateSourceRequest,
+    ) -> Result<StudySourceWithChunks, ApiError> {
+        let title = normalize_non_empty(&req.title, "source title")?;
+        let reference = normalize_non_empty(&req.reference, "source reference")?;
+        let content = normalize_non_empty(&req.content, "source content")?;
+        let license = normalize_optional(req.license.as_deref());
+        validate_source_consent(
+            req.origin,
+            req.consent_status,
+            req.consent_scope,
+            req.ai_cloud_consent_explicit,
+            req.contains_personal_data,
+        )?;
+
+        let notebook = self.get_notebook(notebook_id).await?.ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; adding sources is blocked".to_string(),
+            ));
+        }
+
+        let source_id = Uuid::new_v4();
+        let now = Utc::now();
+        let chunks = chunk_source_content(source_id, notebook_id, req.source_kind, &content, now);
+        if chunks.is_empty() {
+            return Err(ApiError::BadRequest(
+                "source content produced zero indexable chunks".to_string(),
+            ));
+        }
+        let content_hash = sha256_hex(&content);
+
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            r#"
+            INSERT INTO study_sources (
+                source_id, notebook_id, title, source_kind, origin, reference, license,
+                content, content_hash, consent_status, consent_scope,
+                ai_cloud_consent_explicit, contains_personal_data,
+                consent_recorded_at, created_at, updated_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $14)
+            "#,
+        )
+        .bind(source_id)
+        .bind(notebook_id)
+        .bind(&title)
+        .bind(req.source_kind.as_str())
+        .bind(req.origin.as_str())
+        .bind(&reference)
+        .bind(&license)
+        .bind(&content)
+        .bind(&content_hash)
+        .bind(req.consent_status.as_str())
+        .bind(req.consent_scope.as_str())
+        .bind(req.ai_cloud_consent_explicit)
+        .bind(req.contains_personal_data)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+
+        for chunk in &chunks {
+            sqlx::query(
+                r#"
+                INSERT INTO study_source_chunks (
+                    chunk_id, source_id, notebook_id, chunk_index, content,
+                    page_number, timestamp_ms, content_hash, created_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                "#,
+            )
+            .bind(chunk.chunk_id)
+            .bind(chunk.source_id)
+            .bind(chunk.notebook_id)
+            .bind(chunk.chunk_index)
+            .bind(&chunk.content)
+            .bind(chunk.page_number)
+            .bind(chunk.timestamp_ms)
+            .bind(&chunk.content_hash)
+            .bind(chunk.created_at)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+
+        let source = StudySource {
+            source_id,
+            notebook_id,
+            title,
+            source_kind: req.source_kind,
+            origin: req.origin,
+            reference,
+            license,
+            content,
+            content_hash,
+            consent: StudySourceConsent {
+                status: req.consent_status,
+                scope: req.consent_scope,
+                ai_cloud_consent_explicit: req.ai_cloud_consent_explicit,
+                contains_personal_data: req.contains_personal_data,
+                recorded_at: now,
+            },
+            chunk_count: chunks.len(),
+            created_at: now,
+            updated_at: now,
+        };
+        Ok(StudySourceWithChunks { source, chunks })
+    }
+
+    async fn list_sources(&self, notebook_id: Uuid) -> Result<Vec<StudySource>, ApiError> {
+        if self.get_notebook(notebook_id).await?.is_none() {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let rows = sqlx::query(
+            r#"
+            SELECT
+                s.source_id, s.notebook_id, s.title, s.source_kind, s.origin,
+                s.reference, s.license, s.content, s.content_hash,
+                s.consent_status, s.consent_scope, s.ai_cloud_consent_explicit,
+                s.contains_personal_data, s.consent_recorded_at,
+                s.created_at, s.updated_at,
+                (SELECT COUNT(*) FROM study_source_chunks c WHERE c.source_id = s.source_id) AS chunk_count
+            FROM study_sources s
+            WHERE s.notebook_id = $1
+            ORDER BY s.created_at DESC, s.source_id ASC
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(map_source_row).collect()
+    }
+
+    async fn get_source_with_chunks(
+        &self,
+        source_id: Uuid,
+    ) -> Result<Option<StudySourceWithChunks>, ApiError> {
+        let row = sqlx::query(
+            r#"
+            SELECT
+                s.source_id, s.notebook_id, s.title, s.source_kind, s.origin,
+                s.reference, s.license, s.content, s.content_hash,
+                s.consent_status, s.consent_scope, s.ai_cloud_consent_explicit,
+                s.contains_personal_data, s.consent_recorded_at,
+                s.created_at, s.updated_at,
+                (SELECT COUNT(*) FROM study_source_chunks c WHERE c.source_id = s.source_id) AS chunk_count
+            FROM study_sources s
+            WHERE s.source_id = $1
+            "#,
+        )
+        .bind(source_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(src_row) = row else {
+            return Ok(None);
+        };
+        let source = map_source_row(&src_row)?;
+        let chunk_rows = sqlx::query(
+            r#"
+            SELECT chunk_id, source_id, notebook_id, chunk_index, content,
+                   page_number, timestamp_ms, content_hash, created_at
+            FROM study_source_chunks
+            WHERE source_id = $1
+            ORDER BY chunk_index ASC
+            "#,
+        )
+        .bind(source_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let chunks: Vec<StudySourceChunk> = chunk_rows
+            .iter()
+            .map(map_chunk_row)
+            .collect::<Result<_, _>>()?;
+        Ok(Some(StudySourceWithChunks { source, chunks }))
+    }
+
+    async fn update_source_consent(
+        &self,
+        source_id: Uuid,
+        req: UpdateSourceConsentRequest,
+    ) -> Result<StudySource, ApiError> {
+        let mut tx = self.pool.begin().await?;
+        let existing_row = sqlx::query(
+            r#"
+            SELECT
+                s.source_id, s.notebook_id, s.title, s.source_kind, s.origin,
+                s.reference, s.license, s.content, s.content_hash,
+                s.consent_status, s.consent_scope, s.ai_cloud_consent_explicit,
+                s.contains_personal_data, s.consent_recorded_at,
+                s.created_at, s.updated_at,
+                (SELECT COUNT(*) FROM study_source_chunks c WHERE c.source_id = s.source_id) AS chunk_count
+            FROM study_sources s
+            WHERE s.source_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(source_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("study source '{source_id}' not found")))?;
+        let existing = map_source_row(&existing_row)?;
+        validate_source_consent(
+            existing.origin,
+            req.status,
+            req.scope,
+            req.ai_cloud_consent_explicit,
+            req.contains_personal_data,
+        )?;
+        let now = Utc::now();
+        let updated_row = sqlx::query(
+            r#"
+            UPDATE study_sources
+            SET
+                consent_status = $2,
+                consent_scope = $3,
+                ai_cloud_consent_explicit = $4,
+                contains_personal_data = $5,
+                consent_recorded_at = $6,
+                updated_at = $6
+            WHERE source_id = $1
+            RETURNING
+                source_id, notebook_id, title, source_kind, origin,
+                reference, license, content, content_hash,
+                consent_status, consent_scope, ai_cloud_consent_explicit,
+                contains_personal_data, consent_recorded_at,
+                created_at, updated_at,
+                (SELECT COUNT(*) FROM study_source_chunks c WHERE c.source_id = study_sources.source_id) AS chunk_count
+            "#,
+        )
+        .bind(source_id)
+        .bind(req.status.as_str())
+        .bind(req.scope.as_str())
+        .bind(req.ai_cloud_consent_explicit)
+        .bind(req.contains_personal_data)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        map_source_row(&updated_row)
+    }
+
+    async fn prepare_dialog_context(
+        &self,
+        notebook_id: Uuid,
+        source_ids: &[Uuid],
+        require_ai_cloud_consent: bool,
+    ) -> Result<(Vec<StudySource>, Vec<StudySourceChunk>), ApiError> {
+        let notebook = self.get_notebook(notebook_id).await?.ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; dialog is blocked".to_string(),
+            ));
+        }
+
+        let all_sources = self.list_sources(notebook_id).await?;
+        let selected_sources: Vec<StudySource> = if !source_ids.is_empty() {
+            let mut list = Vec::with_capacity(source_ids.len());
+            for &sid in source_ids {
+                let src = all_sources
+                    .iter()
+                    .find(|s| s.source_id == sid)
+                    .ok_or_else(|| {
+                        ApiError::NotFound(format!(
+                            "study source '{sid}' not found in notebook '{notebook_id}'"
+                        ))
+                    })?;
+                if require_ai_cloud_consent {
+                    if let Some(reason) = src.consent.ai_cloud_block_reason() {
+                        return Err(ApiError::Forbidden(reason.to_string()));
+                    }
+                } else if let Some(reason) = src.consent.local_retrieval_block_reason() {
+                    return Err(ApiError::Forbidden(reason.to_string()));
+                }
+                list.push(src.clone());
+            }
+            list
+        } else {
+            if all_sources.is_empty() {
+                return Err(ApiError::BadRequest(
+                    "notebook has no sources yet; add a synthetic source in Acervo first"
+                        .to_string(),
+                ));
+            }
+            if require_ai_cloud_consent {
+                for src in &all_sources {
+                    if let Some(reason) = src.consent.ai_cloud_block_reason() {
+                        return Err(ApiError::Forbidden(reason.to_string()));
+                    }
+                }
+                all_sources
+            } else {
+                let consented: Vec<StudySource> = all_sources
+                    .into_iter()
+                    .filter(|s| s.consent.local_retrieval_block_reason().is_none())
+                    .collect();
+                if consented.is_empty() {
+                    return Err(ApiError::Forbidden(
+                        "no consented sources available in this notebook".to_string(),
+                    ));
+                }
+                consented
+            }
+        };
+
+        let selected_ids: Vec<Uuid> = selected_sources.iter().map(|s| s.source_id).collect();
+        let chunk_rows = sqlx::query(
+            r#"
+            SELECT chunk_id, source_id, notebook_id, chunk_index, content,
+                   page_number, timestamp_ms, content_hash, created_at
+            FROM study_source_chunks
+            WHERE notebook_id = $1 AND source_id = ANY($2)
+            ORDER BY source_id ASC, chunk_index ASC
+            "#,
+        )
+        .bind(notebook_id)
+        .bind(&selected_ids)
+        .fetch_all(&self.pool)
+        .await?;
+        let chunks: Vec<StudySourceChunk> = chunk_rows
+            .iter()
+            .map(map_chunk_row)
+            .collect::<Result<_, _>>()?;
+        Ok((selected_sources, chunks))
+    }
+
+    async fn save_dialog_turn(&self, turn: StudyDialogTurn) -> Result<StudyDialogTurn, ApiError> {
+        let citations_val = serde_json::to_value(&turn.citations)
+            .map_err(|e| ApiError::Internal(format!("failed to serialize citations: {e}")))?;
+        sqlx::query(
+            r#"
+            INSERT INTO study_dialog_turns (
+                turn_id, notebook_id, question, answer, citations,
+                mode, uses_external_ai, engine, created_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "#,
+        )
+        .bind(turn.turn_id)
+        .bind(turn.notebook_id)
+        .bind(&turn.question)
+        .bind(&turn.answer)
+        .bind(citations_val)
+        .bind(turn.mode.as_str())
+        .bind(turn.uses_external_ai)
+        .bind(&turn.engine)
+        .bind(turn.created_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(turn)
+    }
+
+    async fn list_dialog_turns(&self, notebook_id: Uuid) -> Result<Vec<StudyDialogTurn>, ApiError> {
+        if self.get_notebook(notebook_id).await?.is_none() {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let rows = sqlx::query(
+            r#"
+            SELECT turn_id, notebook_id, question, answer, citations,
+                   mode, uses_external_ai, engine, created_at
+            FROM study_dialog_turns
+            WHERE notebook_id = $1
+            ORDER BY created_at DESC, turn_id DESC
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(map_dialog_turn_row).collect()
+    }
+
+    async fn create_quiz(
+        &self,
+        notebook_id: Uuid,
+        req: CreateQuizRequest,
+    ) -> Result<StudyQuiz, ApiError> {
+        let notebook = self.get_notebook(notebook_id).await?.ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; quiz generation is blocked".to_string(),
+            ));
+        }
+
+        let all_sources = self.list_sources(notebook_id).await?;
+        let mut sources: Vec<StudySource> = all_sources
+            .into_iter()
+            .filter(|s| s.consent.local_retrieval_block_reason().is_none())
+            .collect();
+        sources.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.source_id.cmp(&b.source_id))
+        });
+        let source_ids: Vec<Uuid> = sources.iter().map(|s| s.source_id).collect();
+        let chunks: Vec<StudySourceChunk> = if source_ids.is_empty() {
+            Vec::new()
+        } else {
+            let chunk_rows = sqlx::query(
+                r#"
+                SELECT chunk_id, source_id, notebook_id, chunk_index, content,
+                       page_number, timestamp_ms, content_hash, created_at
+                FROM study_source_chunks
+                WHERE notebook_id = $1 AND source_id = ANY($2)
+                ORDER BY created_at ASC, chunk_index ASC
+                "#,
+            )
+            .bind(notebook_id)
+            .bind(&source_ids)
+            .fetch_all(&self.pool)
+            .await?;
+            chunk_rows
+                .iter()
+                .map(map_chunk_row)
+                .collect::<Result<_, _>>()?
+        };
+        let notes = self.list_notes(Some(notebook_id)).await?;
+
+        let quiz = generate_quiz_locally(&notebook, &sources, &chunks, &notes, &req)?;
+        let questions_val = serde_json::to_value(&quiz.questions)
+            .map_err(|e| ApiError::Internal(format!("failed to serialize quiz questions: {e}")))?;
+        sqlx::query(
+            r#"
+            INSERT INTO study_quizzes (
+                quiz_id, notebook_id, title, questions,
+                last_score, last_total, attempts_count, created_at, updated_at
+            )
+            VALUES ($1, $2, $3, $4, NULL, NULL, 0, $5, $5)
+            "#,
+        )
+        .bind(quiz.quiz_id)
+        .bind(quiz.notebook_id)
+        .bind(&quiz.title)
+        .bind(questions_val)
+        .bind(quiz.created_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(quiz)
+    }
+
+    async fn list_quizzes(&self, notebook_id: Uuid) -> Result<Vec<StudyQuiz>, ApiError> {
+        if self.get_notebook(notebook_id).await?.is_none() {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let rows = sqlx::query(
+            r#"
+            SELECT quiz_id, notebook_id, title, questions,
+                   last_score, last_total, attempts_count, created_at, updated_at
+            FROM study_quizzes
+            WHERE notebook_id = $1
+            ORDER BY created_at DESC, quiz_id DESC
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(map_quiz_row).collect()
+    }
+
+    async fn submit_quiz(
+        &self,
+        quiz_id: Uuid,
+        req: SubmitQuizRequest,
+    ) -> Result<SubmitQuizResponse, ApiError> {
+        let mut tx = self.pool.begin().await?;
+        let row = sqlx::query(
+            r#"
+            SELECT quiz_id, notebook_id, title, questions,
+                   last_score, last_total, attempts_count, created_at, updated_at
+            FROM study_quizzes
+            WHERE quiz_id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(quiz_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("study quiz '{quiz_id}' not found")))?;
+        let quiz = map_quiz_row(&row)?;
+        let graded = grade_quiz(&quiz, &req.answers)?;
+        let now = Utc::now();
+        sqlx::query(
+            r#"
+            UPDATE study_quizzes
+            SET last_score = $2, last_total = $3, attempts_count = $4, updated_at = $5
+            WHERE quiz_id = $1
+            "#,
+        )
+        .bind(quiz_id)
+        .bind(graded.score)
+        .bind(graded.total)
+        .bind(graded.attempts_count)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(graded)
+    }
+
+    async fn create_audio_job(
+        &self,
+        notebook_id: Uuid,
+        req: CreateAudioJobRequest,
+    ) -> Result<StudyAudioJob, ApiError> {
+        let notebook = self.get_notebook(notebook_id).await?.ok_or_else(|| {
+            ApiError::NotFound(format!("study notebook '{notebook_id}' not found"))
+        })?;
+        if notebook.consent.status == StudyConsentStatus::Revoked {
+            return Err(ApiError::Forbidden(
+                "notebook consent is revoked; study-audio job creation is blocked".to_string(),
+            ));
+        }
+
+        let all_sources = self.list_sources(notebook_id).await?;
+        let mut sources: Vec<StudySource> = all_sources
+            .into_iter()
+            .filter(|s| s.consent.local_retrieval_block_reason().is_none())
+            .collect();
+        sources.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.source_id.cmp(&b.source_id))
+        });
+        let source_ids: Vec<Uuid> = sources.iter().map(|s| s.source_id).collect();
+        let chunks: Vec<StudySourceChunk> = if source_ids.is_empty() {
+            Vec::new()
+        } else {
+            let chunk_rows = sqlx::query(
+                r#"
+                SELECT chunk_id, source_id, notebook_id, chunk_index, content,
+                       page_number, timestamp_ms, content_hash, created_at
+                FROM study_source_chunks
+                WHERE notebook_id = $1 AND source_id = ANY($2)
+                ORDER BY created_at ASC, chunk_index ASC
+                "#,
+            )
+            .bind(notebook_id)
+            .bind(&source_ids)
+            .fetch_all(&self.pool)
+            .await?;
+            chunk_rows
+                .iter()
+                .map(map_chunk_row)
+                .collect::<Result<_, _>>()?
+        };
+        let notes = self.list_notes(Some(notebook_id)).await?;
+
+        let job = build_study_audio_job_locally(&notebook, &sources, &chunks, &notes, &req)?;
+        let citations_val = serde_json::to_value(&job.citations)
+            .map_err(|e| ApiError::Internal(format!("failed to serialize citations: {e}")))?;
+        sqlx::query(
+            r#"
+            INSERT INTO study_audio_jobs (
+                audio_job_id, notebook_id, title, format, language, status,
+                script_text, citations, estimated_duration_secs, uses_external_ai,
+                created_at, updated_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE, $10, $10)
+            "#,
+        )
+        .bind(job.audio_job_id)
+        .bind(job.notebook_id)
+        .bind(&job.title)
+        .bind(job.format.as_str())
+        .bind(&job.language)
+        .bind(job.status.as_str())
+        .bind(&job.script_text)
+        .bind(citations_val)
+        .bind(job.estimated_duration_secs)
+        .bind(job.created_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(job)
+    }
+
+    async fn list_audio_jobs(&self, notebook_id: Uuid) -> Result<Vec<StudyAudioJob>, ApiError> {
+        if self.get_notebook(notebook_id).await?.is_none() {
+            return Err(ApiError::NotFound(format!(
+                "study notebook '{notebook_id}' not found"
+            )));
+        }
+        let rows = sqlx::query(
+            r#"
+            SELECT audio_job_id, notebook_id, title, format, language, status,
+                   script_text, citations, estimated_duration_secs, uses_external_ai,
+                   created_at, updated_at
+            FROM study_audio_jobs
+            WHERE notebook_id = $1
+            ORDER BY created_at DESC, audio_job_id DESC
+            "#,
+        )
+        .bind(notebook_id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(map_audio_job_row).collect()
+    }
+
+    async fn update_audio_job_status(
+        &self,
+        audio_job_id: Uuid,
+        req: UpdateAudioJobStatusRequest,
+    ) -> Result<StudyAudioJob, ApiError> {
+        let now = Utc::now();
+        let row = sqlx::query(
+            r#"
+            UPDATE study_audio_jobs
+            SET status = $2, updated_at = $3
+            WHERE audio_job_id = $1
+            RETURNING audio_job_id, notebook_id, title, format, language, status,
+                      script_text, citations, estimated_duration_secs, uses_external_ai,
+                      created_at, updated_at
+            "#,
+        )
+        .bind(audio_job_id)
+        .bind(req.status.as_str())
+        .bind(now)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("study audio job '{audio_job_id}' not found")))?;
+        map_audio_job_row(&row)
     }
 
     async fn create_note(&self, req: CreateNoteRequest) -> Result<StudyNote, ApiError> {
