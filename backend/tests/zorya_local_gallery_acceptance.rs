@@ -54,6 +54,7 @@ fn build_test_app() -> axum::Router {
         catalog,
         catalog_config: CatalogConfig::default(),
         finance,
+        inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         jobs,
         study,
         auth,

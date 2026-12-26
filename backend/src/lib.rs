@@ -13,6 +13,7 @@ pub mod booking;
 pub mod catalog;
 pub mod error;
 pub mod finance;
+pub mod inbound;
 pub mod jobs;
 pub mod models;
 pub mod public_booking;

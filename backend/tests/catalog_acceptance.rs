@@ -90,6 +90,7 @@ async fn build_test_app(catalog: Arc<dyn CatalogStore>, auth: Arc<dyn AuthStore>
         catalog,
         catalog_config: CatalogConfig::default(),
         finance: Arc::new(InMemoryFinanceStore::new()),
+        inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         auth,

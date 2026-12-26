@@ -44,6 +44,7 @@ fn build_test_app(auth: Arc<dyn AuthStore>, auth_config: AuthConfig) -> axum::Ro
         catalog: Arc::new(tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new()),
         catalog_config: tenorio_zorya_backend::catalog::models::CatalogConfig::default(),
         finance: Arc::new(InMemoryFinanceStore::new()),
+        inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
         auth,

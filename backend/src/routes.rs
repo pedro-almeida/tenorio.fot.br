@@ -44,6 +44,8 @@ use crate::catalog::store::CatalogStore;
 use crate::error::ApiError;
 use crate::finance::routes::{finance_routes, hedla_preview_routes};
 use crate::finance::store::FinanceStore;
+use crate::inbound::routes::inbound_routes;
+use crate::inbound::store::InboundStore;
 use crate::jobs::routes::{job_routes, svitanok_isolated_routes};
 use crate::jobs::store::JobStore;
 use crate::models::{
@@ -67,6 +69,7 @@ pub struct AppState {
     pub catalog: Arc<dyn CatalogStore>,
     pub catalog_config: CatalogConfig,
     pub finance: Arc<dyn FinanceStore>,
+    pub inbound: Arc<dyn InboundStore>,
     pub jobs: Arc<dyn JobStore>,
     pub study: Arc<dyn StudyStore>,
     pub auth: Arc<dyn AuthStore>,
@@ -152,6 +155,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(protected_catalog_routes())
         .merge(booking_routes())
         .merge(finance_routes())
+        .merge(inbound_routes())
         .merge(job_routes())
         .merge(study_routes())
         .route_layer(middleware::from_fn_with_state(

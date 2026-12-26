@@ -20,6 +20,7 @@ use tenorio_zorya_backend::booking::postgres::PgBookingStore;
 use tenorio_zorya_backend::catalog::models::CatalogConfig;
 use tenorio_zorya_backend::catalog::postgres::PgCatalogStore;
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
+use tenorio_zorya_backend::inbound::postgres::PgInboundStore;
 use tenorio_zorya_backend::jobs::postgres::PgJobStore;
 use tenorio_zorya_backend::public_booking::models::PublicBookingConfig;
 use tenorio_zorya_backend::public_booking::postgres::PgPublicBookingStore;
@@ -75,6 +76,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = PgCatalogStore::new(pool.clone());
     catalog.ensure_seeded().await?;
     let finance = PgFinanceStore::new(pool.clone());
+    let inbound = PgInboundStore::new(pool.clone());
     let jobs = PgJobStore::new(pool.clone());
     let study = PgStudyStore::new(pool.clone());
     let auth = PgAuthStore::new(pool);
@@ -107,6 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         catalog: Arc::new(catalog),
         catalog_config,
         finance: Arc::new(finance),
+        inbound: Arc::new(inbound),
         jobs: Arc::new(jobs),
         study: Arc::new(study),
         auth: Arc::new(auth),
