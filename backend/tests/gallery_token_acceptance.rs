@@ -424,6 +424,7 @@ async fn expired_and_malformed_gallery_tokens_return_401_and_cors_allows_header(
     auth.create_gallery_token(
         "syn-g-alpha",
         &hash_session_token(expired_raw),
+        tenorio_zorya_backend::auth::models::GalleryTokenRole::Guest,
         Some("expired"),
         Utc::now() - Duration::minutes(5),
         owner_id,

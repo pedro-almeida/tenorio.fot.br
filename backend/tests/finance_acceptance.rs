@@ -788,6 +788,7 @@ async fn run_auth_rbac_and_revocation_assertions(
         .create_gallery_token(
             "syn-gallery-finance-isolation",
             &gallery_token_hash,
+            tenorio_zorya_backend::auth::models::GalleryTokenRole::Guest,
             Some("synthetic"),
             Utc::now() + Duration::hours(24),
             owner.user_id,

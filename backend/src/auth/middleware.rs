@@ -321,6 +321,7 @@ pub async fn require_staff_or_gallery_token(
         req.extensions_mut().insert(GalleryTokenScope {
             token_id: record.token_id,
             gallery_id: record.gallery_id,
+            role: record.role,
         });
         return Ok(next.run(req).await);
     }

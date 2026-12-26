@@ -13,8 +13,8 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use crate::auth::models::{
-    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, Role, SecondFactorChallengeRecord,
-    SessionRecord, UserPublic, UserRecord,
+    GalleryAccessTokenMetadata, GalleryAccessTokenRecord, GalleryTokenRole, Role,
+    SecondFactorChallengeRecord, SessionRecord, UserPublic, UserRecord,
 };
 use crate::auth::store::AuthStore;
 use crate::error::ApiError;
@@ -682,6 +682,7 @@ impl AuthStore for PgAuthStore {
         &self,
         gallery_id: &str,
         token_hash: &str,
+        role: GalleryTokenRole,
         label: Option<&str>,
         expires_at: DateTime<Utc>,
         created_by: Uuid,
@@ -689,14 +690,15 @@ impl AuthStore for PgAuthStore {
         let token_id = Uuid::new_v4();
         let row = sqlx::query(
             r#"
-            INSERT INTO gallery_access_tokens (token_id, gallery_id, token_hash, label, expires_at, created_by)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            RETURNING token_id, gallery_id, token_hash, label, expires_at, revoked_at, created_by, created_at, last_used_at
+            INSERT INTO gallery_access_tokens (token_id, gallery_id, token_hash, token_role, label, expires_at, created_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING token_id, gallery_id, token_hash, token_role, label, expires_at, revoked_at, created_by, created_at, last_used_at
             "#,
         )
         .bind(token_id)
         .bind(gallery_id)
         .bind(token_hash)
+        .bind(role.as_str())
         .bind(label)
         .bind(expires_at)
         .bind(created_by)
@@ -711,10 +713,13 @@ impl AuthStore for PgAuthStore {
             ApiError::Database(err)
         })?;
 
+        let raw_role: String = row.try_get("token_role")?;
+        let parsed_role = GalleryTokenRole::parse(&raw_role).unwrap_or(GalleryTokenRole::Guest);
         Ok(GalleryAccessTokenRecord {
             token_id: row.try_get("token_id")?,
             gallery_id: row.try_get("gallery_id")?,
             token_hash: row.try_get("token_hash")?,
+            role: parsed_role,
             label: row.try_get("label")?,
             expires_at: row.try_get("expires_at")?,
             revoked_at: row.try_get("revoked_at")?,
@@ -730,7 +735,7 @@ impl AuthStore for PgAuthStore {
     ) -> Result<Option<GalleryAccessTokenRecord>, ApiError> {
         let row = sqlx::query(
             r#"
-            SELECT token_id, gallery_id, token_hash, label, expires_at, revoked_at, created_by, created_at, last_used_at
+            SELECT token_id, gallery_id, token_hash, token_role, label, expires_at, revoked_at, created_by, created_at, last_used_at
             FROM gallery_access_tokens
             WHERE token_hash = $1
             "#,
@@ -742,10 +747,13 @@ impl AuthStore for PgAuthStore {
         let Some(row) = row else {
             return Ok(None);
         };
+        let raw_role: String = row.try_get("token_role")?;
+        let parsed_role = GalleryTokenRole::parse(&raw_role).unwrap_or(GalleryTokenRole::Guest);
         Ok(Some(GalleryAccessTokenRecord {
             token_id: row.try_get("token_id")?,
             gallery_id: row.try_get("gallery_id")?,
             token_hash: row.try_get("token_hash")?,
+            role: parsed_role,
             label: row.try_get("label")?,
             expires_at: row.try_get("expires_at")?,
             revoked_at: row.try_get("revoked_at")?,
@@ -761,7 +769,7 @@ impl AuthStore for PgAuthStore {
     ) -> Result<Vec<GalleryAccessTokenMetadata>, ApiError> {
         let rows = sqlx::query(
             r#"
-            SELECT token_id, gallery_id, label, expires_at, revoked_at, created_by, created_at, last_used_at
+            SELECT token_id, gallery_id, token_role, label, expires_at, revoked_at, created_by, created_at, last_used_at
             FROM gallery_access_tokens
             WHERE gallery_id = $1
             ORDER BY created_at DESC
@@ -773,9 +781,12 @@ impl AuthStore for PgAuthStore {
 
         let mut list = Vec::with_capacity(rows.len());
         for row in rows {
+            let raw_role: String = row.try_get("token_role")?;
+            let parsed_role = GalleryTokenRole::parse(&raw_role).unwrap_or(GalleryTokenRole::Guest);
             list.push(GalleryAccessTokenMetadata {
                 token_id: row.try_get("token_id")?,
                 gallery_id: row.try_get("gallery_id")?,
+                role: parsed_role,
                 label: row.try_get("label")?,
                 expires_at: row.try_get("expires_at")?,
                 revoked_at: row.try_get("revoked_at")?,
@@ -797,7 +808,7 @@ impl AuthStore for PgAuthStore {
             UPDATE gallery_access_tokens
             SET revoked_at = COALESCE(revoked_at, NOW())
             WHERE token_id = $1 AND gallery_id = $2
-            RETURNING token_id, gallery_id, label, expires_at, revoked_at, created_by, created_at, last_used_at
+            RETURNING token_id, gallery_id, token_role, label, expires_at, revoked_at, created_by, created_at, last_used_at
             "#,
         )
         .bind(token_id)
@@ -806,9 +817,12 @@ impl AuthStore for PgAuthStore {
         .await?
         .ok_or_else(|| ApiError::NotFound("gallery token not found".to_string()))?;
 
+        let raw_role: String = row.try_get("token_role")?;
+        let parsed_role = GalleryTokenRole::parse(&raw_role).unwrap_or(GalleryTokenRole::Guest);
         Ok(GalleryAccessTokenMetadata {
             token_id: row.try_get("token_id")?,
             gallery_id: row.try_get("gallery_id")?,
+            role: parsed_role,
             label: row.try_get("label")?,
             expires_at: row.try_get("expires_at")?,
             revoked_at: row.try_get("revoked_at")?,
