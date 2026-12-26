@@ -12,8 +12,8 @@
   var SITE_CONFIG = {
     brand: 'Tenório Fotografias',
     domain: 'tenorio.fot.br',
-    whatsappNumber: '5588981260225',
-    whatsappCatalogUrl: 'https://wa.me/c/5588981260225',
+    whatsappNumber: '',
+    whatsappCatalogUrl: '',
     instagramHandle: '@tenorio.fot.br',
     instagramUrl: 'https://www.instagram.com/tenorio.fot.br/',
     behanceUrl: 'https://www.behance.net/tenoriofot',
@@ -30,6 +30,7 @@
   var lastLightboxTrigger = null;
 
   function buildWhatsAppUrl(message) {
+    if (!SITE_CONFIG.whatsappNumber) return '';
     return 'https://wa.me/' + SITE_CONFIG.whatsappNumber + '?text=' + encodeURIComponent(message);
   }
   function hydratePublicLinks() {
@@ -37,8 +38,10 @@
     if (yearEl) yearEl.textContent = String(new Date().getFullYear());
     var map = {
       instagram: SITE_CONFIG.instagramUrl,
-      'whatsapp-catalog': SITE_CONFIG.whatsappCatalogUrl,
-      'whatsapp-human': buildWhatsAppUrl('Oi, Pedro. Quero falar diretamente com você sobre um ensaio fotográfico.'),
+      'whatsapp-catalog': SITE_CONFIG.whatsappCatalogUrl || '#pacotes',
+      'whatsapp-human': SITE_CONFIG.whatsappNumber
+        ? buildWhatsAppUrl('Oi, Pedro. Quero falar diretamente com você sobre um ensaio fotográfico.')
+        : SITE_CONFIG.instagramUrl,
       behance: SITE_CONFIG.behanceUrl
     };
     document.querySelectorAll('[data-link]').forEach(function (anchor) {
@@ -200,25 +203,55 @@
         mensagem: String(raw.mensagem || '').trim()
       };
     }
+    function showFormattedSummary(message) {
+      var summaryEl = document.getElementById('form-resumo-texto');
+      if (!summaryEl) {
+        summaryEl = document.createElement('pre');
+        summaryEl.id = 'form-resumo-texto';
+        summaryEl.className = 'form-summary-output';
+        summaryEl.setAttribute('tabindex', '0');
+        summaryEl.setAttribute('aria-label', 'Resumo do orçamento gerado');
+        if (feedbackEl && feedbackEl.parentNode) {
+          feedbackEl.parentNode.insertBefore(summaryEl, feedbackEl.nextSibling);
+        } else {
+          form.appendChild(summaryEl);
+        }
+      }
+      summaryEl.textContent = message;
+    }
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       var data = collectAndValidate(); if (!data) return;
-      var waUrl = buildWhatsAppUrl(buildQuoteMessage(data));
-      var popup = window.open(waUrl, '_blank');
-      if (popup) {
-        try { popup.opener = null; } catch (err) {}
-        setFeedback('Abrindo o WhatsApp com tua mensagem pronta.', 'success');
-      } else setPopupBlockedFeedback(waUrl);
+      var message = buildQuoteMessage(data);
+      var waUrl = buildWhatsAppUrl(message);
+      if (waUrl) {
+        var popup = window.open(waUrl, '_blank');
+        if (popup) {
+          try { popup.opener = null; } catch (err) {}
+          setFeedback('Abrindo o WhatsApp com tua mensagem pronta.', 'success');
+        } else setPopupBlockedFeedback(waUrl);
+        return;
+      }
+      showFormattedSummary(message);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(message).then(
+          function () { setFeedback('Resumo montado abaixo e copiado. Envie pelo Instagram @tenorio.fot.br ou canal oficial.', 'success'); },
+          function () { setFeedback('Resumo montado abaixo. Use o botão Copiar mensagem e envie pelo Instagram @tenorio.fot.br.', 'success'); }
+        );
+      } else {
+        setFeedback('Resumo montado abaixo. Use o botão Copiar mensagem e envie pelo Instagram @tenorio.fot.br.', 'success');
+      }
     });
     if (copyBtn) copyBtn.addEventListener('click', function () {
       var data = collectAndValidate(); if (!data) return;
       var message = buildQuoteMessage(data);
+      showFormattedSummary(message);
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         navigator.clipboard.writeText(message).then(
-          function () { setFeedback('Mensagem copiada. Agora é só colar no WhatsApp ou Instagram.', 'success'); },
-          function () { setFeedback('Não consegui copiar automaticamente. Use o botão Enviar pelo WhatsApp.', 'error'); }
+          function () { setFeedback('Mensagem copiada. Agora é só colar no Instagram @tenorio.fot.br ou canal oficial.', 'success'); },
+          function () { setFeedback('Não foi possível copiar automaticamente. Selecione e copie o resumo exibido abaixo.', 'error'); }
         );
-      } else setFeedback('Não consegui copiar automaticamente. Use o botão Enviar pelo WhatsApp.', 'error');
+      } else setFeedback('Não foi possível copiar automaticamente. Selecione e copie o resumo exibido abaixo.', 'error');
     });
   }
   function initAiModal() {
@@ -367,9 +400,34 @@
       .finally(function () { if (timerId !== null) clearTimeout(timerId); });
   }
 
+  function replaceWithFallback(img) {
+    if (!img || !img.parentNode || img.dataset.fallbackApplied === 'true') return;
+    img.dataset.fallbackApplied = 'true';
+    var box = document.createElement('div');
+    box.className = 'img-fallback-placeholder';
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', img.alt || 'Imagem indisponível');
+    box.textContent = 'Imagem indisponível';
+    img.parentNode.replaceChild(box, img);
+  }
+
+  function attachImageFallbacks(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    root.querySelectorAll('img').forEach(function (img) {
+      if (img.dataset.fallbackBound === 'true') return;
+      img.dataset.fallbackBound = 'true';
+      if (img.complete && img.naturalWidth === 0) {
+        replaceWithFallback(img);
+        return;
+      }
+      img.addEventListener('error', function () { replaceWithFallback(img); }, { once: true });
+    });
+  }
+
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
       hydratePublicLinks(); initPortfolio(); initAiModal(); initFormPreselection(); initQuoteForm();
+      attachImageFallbacks(document);
       loadPublicCatalog(SITE_CONFIG, document);
     });
   }
@@ -378,7 +436,8 @@
       SITE_CONFIG: SITE_CONFIG, formatCentsBrl: formatCentsBrl,
       validatePublicCatalogPayload: validatePublicCatalogPayload,
       applyCatalogToDom: applyCatalogToDom, loadPublicCatalog: loadPublicCatalog,
-      catalogEndpoint: catalogEndpoint, buildWhatsAppUrl: buildWhatsAppUrl, buildQuoteMessage: buildQuoteMessage
+      catalogEndpoint: catalogEndpoint, buildWhatsAppUrl: buildWhatsAppUrl, buildQuoteMessage: buildQuoteMessage,
+      attachImageFallbacks: attachImageFallbacks
     };
   }
 })();

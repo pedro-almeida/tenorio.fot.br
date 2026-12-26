@@ -7,9 +7,11 @@
 @llm-governance: Documents folder structure, consent gate, AI disclosure modal, Immanuel Kant reviewer, and env-var-only MCP setup.
 -->
 
-# Tenório Fotografias (`tenorio.fot.br`) — Modelo B
+# Tenório Fotografias (`tenorio.fot.br`)
 
-100% static front-end (semantic HTML5, pure CSS3, vanilla JS — zero build step) built for **GitHub Pages**, following the **Modelo B** light minimalist direction with pure black-and-white IDV, local **Chakra Petch** typography, a consent-gated portfolio gallery, approved fallback package pricing with optional read-only pull from the backend catalog (`/api/publico/catalogo`), a `pt-BR` AI transparency modal, and Kantian deontological governance under `.agents/`.
+*"O que o olho esquece, a luz guarda."*
+
+100% static front-end (semantic HTML5, pure CSS3, vanilla JS — zero build step) built for **GitHub Pages**, following the warm editorial palette with golden-ratio desktop splits, light and dark themes, local **Chakra Petch** typography, a consent-gated portfolio gallery, optional read-only pull from the backend public catalog (`GET /api/publico/catalogo`), a `pt-BR` AI transparency modal, click-gated VLibras, and Kantian deontological governance under `.agents/`.
 
 ## Structure
 
@@ -111,12 +113,12 @@ export ESPECTROIPE_MCP_TOKEN="your-token-here"
 
 Never commit tokens, keys, or `.env` files to git.
 
-## WhatsApp-Only Quote Flow & Optional Public Catalog Read
+## Quote Flow & Optional Public Catalog Read
 
-All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zero quote-form backend endpoints and zero published e-mail addresses):
-- `#form-orcamento` validates required fields (`nome`, `tipo`, `cidade`) and opens WhatsApp (`wa.me/558881260225`) with a pre-filled `pt-BR` message.
-- If the browser blocks pop-ups (`window.open` returns `null`), `#form-aviso` renders a safe clickable `wa.me` fallback link via `document.createElement`, alongside one-click clipboard copy (`#btn-copiar`).
-- Static HTML keeps the approved fallback package prices and extra photo price (`R$ 10,00`). When `SITE_CONFIG.catalogApiUrl` is configured (empty by default, zero network call before deploy), `assets/js/main.js` optionally performs a read-only `GET {catalogApiUrl}/api/publico/catalogo` with no visitor data, validates integer cents, and updates prices via `textContent` (keeping fallback silently on any failure).
+All public channels live in `SITE_CONFIG` at the top of `assets/js/main.js` (zero quote-form backend endpoints, zero published e-mail addresses, and zero hardcoded phone numbers):
+- `#form-orcamento` validates required fields (`nome`, `tipo`, `cidade`), renders a formatted `pt-BR` summary on the page (`#form-resumo-texto`), and offers one-click clipboard copy (`#btn-copiar`). Direct commercial WhatsApp/phone contact remains `[PENDENTE: CONTATO APROVADO]` unless explicitly configured in `SITE_CONFIG`.
+- If a public phone target is explicitly configured later and the browser blocks pop-ups (`window.open` returns `null`), `#form-aviso` renders a safe clickable fallback link via `document.createElement`.
+- Package and extra-photo values are read optionally via read-only `GET {catalogApiUrl}/api/publico/catalogo` with no visitor data (integer cents, validated before updating the DOM via `textContent`, retaining static fallback silently on any failure). No internal pricing table is embedded in this README.
 
 ## Documentation
 

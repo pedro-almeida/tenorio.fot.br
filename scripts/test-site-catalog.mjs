@@ -24,9 +24,18 @@ assert.strictEqual(main.SITE_CONFIG.brand, 'Tenório Fotografias');
 assert.strictEqual(main.SITE_CONFIG.catalogApiUrl, 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(main.catalogEndpoint(main.SITE_CONFIG.catalogApiUrl), 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(main.catalogEndpoint('https://api.example.test/'), 'https://api.example.test/api/publico/catalogo');
-assert.ok(main.SITE_CONFIG.whatsappNumber.startsWith('55889'), 'WhatsApp number must include the mobile 9');
-assert.ok(!html.includes('wa.me/c/558881260225'), 'old WhatsApp catalog number without 9 must be gone');
-assert.ok(!html.includes('wa.me/558881260225'), 'old WhatsApp number without 9 must be gone');
+assert.strictEqual(main.SITE_CONFIG.whatsappNumber, '', 'SITE_CONFIG.whatsappNumber must not embed a hardcoded phone number');
+assert.strictEqual(main.SITE_CONFIG.whatsappCatalogUrl, '', 'SITE_CONFIG.whatsappCatalogUrl must not embed a hardcoded phone link');
+assert.strictEqual(main.buildWhatsAppUrl('Teste'), '', 'buildWhatsAppUrl must return empty string when no public number is configured');
+const mainJsRaw = fs.readFileSync(path.join(repoRoot, 'assets/js/main.js'), 'utf8');
+for (const [label, rx] of [
+  ['wa.me phone link', /wa\.me\/(?:c\/)?\d{8,}/],
+  ['formatted CNPJ pattern', /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/],
+  ['Brazilian phone digit string', /(?<!\d)55\d{10,11}(?!\d)/]
+]) {
+  assert.ok(!rx.test(html), `index.html must not contain ${label}`);
+  assert.ok(!rx.test(mainJsRaw), `assets/js/main.js must not contain ${label}`);
+}
 
 for (const snippet of [
   '<title>Tenório Fotografias —',
@@ -167,7 +176,7 @@ assert.ok(packagesSection.includes('R$ 499,90'), 'Storefront Completo card must 
 assert.ok(packagesSection.includes('R$ 599,90'), 'Storefront Premium Pix must be R$ 599,90');
 assert.ok(packagesSection.includes('R$ 659,90'), 'Storefront Premium card must be R$ 659,90');
 
-// Feature flag guard: all 6 real gates must default to false in .env.example.
+// Feature flag guard: all 7 real gates must default to false in .env.example.
 const envExample = fs.readFileSync(path.join(repoRoot, '.env.example'), 'utf8');
 for (const flag of [
   'BOOKING_PUBLIC_ENABLED=false',
@@ -175,7 +184,8 @@ for (const flag of [
   'INFINITEPAY_ENABLED=false',
   'GOOGLE_CALENDAR_ENABLED=false',
   'EXPIRATION_SWEEP_ENABLED=false',
-  'DELIVERY_EMAIL_ENABLED=false'
+  'DELIVERY_EMAIL_ENABLED=false',
+  'CORPORATE_LINKTREE_ENABLED=false'
 ]) {
   assert.ok(envExample.includes(flag), `.env.example must keep ${flag}`);
 }
