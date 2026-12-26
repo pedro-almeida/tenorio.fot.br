@@ -1,0 +1,180 @@
+/*
+[PT-BR]: Folha de estilos da tela de pré-reserva de teste Mistse (reserva.html) com paleta editorial quente, proporção áurea 61.8/38.2 e temas claro/escuro WCAG 2.1 AA.
+[EN-GB]: Stylesheet for the Mistse test-hold reservation screen (reserva.html) using the warm editorial palette, 61.8/38.2 golden ratio, and WCAG 2.1 AA light/dark themes.
+[AI-CTX]:
+@llm-context: Page-scoped stylesheet at assets/css/reserva.css loaded only by reserva.html.
+@llm-invariant: Zero horizontal overflow at 360/390/768/1440px, 16px form controls, visible :focus-visible, prefers-reduced-motion, and accessible contrast in both themes.
+@llm-design: Uses warm editorial tokens (#F7F4EF, #EDE7DD, #2C1F14, #594A3E, #8B5E3C, #6B462B, #D6CCC0) with Fibonacci spacing.
+*/
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("../fonts/ChakraPetch-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("../fonts/ChakraPetch-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #F7F4EF;
+  --surface: #EDE7DD;
+  --ink: #2C1F14;
+  --muted: #594A3E;
+  --accent: #8B5E3C;
+  --accent-dark: #6B462B;
+  --line: #D6CCC0;
+  --danger: #991B1B;
+  --success: #14532D;
+  --on-accent: #F7F4EF;
+  --font: "Chakra Petch", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sp1: 3px;
+  --sp2: 5px;
+  --sp3: 8px;
+  --sp4: 13px;
+  --sp5: 21px;
+  --sp6: 34px;
+  --sp7: 55px;
+  --sp8: 89px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.reserva-light) {
+    --bg: #1C140D;
+    --surface: #2C1F14;
+    --ink: #F7F4EF;
+    --muted: #D6CCC0;
+    --accent: #8B5E3C;
+    --accent-dark: #6B462B;
+    --line: #594A3E;
+    --danger: #F2B8B5;
+    --success: #B8DFBE;
+    --on-accent: #F7F4EF;
+    color-scheme: dark;
+  }
+}
+
+:root.reserva-dark {
+  --bg: #1C140D;
+  --surface: #2C1F14;
+  --ink: #F7F4EF;
+  --muted: #D6CCC0;
+  --accent: #8B5E3C;
+  --accent-dark: #6B462B;
+  --line: #594A3E;
+  --danger: #F2B8B5;
+  --success: #B8DFBE;
+  --on-accent: #F7F4EF;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 1rem; line-height: 1.55; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--accent-dark); outline-offset: 3px; }
+:root.reserva-dark :focus-visible { outline-color: #F7F4EF; }
+@media (prefers-color-scheme: dark) { :root:not(.reserva-light) :focus-visible { outline-color: #F7F4EF; } }
+
+.skip-link { position: absolute; left: -9999px; top: var(--sp3); z-index: 100; background: var(--ink); color: var(--bg); padding: var(--sp3) var(--sp5); font-weight: 700; text-decoration: none; }
+.skip-link:focus { left: var(--sp4); }
+
+.reserva-container { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: var(--sp4); }
+
+.reserva-header { border-bottom: 1px solid var(--line); background: var(--bg); }
+.reserva-header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp3) var(--sp5); padding-block: var(--sp3); }
+.reserva-brand { display: inline-flex; align-items: center; text-decoration: none; }
+.reserva-logo { width: min(190px, 52vw); height: auto; }
+.reserva-logo-dark { display: none; }
+:root.reserva-dark .reserva-logo-light { display: none; }
+:root.reserva-dark .reserva-logo-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.reserva-light) .reserva-logo-light { display: none; }
+  :root:not(.reserva-light) .reserva-logo-dark { display: block; }
+}
+
+.reserva-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp3); }
+.reserva-nav-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.reserva-nav-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.reserva-theme-btn { min-height: 44px; padding: var(--sp2) var(--sp4); border: 1px solid var(--ink); background: transparent; color: var(--ink); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.reserva-theme-btn:hover { background: var(--surface); }
+
+.reserva-main { padding-block: var(--sp5) var(--sp7); }
+.reserva-hero { max-width: 68ch; margin-bottom: var(--sp6); }
+.reserva-kicker { margin: 0 0 var(--sp2); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.reserva-hero h1 { margin: 0; font-size: clamp(2rem, 8vw, 3.2rem); line-height: 1.06; letter-spacing: -0.02em; }
+.reserva-tagline { margin: var(--sp3) 0 0; font-size: 1.12rem; font-weight: 700; color: var(--accent-dark); }
+:root.reserva-dark .reserva-tagline { color: var(--muted); }
+@media (prefers-color-scheme: dark) { :root:not(.reserva-light) .reserva-tagline { color: var(--muted); } }
+.reserva-lead { margin: var(--sp4) 0 0; color: var(--muted); }
+
+.reserva-test-banner { margin-top: var(--sp5); padding: var(--sp4) var(--sp5); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent-dark); color: var(--ink); font-size: 0.94rem; }
+
+.reserva-grid { display: grid; grid-template-columns: 1fr; gap: var(--sp5); align-items: start; }
+.reserva-panel, .reserva-card { padding: var(--sp5); background: var(--surface); border: 1px solid var(--line); }
+.reserva-section-title { margin: 0 0 var(--sp4); font-size: 1.25rem; line-height: 1.2; }
+
+.reserva-controls { display: grid; grid-template-columns: 1fr; gap: var(--sp4); margin-bottom: var(--sp4); }
+.reserva-field { display: flex; flex-direction: column; gap: var(--sp2); min-width: 0; }
+.reserva-field label { font-size: 0.84rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+.reserva-field select, .reserva-field input { width: 100%; max-width: 100%; min-width: 0; min-height: 48px; padding: var(--sp3) var(--sp4); font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--ink); border-radius: 0; }
+:root.reserva-dark .reserva-field select, :root.reserva-dark .reserva-field input { border-color: var(--muted); }
+@media (prefers-color-scheme: dark) { :root:not(.reserva-light) .reserva-field select, :root:not(.reserva-light) .reserva-field input { border-color: var(--muted); } }
+
+.reserva-status { margin: var(--sp3) 0; color: var(--muted); font-size: 0.95rem; font-weight: 700; }
+.reserva-error { margin: var(--sp3) 0; padding: var(--sp3) var(--sp4); border: 1px solid var(--danger); color: var(--danger); background: var(--bg); font-weight: 700; }
+
+.reserva-legend { display: flex; flex-wrap: wrap; gap: var(--sp4); margin: var(--sp3) 0 var(--sp4); font-size: 0.88rem; color: var(--muted); }
+.reserva-legend-item { display: inline-flex; align-items: center; gap: var(--sp2); }
+.reserva-dot { width: 13px; height: 13px; display: inline-block; border: 1px solid var(--ink); }
+.reserva-dot-free { background: var(--bg); }
+.reserva-dot-occupied { background: var(--muted); }
+
+.reserva-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp3); }
+.slot-btn { min-height: 55px; padding: var(--sp3); border: 1px solid var(--ink); background: var(--bg); color: var(--ink); font: inherit; font-size: 0.92rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp1); text-align: center; }
+.slot-btn:hover:not(:disabled) { border-color: var(--accent-dark); background: var(--surface); }
+.slot-btn.is-selected { background: var(--accent-dark); border-color: var(--accent-dark); color: var(--on-accent); }
+.slot-btn.is-occupied, .slot-btn:disabled { background: var(--line); border-color: var(--muted); color: var(--ink); cursor: not-allowed; opacity: 0.85; }
+.slot-state { font-size: 0.78rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.reserva-sidebar { display: grid; gap: var(--sp5); }
+.reserva-badge { display: inline-block; margin: 0 0 var(--sp3); padding: var(--sp1) var(--sp3); background: var(--ink); color: var(--bg); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.reserva-badge-active { background: var(--accent-dark); color: var(--on-accent); }
+
+.reserva-summary { display: grid; gap: var(--sp3); margin: 0 0 var(--sp5); }
+.reserva-summary dt { font-size: 0.76rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.reserva-summary dd { margin: var(--sp1) 0 0; font-weight: 700; overflow-wrap: anywhere; }
+
+.reserva-btn { width: 100%; min-height: 50px; padding: var(--sp3) var(--sp5); border: 2px solid var(--accent-dark); font: inherit; font-weight: 700; cursor: pointer; }
+.reserva-btn-primary { background: var(--accent-dark); color: var(--on-accent); }
+.reserva-btn-primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+.reserva-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.reserva-btn-secondary { background: transparent; color: var(--ink); border-color: var(--ink); }
+.reserva-btn-secondary:hover:not(:disabled) { background: var(--bg); }
+
+.reserva-hold-active { border: 2px solid var(--accent-dark); }
+.reserva-hold-title { margin: 0 0 var(--sp2); font-size: 1.08rem; }
+.reserva-hold-meta { margin: 0 0 var(--sp2); font-weight: 700; }
+.reserva-hold-note { margin: 0 0 var(--sp4); color: var(--muted); font-size: 0.9rem; }
+
+.reserva-footer { border-top: 1px solid var(--line); padding-block: var(--sp5); color: var(--muted); font-size: 0.9rem; }
+.reserva-footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp3); }
+.reserva-footer p { margin: 0; }
+
+@media (min-width: 681px) {
+  .reserva-container { padding-inline: var(--sp5); }
+  .reserva-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 961px) {
+  .reserva-grid { grid-template-columns: minmax(0, 61.8fr) minmax(0, 38.2fr); gap: var(--sp6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

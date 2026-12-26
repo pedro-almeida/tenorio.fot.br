@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Tela acessível de pré-reserva de teste (Mistse) da Tenório Fotografias para consultar horários livres/ocupados e criar/cancelar pré-reserva de teste com gates externos desligados.
+[EN-GB]: Accessible Mistse test-hold reservation screen for Tenório Fotografias to view free/occupied slots and create/cancel a test-only hold with all external gates OFF.
+[AI-CTX]:
+@llm-context: Standalone static preview reservation screen at reserva.html integrating with /api/mistse/*.
+@llm-invariant: Strictly test-only holds; zero real booking confirmation, contract, payment, calendar, email, or other-customer data; all 7 provider gates stay false.
+@llm-ui: Warm editorial palette, golden-ratio 61.8fr/38.2fr desktop split, coherent light/dark themes, WCAG 2.1 AA, zero innerHTML, zero window.location.href.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pré-reserva de teste — Tenório Fotografias</title>
+  <meta name="description" content="Prévia acessível para consultar horários livres e ocupados e criar uma pré-reserva de teste (sem confirmação real, contrato ou pagamento).">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261226-3">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261226-3">
+  <link rel="stylesheet" href="assets/css/reserva.css?v=20261226-3">
+</head>
+<body class="reserva-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="reserva-header">
+    <div class="reserva-container reserva-header-inner">
+      <a class="reserva-brand" href="index.html" aria-label="Tenório Fotografias — Voltar ao início">
+        <img class="reserva-logo reserva-logo-light" src="assets/img/logo-tenorio-fotografias.svg" alt="Tenório Fotografias" width="1032" height="328" decoding="async">
+        <img class="reserva-logo reserva-logo-dark" src="assets/img/logo-tenorio-fotografias-branco.svg" alt="Tenório Fotografias" width="1032" height="328" decoding="async">
+      </a>
+      <nav class="reserva-nav" aria-label="Navegação da pré-reserva">
+        <a class="reserva-nav-link" href="index.html">Site principal</a>
+        <button class="reserva-theme-btn" id="btn-tema" type="button" aria-pressed="false">Tema escuro</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo" class="reserva-main">
+    <div class="reserva-container">
+      <section class="reserva-hero" aria-labelledby="reserva-titulo">
+        <p class="reserva-kicker">Mistse · Prévia operacional</p>
+        <h1 id="reserva-titulo">Pré-reserva de teste</h1>
+        <p class="reserva-tagline">O que o olho esquece, a luz guarda.</p>
+        <p class="reserva-lead">
+          Escolha um espaço ou serviço, selecione uma data e veja apenas se cada horário está <strong>livre</strong> ou <strong>ocupado</strong>. Nenhuma informação de outras pessoas é exibida.
+        </p>
+        <div class="reserva-test-banner" role="note" aria-label="Aviso de modo somente teste">
+          <strong>Somente teste / prévia:</strong> esta tela cria apenas um bloqueio temporário de teste. Não gera confirmação real, contrato, pagamento, evento na agenda nem envio de mensagem ou e-mail. Todas as integrações externas permanecem desativadas.
+        </div>
+      </section>
+
+      <div class="reserva-grid">
+        <section class="reserva-panel" aria-labelledby="slots-titulo">
+          <h2 id="slots-titulo" class="reserva-section-title">1. Escolha o espaço, a data e o horário</h2>
+
+          <div class="reserva-controls">
+            <div class="reserva-field">
+              <label for="reserva-recurso">Recurso ou serviço</label>
+              <select id="reserva-recurso" name="resource_id" required>
+                <option value="">Carregando opções...</option>
+              </select>
+            </div>
+            <div class="reserva-field">
+              <label for="reserva-data">Data</label>
+              <input id="reserva-data" name="date" type="date" required>
+            </div>
+          </div>
+
+          <p class="reserva-status" id="reserva-status" role="status" aria-live="polite">
+            Carregando recursos disponíveis...
+          </p>
+          <p class="reserva-error" id="reserva-erro" role="alert" aria-live="assertive" hidden></p>
+
+          <div class="reserva-legend" aria-hidden="true">
+            <span class="reserva-legend-item"><span class="reserva-dot reserva-dot-free"></span>Livre</span>
+            <span class="reserva-legend-item"><span class="reserva-dot reserva-dot-occupied"></span>Ocupado</span>
+          </div>
+
+          <div class="reserva-slots" id="reserva-slots" role="group" aria-label="Horários do dia selecionado"></div>
+        </section>
+
+        <aside class="reserva-sidebar" aria-labelledby="resumo-titulo">
+          <div class="reserva-card">
+            <p class="reserva-badge">Somente teste</p>
+            <h2 id="resumo-titulo" class="reserva-section-title">2. Pré-reserva de teste</h2>
+
+            <dl class="reserva-summary" id="reserva-selecao">
+              <div>
+                <dt>Recurso</dt>
+                <dd id="resumo-recurso">Selecione um recurso</dd>
+              </div>
+              <div>
+                <dt>Data</dt>
+                <dd id="resumo-data">—</dd>
+              </div>
+              <div>
+                <dt>Horário selecionado</dt>
+                <dd id="resumo-horario">Nenhum horário livre selecionado</dd>
+              </div>
+              <div>
+                <dt>Modo</dt>
+                <dd>Prévia local (gates externos desligados)</dd>
+              </div>
+            </dl>
+
+            <button class="reserva-btn reserva-btn-primary" id="btn-criar-hold" type="button" disabled>
+              Criar pré-reserva de teste
+            </button>
+          </div>
+
+          <div class="reserva-card reserva-hold-active" id="reserva-hold-ativo" role="status" aria-live="polite" hidden>
+            <p class="reserva-badge reserva-badge-active">Pré-reserva de teste ativa</p>
+            <h3 class="reserva-hold-title">Horário reservado apenas para teste</h3>
+            <p class="reserva-hold-meta" id="hold-resumo-texto"></p>
+            <p class="reserva-hold-note" id="hold-aviso-texto">
+              Sem confirmação real, contrato, pagamento, agenda ou envio de mensagem.
+            </p>
+            <button class="reserva-btn reserva-btn-secondary" id="btn-cancelar-hold" type="button">
+              Cancelar pré-reserva de teste
+            </button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="reserva-footer">
+    <div class="reserva-container reserva-footer-inner">
+      <p><strong>Tenório Fotografias</strong> — O que o olho esquece, a luz guarda.</p>
+      <p>Prévia Mistse (somente teste · zero dados de terceiros exibidos).</p>
+    </div>
+  </footer>
+
+  <script src="assets/js/reserva.js?v=20261226-3" defer></script>
+</body>
+</html>
