@@ -148,6 +148,23 @@ pub fn authorize_finance_role(role: Role, method: &Method) -> Result<(), ApiErro
     }
 }
 
+pub fn authorize_jobs_role(role: Role, method: &Method) -> Result<(), ApiError> {
+    match *method {
+        Method::GET | Method::HEAD | Method::OPTIONS => match role {
+            Role::Owner | Role::Member | Role::Viewer => Ok(()),
+        },
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE => match role {
+            Role::Owner | Role::Member => Ok(()),
+            Role::Viewer => Err(ApiError::Forbidden(
+                "owner or member role required for svitanok job mutations".to_string(),
+            )),
+        },
+        _ => Err(ApiError::Forbidden(
+            "unsupported HTTP method for svitanok job route".to_string(),
+        )),
+    }
+}
+
 pub async fn require_auth_and_rbac(
     State(state): State<AppState>,
     mut req: Request,
@@ -227,6 +244,8 @@ pub async fn require_auth_and_rbac(
         }
     } else if path.starts_with("/api/v1/finance") {
         authorize_finance_role(user.role, &method)?;
+    } else if path.starts_with("/api/v1/jobs") {
+        authorize_jobs_role(user.role, &method)?;
     } else if !is_auth_self_route && !is_safe_method && user.role == Role::Viewer {
         return Err(ApiError::Forbidden("viewer role is read-only".to_string()));
     }

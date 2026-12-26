@@ -544,9 +544,11 @@ mod tests {
                 username: "syn-user".to_string(),
                 role,
                 active,
+                second_factor_enabled: false,
                 created_at: now,
                 updated_at: now,
             },
+            second_factor_verified: false,
         };
 
         assert!(require_finance_read(&make_session(Role::Viewer, true)).is_ok());
