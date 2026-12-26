@@ -342,9 +342,27 @@ impl FinanceStore for PgFinanceStore {
 
         let mut db_tx = self.pool.begin().await?;
 
+        // Lookup account_id first so we always lock finance_accounts BEFORE finance_transactions,
+        // matching create_transaction and reconcile_account and preventing AB-BA deadlocks.
+        let target_account_id: Uuid = sqlx::query_scalar(
+            "SELECT account_id FROM finance_transactions WHERE transaction_id = $1",
+        )
+        .bind(transaction_id)
+        .fetch_optional(&mut *db_tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound(format!("transaction '{transaction_id}' not found")))?;
+
+        let acct_row = sqlx::query(
+            "SELECT last_reconciled_on FROM finance_accounts WHERE account_id = $1 FOR UPDATE",
+        )
+        .bind(target_account_id)
+        .fetch_one(&mut *db_tx)
+        .await?;
+        let last_reconciled_on: Option<NaiveDate> = acct_row.try_get("last_reconciled_on")?;
+
         let existing = sqlx::query(
             r#"
-            SELECT account_id, occurred_on, reconciliation_status, cleared_at
+            SELECT occurred_on, reconciliation_status, cleared_at
             FROM finance_transactions
             WHERE transaction_id = $1
             FOR UPDATE
@@ -355,7 +373,6 @@ impl FinanceStore for PgFinanceStore {
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("transaction '{transaction_id}' not found")))?;
 
-        let account_id: Uuid = existing.try_get("account_id")?;
         let occurred_on: NaiveDate = existing.try_get("occurred_on")?;
         let raw_status: String = existing.try_get("reconciliation_status")?;
         let current_status =
@@ -368,13 +385,6 @@ impl FinanceStore for PgFinanceStore {
             ));
         }
 
-        let acct_row = sqlx::query(
-            "SELECT last_reconciled_on FROM finance_accounts WHERE account_id = $1 FOR UPDATE",
-        )
-        .bind(account_id)
-        .fetch_one(&mut *db_tx)
-        .await?;
-        let last_reconciled_on: Option<NaiveDate> = acct_row.try_get("last_reconciled_on")?;
         if let Some(closed_through) = last_reconciled_on {
             if occurred_on <= closed_through {
                 return Err(ApiError::Conflict(format!(
@@ -585,10 +595,11 @@ impl FinanceStore for PgFinanceStore {
         let _ = parse_year_month(&req.month)?;
         validate_budget_limit(req.limit_cents)?;
 
+        let mut db_tx = self.pool.begin().await?;
         let category_row =
-            sqlx::query("SELECT kind FROM finance_categories WHERE category_id = $1")
+            sqlx::query("SELECT kind FROM finance_categories WHERE category_id = $1 FOR SHARE")
                 .bind(req.category_id)
-                .fetch_optional(&self.pool)
+                .fetch_optional(&mut *db_tx)
                 .await?
                 .ok_or_else(|| {
                     ApiError::NotFound(format!("category '{}' not found", req.category_id))
@@ -620,9 +631,11 @@ impl FinanceStore for PgFinanceStore {
         .bind(req.category_id)
         .bind(req.limit_cents)
         .bind(now)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *db_tx)
         .await?;
-        map_budget_row(&row)
+        let budget = map_budget_row(&row)?;
+        db_tx.commit().await?;
+        Ok(budget)
     }
 
     async fn list_budgets(&self, month: &str) -> Result<Vec<MonthlyBudget>, ApiError> {
@@ -643,9 +656,57 @@ impl FinanceStore for PgFinanceStore {
 
     async fn get_monthly_report(&self, month: &str) -> Result<MonthlyReport, ApiError> {
         let (start, end_exclusive) = parse_year_month(month)?;
-        let accounts = self.list_accounts().await?;
-        let categories = self.list_categories().await?;
-        let budgets = self.list_budgets(month).await?;
+        // Run all four report queries inside a single REPEATABLE READ READ ONLY snapshot
+        // so concurrent ledger entries or reconciliations cannot tear the conservation balance.
+        let mut db_tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
+
+        let acct_rows = sqlx::query(
+            r#"
+            SELECT account_id, name, account_type, currency, initial_balance_cents,
+                   reconciled_balance_cents, last_reconciled_on, last_reconciled_at, created_at
+            FROM finance_accounts
+            ORDER BY name ASC, account_id ASC
+            "#,
+        )
+        .fetch_all(&mut *db_tx)
+        .await?;
+        let accounts: Vec<Account> = acct_rows
+            .iter()
+            .map(map_account_row)
+            .collect::<Result<_, _>>()?;
+
+        let cat_rows = sqlx::query(
+            r#"
+            SELECT category_id, name, kind, created_at
+            FROM finance_categories
+            ORDER BY kind ASC, name ASC, category_id ASC
+            "#,
+        )
+        .fetch_all(&mut *db_tx)
+        .await?;
+        let categories: Vec<Category> = cat_rows
+            .iter()
+            .map(map_category_row)
+            .collect::<Result<_, _>>()?;
+
+        let budget_rows = sqlx::query(
+            r#"
+            SELECT budget_id, month, category_id, limit_cents, created_at, updated_at
+            FROM finance_monthly_budgets
+            WHERE month = $1
+            ORDER BY category_id ASC
+            "#,
+        )
+        .bind(month)
+        .fetch_all(&mut *db_tx)
+        .await?;
+        let budgets: Vec<MonthlyBudget> = budget_rows
+            .iter()
+            .map(map_budget_row)
+            .collect::<Result<_, _>>()?;
 
         let tx_rows = sqlx::query(
             r#"
@@ -658,12 +719,14 @@ impl FinanceStore for PgFinanceStore {
             "#,
         )
         .bind(end_exclusive)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *db_tx)
         .await?;
         let transactions: Vec<Transaction> = tx_rows
             .iter()
             .map(map_transaction_row)
             .collect::<Result<_, _>>()?;
+
+        db_tx.commit().await?;
 
         try_build_monthly_report(
             month,

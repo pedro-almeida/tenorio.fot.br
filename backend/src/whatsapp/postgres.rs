@@ -108,9 +108,11 @@ impl WhatsAppStore for PgWhatsAppStore {
         &self,
         parsed: &ParsedInboundMessage,
     ) -> Result<IngestMessageOutcome, ApiError> {
+        let mut tx = self.pool.begin().await?;
+
         let existing_msg = sqlx::query("SELECT * FROM whatsapp_messages WHERE wamid = $1")
             .bind(&parsed.wamid)
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await?;
 
         if let Some(msg_row) = existing_msg {
@@ -118,8 +120,9 @@ impl WhatsAppStore for PgWhatsAppStore {
             let conv_row =
                 sqlx::query("SELECT * FROM whatsapp_conversations WHERE conversation_id = $1")
                     .bind(message.conversation_id)
-                    .fetch_one(&self.pool)
+                    .fetch_one(&mut *tx)
                     .await?;
+            tx.commit().await?;
             return Ok(IngestMessageOutcome {
                 conversation: map_conversation(&conv_row),
                 message,
@@ -154,7 +157,7 @@ impl WhatsAppStore for PgWhatsAppStore {
         .bind(&parsed.waba_id)
         .bind(parsed.provider_timestamp)
         .bind(now)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
         let conversation = map_conversation(&conv_row);
 
@@ -178,12 +181,12 @@ impl WhatsAppStore for PgWhatsAppStore {
         .bind(&parsed.metadata_json)
         .bind(parsed.provider_timestamp)
         .bind(now)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
 
         let (message, is_duplicate) = match inserted {
             Some(row) => {
-                let _ = sqlx::query(
+                sqlx::query(
                     r#"
                     INSERT INTO whatsapp_webhook_events (event_id, event_key, event_kind, wamid, received_at)
                     VALUES ($1, $2, 'message', $3, $4)
@@ -194,19 +197,20 @@ impl WhatsAppStore for PgWhatsAppStore {
                 .bind(format!("msg:{}", parsed.wamid))
                 .bind(&parsed.wamid)
                 .bind(now)
-                .execute(&self.pool)
+                .execute(&mut *tx)
                 .await?;
                 (map_message(&row), false)
             }
             None => {
                 let row = sqlx::query("SELECT * FROM whatsapp_messages WHERE wamid = $1")
                     .bind(&parsed.wamid)
-                    .fetch_one(&self.pool)
+                    .fetch_one(&mut *tx)
                     .await?;
                 (map_message(&row), true)
             }
         };
 
+        tx.commit().await?;
         Ok(IngestMessageOutcome {
             conversation,
             message,
@@ -215,6 +219,7 @@ impl WhatsAppStore for PgWhatsAppStore {
     }
 
     async fn apply_status_update(&self, update: &ParsedStatusUpdate) -> Result<bool, ApiError> {
+        let mut tx = self.pool.begin().await?;
         let event_key = format!(
             "status:{}:{}:{}",
             update.wamid,
@@ -232,30 +237,34 @@ impl WhatsAppStore for PgWhatsAppStore {
         .bind(&event_key)
         .bind(&update.wamid)
         .bind(update.status.as_str())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
         if res.rows_affected() == 0 {
+            tx.commit().await?;
             return Ok(false);
         }
 
-        let row = sqlx::query("SELECT status FROM whatsapp_messages WHERE wamid = $1")
+        let row = sqlx::query("SELECT status FROM whatsapp_messages WHERE wamid = $1 FOR UPDATE")
             .bind(&update.wamid)
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await?;
         let Some(row) = row else {
+            tx.commit().await?;
             return Ok(false);
         };
         let current = MessageStatus::parse(row.get::<String, _>("status").as_str())
             .unwrap_or(MessageStatus::Received);
         if !current.can_transition_to(update.status) {
+            tx.commit().await?;
             return Ok(false);
         }
 
         sqlx::query("UPDATE whatsapp_messages SET status = $1 WHERE wamid = $2")
             .bind(update.status.as_str())
             .bind(&update.wamid)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         Ok(true)
     }
 
@@ -391,10 +400,14 @@ impl WhatsAppStore for PgWhatsAppStore {
         edited_text: Option<String>,
         actor: &str,
     ) -> Result<WhatsAppAiDraft, ApiError> {
-        let existing = self
-            .get_draft(draft_id)
-            .await?
-            .ok_or_else(|| ApiError::NotFound("whatsapp ai draft not found".to_string()))?;
+        let mut tx = self.pool.begin().await?;
+        let existing_row =
+            sqlx::query("SELECT * FROM whatsapp_ai_drafts WHERE draft_id = $1 FOR UPDATE")
+                .bind(draft_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or_else(|| ApiError::NotFound("whatsapp ai draft not found".to_string()))?;
+        let existing = map_draft(&existing_row);
         if existing.status != DraftStatus::PendingApproval {
             return Err(ApiError::Conflict(
                 "draft has already been decided".to_string(),
@@ -416,7 +429,7 @@ impl WhatsAppStore for PgWhatsAppStore {
             r#"
             UPDATE whatsapp_ai_drafts
             SET status = $1, draft_text = $2, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW()
-            WHERE draft_id = $4
+            WHERE draft_id = $4 AND status = 'pending_approval'
             RETURNING *
             "#,
         )
@@ -424,9 +437,11 @@ impl WhatsAppStore for PgWhatsAppStore {
         .bind(&next_text)
         .bind(actor)
         .bind(draft_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
-        Ok(map_draft(&row))
+        let updated = map_draft(&row);
+        tx.commit().await?;
+        Ok(updated)
     }
 
     async fn enqueue_outbox_idempotent(
@@ -451,7 +466,7 @@ impl WhatsAppStore for PgWhatsAppStore {
         .bind(input.payload_kind.as_str())
         .bind(&input.template_name)
         .bind(&input.payload_json)
-        .bind(input.max_attempts)
+        .bind(input.max_attempts.clamp(1, 10))
         .fetch_optional(&self.pool)
         .await?;
 
@@ -484,6 +499,7 @@ impl WhatsAppStore for PgWhatsAppStore {
             SELECT * FROM whatsapp_outbox
             WHERE status IN ('queued', 'failed') AND attempts < max_attempts
             ORDER BY created_at ASC
+            LIMIT 100
             "#,
         )
         .fetch_all(&self.pool)
@@ -552,13 +568,14 @@ impl WhatsAppStore for PgWhatsAppStore {
     ) -> Result<WhatsAppMessage, ApiError> {
         let msg_id = Uuid::new_v4();
         let now: DateTime<Utc> = Utc::now();
-        let row = sqlx::query(
+        let inserted = sqlx::query(
             r#"
             INSERT INTO whatsapp_messages (
                 message_id, conversation_id, wamid, direction, message_type,
                 body_text, metadata_json, status, provider_timestamp, created_at
             )
             VALUES ($1, $2, $3, 'outbound', $4, $5, $6, 'sent', $7, $7)
+            ON CONFLICT (wamid) DO NOTHING
             RETURNING *
             "#,
         )
@@ -569,9 +586,17 @@ impl WhatsAppStore for PgWhatsAppStore {
         .bind(body_text)
         .bind(metadata_json)
         .bind(now)
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(map_message(&row))
+
+        if let Some(row) = inserted {
+            return Ok(map_message(&row));
+        }
+        let existing = sqlx::query("SELECT * FROM whatsapp_messages WHERE wamid = $1")
+            .bind(wamid)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(map_message(&existing))
     }
 
     async fn append_audit(

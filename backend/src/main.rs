@@ -10,7 +10,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::postgres::PgPoolOptions;
 use tenorio_zorya_backend::ai::build_provider_from_env;
 use tenorio_zorya_backend::auth::middleware::LoginRateLimiter;
 use tenorio_zorya_backend::auth::models::AuthConfig;
@@ -19,6 +18,7 @@ use tenorio_zorya_backend::auth::store::bootstrap_owner_from_env;
 use tenorio_zorya_backend::booking::postgres::PgBookingStore;
 use tenorio_zorya_backend::catalog::models::CatalogConfig;
 use tenorio_zorya_backend::catalog::postgres::PgCatalogStore;
+use tenorio_zorya_backend::db::{connect_pg_pool, DbPoolConfig};
 use tenorio_zorya_backend::finance::postgres::PgFinanceStore;
 use tenorio_zorya_backend::inbound::postgres::PgInboundStore;
 use tenorio_zorya_backend::jobs::postgres::PgJobStore;
@@ -39,10 +39,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|_| "DATABASE_URL environment variable is required")?;
     let bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
 
-    let pool = PgPoolOptions::new()
-        .max_connections(5)
-        .connect(&database_url)
-        .await?;
+    let db_config = DbPoolConfig::from_env();
+    let pool = connect_pg_pool(&database_url, db_config).await?;
     let store = PgGalleryStore::new(pool.clone());
     store.migrate().await?;
 

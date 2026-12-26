@@ -134,6 +134,11 @@ pub fn validate_create_hold_request(
         .chars()
         .take(1_000)
         .collect::<String>();
+    if notes.chars().any(char::is_control) {
+        return Err(ApiError::BadRequest(
+            "notes must not contain control characters".to_string(),
+        ));
+    }
 
     let slot_start_at = req.slot_start_at;
     let slot_end_at = req
@@ -161,9 +166,9 @@ pub fn validate_create_hold_request(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(DEFAULT_TERMS_VERSION);
-    if terms_version.chars().count() > 64 {
+    if terms_version.chars().count() > 64 || terms_version.chars().any(char::is_control) {
         return Err(ApiError::BadRequest(
-            "terms_version must be at most 64 characters".to_string(),
+            "terms_version must be 1..=64 printable characters".to_string(),
         ));
     }
 

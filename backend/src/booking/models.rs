@@ -63,6 +63,7 @@ impl ReservationStatus {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateResourceRequest {
     pub name: String,
     pub resource_kind: ResourceKind,
@@ -85,6 +86,7 @@ pub struct BookableResource {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateAvailabilityWindowRequest {
     pub weekday: u8,
     pub start_time: NaiveTime,
@@ -102,6 +104,7 @@ pub struct AvailabilityWindow {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateReservationRequest {
     pub resource_id: Uuid,
     pub holder_id: String,
@@ -142,6 +145,7 @@ pub struct ListReservationsQuery {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BookingAiSuggestionRequest {
     #[serde(default)]
     pub resource_id: Option<Uuid>,
