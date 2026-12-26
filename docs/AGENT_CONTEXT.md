@@ -62,5 +62,11 @@ node scripts/test-graphify-local.mjs
   - `assets/css/a11y-panel.css` & `assets/js/a11y-panel.js`: warm palette values, `prefers-color-scheme: dark` respected when no stored pref exists, explicit `.a11y-dark`/`.a11y-light` toggle, click-gated VLibras preserved.
   - `assets/js/main.js`: added `attachImageFallbacks(root)` for broken/missing images (safe DOM, zero `innerHTML`).
   - Asset cache-busting stamp bumped to `?v=20261226-1` via `scripts/stamp-assets.mjs` (`painel.html` restored untouched).
-- **Manual pendencies:** merge decision, enabling any of the 7 OFF gate flags, legal review, final privacy/terms texts, `IMG_0111.jpg`.
+- **Phase 2 (Security, PII Remediation, Contrast & 35-Item Audit):**
+  - Removed hardcoded phone/WhatsApp links from `index.html` and `assets/js/main.js`; `#form-orcamento` now falls back safely to a formatted on-page summary + clipboard copy with `pt-BR` feedback. Updated `scripts/test-site-catalog.mjs` to generic pattern assertions.
+  - Added baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`) in `backend/src/routes.rs` with regression assertions in `backend/tests/catalog_acceptance.rs`.
+  - Replaced remaining cold hex colors in `assets/css/style.css` with warm palette tokens and fixed dark-mode `--danger`, `--success`, `:focus-visible`, and input border contrast in `assets/css/style.css` and `assets/css/a11y-panel.css`.
+  - Asset stamp bumped to `?v=20261226-2` (`painel.html` restored untouched).
+  - Updated `docs/checklist-lancamento.md` (all 35 items audited; literal CNPJ/phone strings scrubbed; `OFL.txt`, offline `cargo-audit`/`cargo-deny`/`cargo-license`, DPAs, Marco Civil log policy, and legal review documented).
+- **Manual pendencies:** merge decision, enabling any of the 7 OFF gate flags, legal review, final privacy/terms texts, public CNPJ/WhatsApp visibility decision, `IMG_0111.jpg`.
 
