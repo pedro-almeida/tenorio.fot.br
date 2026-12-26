@@ -41,7 +41,7 @@ pub struct BusyWindow {
 
 impl BusyWindow {
     pub fn overlaps(&self, slot_start_at: DateTime<Utc>, slot_end_at: DateTime<Utc>) -> bool {
-        self.start_at < slot_end_at && self.end_at > slot_start_at
+        crate::booking::store::slots_overlap(self.start_at, self.end_at, slot_start_at, slot_end_at)
     }
 }
 
@@ -220,6 +220,7 @@ pub struct MockCalendarProvider {
     created_events: Mutex<HashMap<String, CreateCalendarEventRequest>>,
     event_create_calls: Mutex<usize>,
     known_booking_ids: Mutex<HashSet<Uuid>>,
+    fail_next_create: Mutex<bool>,
 }
 
 impl MockCalendarProvider {
@@ -228,6 +229,14 @@ impl MockCalendarProvider {
             enabled,
             ..Default::default()
         }
+    }
+
+    pub fn set_fail_next_create(&self, should_fail: bool) {
+        let mut guard = self
+            .fail_next_create
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = should_fail;
     }
 
     pub fn add_busy_window(
@@ -335,6 +344,18 @@ impl CalendarProvider for MockCalendarProvider {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
             *calls += 1;
+        }
+        {
+            let mut fail_guard = self
+                .fail_next_create
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if *fail_guard {
+                *fail_guard = false;
+                return Err(ProviderError::Upstream(
+                    "synthetic calendar event creation failure".to_string(),
+                ));
+            }
         }
         let mut events = self
             .created_events

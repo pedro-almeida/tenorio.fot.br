@@ -700,3 +700,282 @@ async fn t11_delivery_log_dual_guarantee_mock_email_and_all_six_flags_off() {
     assert_eq!(log.entries.len(), 4);
     assert_eq!(mock.recorded_requests().await.len(), 3);
 }
+
+#[test]
+fn t12_autentique_bridge_renders_minor_guardian_and_adult_contracts_without_pii() {
+    use tenorio_zorya_backend::public_booking::providers::autentique::render_contract_html;
+    use tenorio_zorya_backend::public_booking::providers::{
+        ContractCreationRequest, ContractSigner, SignerRole,
+    };
+
+    let minor_req = ContractCreationRequest {
+        booking_id: Uuid::new_v4(),
+        order_nsu: "tenorio-completo-syn-minor".to_string(),
+        package_code: PackageCode::Completo,
+        treated_photos: 35,
+        catalog_pix_cents: 44_990,
+        catalog_card_cents: 49_990,
+        expected_deposit_cents: 24_995,
+        extra_photo_cents: 1_000,
+        service_kind: "Ensaio externo".to_string(),
+        slot_city: "Juazeiro do Norte, CE".to_string(),
+        slot_start_at: Utc.with_ymd_and_hms(2027, 3, 10, 14, 0, 0).unwrap(),
+        slot_end_at: Utc.with_ymd_and_hms(2027, 3, 10, 16, 0, 0).unwrap(),
+        hold_expires_at: Utc.with_ymd_and_hms(2026, 12, 24, 12, 0, 0).unwrap(),
+        is_minor: true,
+        image_use_consent: ImageUseConsent::No,
+        image_use_consent_at: fixed_now(),
+        signers: vec![
+            ContractSigner {
+                role: SignerRole::LegalGuardian,
+                name: "Responsavel Legal Sintetico".to_string(),
+                cpf: "44455566677".to_string(),
+                email: Some("guardiao.sintetico@example.invalid".to_string()),
+                phone: Some("88988112233".to_string()),
+                relationship: Some("mae".to_string()),
+            },
+            ContractSigner {
+                role: SignerRole::Client,
+                name: "Menor Sintetico".to_string(),
+                cpf: "11122233344".to_string(),
+                email: Some("menor.sintetico@example.invalid".to_string()),
+                phone: Some("88999001122".to_string()),
+                relationship: None,
+            },
+        ],
+    };
+
+    let html = render_contract_html(&minor_req);
+    assert!(html.contains("Responsável legal signatário(a) por menor de 18 anos (mae)"));
+    assert!(html.contains("Responsavel Legal Sintetico"));
+    assert!(html.contains("representando o(a) menor fotografado(a) Menor Sintetico"));
+    assert!(
+        !html.contains("Contratante responsável principal"),
+        "minor booking must not label the minor as lead contracting party"
+    );
+    assert!(html.contains("[ ] SIM") && html.contains("[X] NÃO"));
+    assert!(html.contains("Comarca de Juazeiro do Norte, CE"));
+    assert!(!html.contains("Fortaleza"));
+    for raw_pii in [
+        "44455566677",
+        "11122233344",
+        "guardiao.sintetico@example.invalid",
+        "menor.sintetico@example.invalid",
+        "88988112233",
+        "88999001122",
+    ] {
+        assert!(
+            !html.contains(raw_pii),
+            "raw PII '{raw_pii}' must not appear in rendered contract HTML"
+        );
+    }
+
+    let adult_req = ContractCreationRequest {
+        is_minor: false,
+        image_use_consent: ImageUseConsent::Yes,
+        signers: vec![ContractSigner {
+            role: SignerRole::Client,
+            name: "Cliente Adulto Sintetico".to_string(),
+            cpf: "22233344455".to_string(),
+            email: Some("adulto@example.invalid".to_string()),
+            phone: Some("88977665544".to_string()),
+            relationship: None,
+        }],
+        ..minor_req
+    };
+    let adult_html = render_contract_html(&adult_req);
+    assert!(adult_html.contains("Contratante responsável principal"));
+    assert!(adult_html.contains("Cliente Adulto Sintetico"));
+    assert!(adult_html.contains("[X] SIM") && adult_html.contains("[ ] NÃO"));
+    assert!(!adult_html.contains("22233344455"));
+}
+
+#[tokio::test]
+async fn t13_pricing_single_source_of_truth_discount_deposit_and_signer_guards() {
+    use tenorio_zorya_backend::catalog::store::{CatalogStore, InMemoryCatalogStore};
+    use tenorio_zorya_backend::public_booking::models::resolve_package_pricing;
+
+    let catalog = InMemoryCatalogStore::new()
+        .get_public_catalog()
+        .await
+        .expect("public catalog");
+
+    for code in [
+        PackageCode::Essencial,
+        PackageCode::Completo,
+        PackageCode::Premium,
+    ] {
+        let spec = package_spec(code);
+        let fallback = code.authoritative_fallback_pricing();
+        let from_catalog = resolve_package_pricing(code, Some(&catalog));
+
+        assert_eq!(fallback.treated_photos, spec.base_photos);
+        assert_eq!(fallback.pix_cents, spec.base_pix_cents);
+        assert_eq!(fallback.card_cents, spec.base_card_cents);
+        assert_eq!(fallback.extra_photo_cents, STANDALONE_EXTRA_PHOTO_CENTS);
+        assert_eq!(from_catalog.treated_photos, fallback.treated_photos);
+        assert_eq!(from_catalog.pix_cents, fallback.pix_cents);
+        assert_eq!(from_catalog.card_cents, fallback.card_cents);
+        assert_eq!(from_catalog.extra_photo_cents, fallback.extra_photo_cents);
+        assert_eq!(
+            from_catalog.expected_deposit_cents,
+            fallback.expected_deposit_cents
+        );
+    }
+
+    // Valid discount recalculates 50% deposit and remaining balance cleanly
+    let now = fixed_now();
+    let shoot_date = NaiveDate::from_ymd_opt(2027, 2, 15).unwrap();
+    let mut reg = DiscountCodeRegistry::new();
+    reg.register_rule(DiscountCodeRule {
+        code: "SYN10".to_string(),
+        kind: DiscountKind::PercentageTotal { bps: 1_000 },
+        max_uses: 5,
+        confirmed_uses: 0,
+        valid_from: now - chrono::Duration::days(1),
+        valid_until: now + chrono::Duration::days(5),
+        allowed_packages: vec![PackageCode::Completo],
+        allow_stacking: false,
+        active: true,
+    });
+    let people = vec![adult("Lead", 1995, true, false, Some(ImageUseConsent::Yes))];
+    let quote = compute_booking_quote(
+        &BookingQuoteInput {
+            package_code: PackageCode::Completo,
+            shoot_date,
+            requested_duration_minutes: 90,
+            distance_km: 10,
+            people: people.clone(),
+            is_group_shoot: false,
+            is_future_contract: true,
+            discount_codes: vec!["syn10".to_string()],
+        },
+        &mut reg,
+        now,
+    )
+    .expect("discounted quote");
+    assert_eq!(quote.original_total_cents, 44_990);
+    assert_eq!(quote.discount_cents, 4_499);
+    assert_eq!(quote.final_total_cents, 40_491);
+    assert_eq!(quote.deposit_50_percent_cents, 20_246); // half-up of 40_491
+    assert_eq!(quote.remaining_balance_cents, 20_245);
+    assert_eq!(
+        quote.deposit_50_percent_cents + quote.remaining_balance_cents,
+        quote.final_total_cents
+    );
+
+    let signers = resolve_dynamic_signers(&people, shoot_date).unwrap();
+    let html = render_dynamic_contract_html(&DynamicContractInput {
+        order_nsu: "SYNTH-DISC-01",
+        service_kind: "Ensaio externo",
+        shoot_location: "Juazeiro do Norte, CE",
+        schedule_label: "2027-02-15 15:00",
+        quote: &quote,
+        signers: &signers,
+        consent_timestamp_iso: Some("2026-12-23T12:00:00Z"),
+    });
+    assert!(html.contains("Desconto (SYN10)"));
+    assert!(html.contains("R$ 202,46"));
+
+    // Guard checks: non-positive duration, empty name, minor same CPF as guardian, guardian missing contact
+    assert!(compute_booking_quote(
+        &BookingQuoteInput {
+            package_code: PackageCode::Essencial,
+            shoot_date,
+            requested_duration_minutes: 0,
+            distance_km: 5,
+            people: people.clone(),
+            is_group_shoot: false,
+            is_future_contract: true,
+            discount_codes: vec![],
+        },
+        &mut reg,
+        now,
+    )
+    .is_err());
+
+    assert!(resolve_dynamic_signers(
+        &[adult("   ", 1995, true, false, Some(ImageUseConsent::Yes))],
+        shoot_date,
+    )
+    .is_err());
+
+    let mut minor_same_cpf = minor(
+        "Menor Igual",
+        NaiveDate::from_ymd_opt(2014, 1, 1).unwrap(),
+        Some(ImageUseConsent::No),
+    );
+    minor_same_cpf.document_id = "00000000002".to_string();
+    assert!(resolve_dynamic_signers(
+        &[
+            adult("Lead", 1990, true, false, Some(ImageUseConsent::Yes)),
+            minor_same_cpf,
+        ],
+        shoot_date,
+    )
+    .is_err());
+
+    let mut minor_no_contact = minor(
+        "Menor Sem Contato",
+        NaiveDate::from_ymd_opt(2014, 1, 1).unwrap(),
+        Some(ImageUseConsent::No),
+    );
+    if let Some(ref mut g) = minor_no_contact.guardian {
+        g.email = None;
+        g.phone = Some("   ".to_string());
+    }
+    assert!(resolve_dynamic_signers(
+        &[
+            adult("Lead", 1990, true, false, Some(ImageUseConsent::Yes)),
+            minor_no_contact,
+        ],
+        shoot_date,
+    )
+    .is_err());
+}
+
+#[test]
+fn t14_debug_redaction_on_ruleset_and_delivery_types() {
+    use tenorio_zorya_backend::public_booking::delivery_email::DeliveryEmailRequest;
+
+    let shoot_date = NaiveDate::from_ymd_opt(2027, 2, 15).unwrap();
+    let lead = adult(
+        "Pessoa Secreta Sintetica",
+        1992,
+        true,
+        false,
+        Some(ImageUseConsent::Yes),
+    );
+    let m = minor(
+        "Crianca Secreta Sintetica",
+        NaiveDate::from_ymd_opt(2015, 3, 10).unwrap(),
+        Some(ImageUseConsent::No),
+    );
+    let signers = resolve_dynamic_signers(&[lead.clone(), m.clone()], shoot_date).unwrap();
+    let email_req = DeliveryEmailRequest {
+        booking_id: Uuid::new_v4(),
+        order_nsu: "SYNTH-DBG-01".to_string(),
+        kind: DeliveryEmailKind::FinalPhotos,
+        delivery_url: "https://private-drive.example.invalid/token/secret-link".to_string(),
+    };
+
+    let debug_blob = format!("{lead:?}\n{m:?}\n{signers:?}\n{email_req:?}");
+    for forbidden in [
+        "Pessoa Secreta Sintetica",
+        "Crianca Secreta Sintetica",
+        "Responsavel Sintetico",
+        "00000000000",
+        "00000000001",
+        "00000000002",
+        "synthetic@example.invalid",
+        "guardian@example.invalid",
+        "88900000000",
+        "88900000001",
+        "secret-link",
+    ] {
+        assert!(
+            !debug_blob.contains(forbidden),
+            "sensitive token '{forbidden}' leaked into Debug output"
+        );
+    }
+}

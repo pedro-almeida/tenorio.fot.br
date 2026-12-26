@@ -61,6 +61,20 @@ pub fn normalize_non_empty(value: &str, field: &str) -> Result<String, ApiError>
     Ok(trimmed.to_string())
 }
 
+pub fn normalize_non_empty_bounded(
+    value: &str,
+    field: &str,
+    max_chars: usize,
+) -> Result<String, ApiError> {
+    let trimmed = normalize_non_empty(value, field)?;
+    if trimmed.chars().count() > max_chars {
+        return Err(ApiError::BadRequest(format!(
+            "{field} must be at most {max_chars} characters"
+        )));
+    }
+    Ok(trimmed)
+}
+
 pub fn validate_capacity(capacity: Option<i32>) -> Result<i32, ApiError> {
     let value = capacity.unwrap_or(1);
     if value < 1 {

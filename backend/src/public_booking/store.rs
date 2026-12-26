@@ -15,7 +15,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use crate::booking::store::slots_overlap;
+use crate::booking::store::{normalize_non_empty_bounded, slots_overlap};
 use crate::error::ApiError;
 use crate::public_booking::models::{
     derive_booking_status, is_minor_on, normalize_cpf_11, validate_email_syntax,
@@ -257,16 +257,7 @@ pub fn validate_create_hold_request(
 }
 
 fn normalize_text(raw: &str, field: &str, max_chars: usize) -> Result<String, ApiError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(format!("{field} must not be empty")));
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest(format!(
-            "{field} must be at most {max_chars} characters"
-        )));
-    }
-    Ok(trimmed.to_string())
+    normalize_non_empty_bounded(raw, field, max_chars)
 }
 
 pub fn generate_order_nsu(booking_id: Uuid, package_code: PackageCode) -> String {
@@ -385,6 +376,12 @@ pub trait PublicBookingStore: Send + Sync {
         &self,
         booking_id: Uuid,
         reason: &str,
+        now: DateTime<Utc>,
+    ) -> Result<PublicBookingRecord, ApiError>;
+
+    async fn record_calendar_sync_error(
+        &self,
+        booking_id: Uuid,
         now: DateTime<Utc>,
     ) -> Result<PublicBookingRecord, ApiError>;
 }
@@ -642,26 +639,7 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
                 .bookings
                 .get_mut(&booking_id)
                 .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
-            if booking.autentique_document_id.is_none() {
-                booking.autentique_document_id = Some(document_id.to_string());
-                booking.autentique_signature_url = signature_url.map(str::to_string);
-                if booking.contract_status == ContractStatus::NotCreated
-                    || booking.contract_status == ContractStatus::Error
-                {
-                    booking.contract_status = ContractStatus::Pending;
-                }
-                let derived = derive_booking_status(
-                    booking.booking_status,
-                    booking.contract_status,
-                    booking.payment_status,
-                    now >= booking.hold_expires_at,
-                );
-                booking.booking_status = derived.booking_status;
-                if let Some(reason) = derived.alert_reason {
-                    booking.manual_review_reason = Some(reason.to_string());
-                }
-                booking.updated_at = now;
-            }
+            apply_contract_created_fields(booking, document_id, signature_url, now);
             booking.clone()
         };
 
@@ -778,19 +756,7 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
                 .bookings
                 .get_mut(&booking_id)
                 .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
-            if booking.infinitepay_checkout_url.is_none() {
-                booking.infinitepay_checkout_url = Some(checkout_url.to_string());
-                if let Some(s) = slug {
-                    booking.infinitepay_slug = Some(s.to_string());
-                }
-                if matches!(
-                    booking.payment_status,
-                    PaymentStatus::NotCreated | PaymentStatus::Failed
-                ) {
-                    booking.payment_status = PaymentStatus::Pending;
-                }
-                booking.updated_at = now;
-            }
+            apply_checkout_created_fields(booking, checkout_url, slug, now);
             booking.clone()
         };
 
@@ -874,49 +840,9 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
                 .bookings
                 .get_mut(&booking_id)
                 .ok_or_else(|| ApiError::Internal("matched booking missing".to_string()))?;
-
-            // Do not regress `signed` back to `pending`/`expired` on out-of-order events.
-            let next_contract_status = match (booking.contract_status, target_status) {
-                (ContractStatus::Signed, ContractStatus::Refused) => ContractStatus::Refused,
-                (ContractStatus::Signed, _) => ContractStatus::Signed,
-                (_, next) => next,
-            };
-
-            let newly_signed = booking.contract_status != ContractStatus::Signed
-                && next_contract_status == ContractStatus::Signed;
-            booking.contract_status = next_contract_status;
-
-            if newly_signed {
-                booking.contract_signed_at = Some(now);
-                if booking.payment_status != PaymentStatus::Paid
-                    && !matches!(
-                        booking.booking_status,
-                        BookingStatus::Expired
-                            | BookingStatus::Canceled
-                            | BookingStatus::ManualReview
-                    )
-                    && now < booking.hold_expires_at
-                {
-                    let deposit_deadline = now + Duration::hours(hold_deposit_ttl_hours.max(1));
-                    if deposit_deadline > booking.hold_expires_at {
-                        booking.hold_expires_at = deposit_deadline;
-                    }
-                }
-            }
-
-            let derived = derive_booking_status(
-                booking.booking_status,
-                booking.contract_status,
-                booking.payment_status,
-                now >= booking.hold_expires_at,
-            );
-            apply_derived_lifecycle_fields(
-                booking,
-                derived.booking_status,
-                derived.alert_reason,
-                now,
-            );
-            (booking.clone(), derived.alert_reason)
+            let alert =
+                apply_signature_webhook_fields(booking, target_status, hold_deposit_ttl_hours, now);
+            (booking.clone(), alert)
         };
 
         state.webhooks.insert(
@@ -984,32 +910,8 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
                 .bookings
                 .get_mut(&booking_id)
                 .ok_or_else(|| ApiError::Internal("matched booking missing".to_string()))?;
-
-            booking.payment_status = PaymentStatus::Paid;
-            booking.payment_verified_at = Some(booking.payment_verified_at.unwrap_or(now));
-            booking.infinitepay_transaction_nsu = Some(verified.transaction_nsu);
-            booking.infinitepay_slug = Some(verified.invoice_slug);
-            booking.deposit_invoice_amount_cents = Some(verified.invoice_amount_cents);
-            booking.deposit_paid_cents = Some(verified.paid_amount_cents);
-            booking.deposit_installments = verified.installments;
-            booking.deposit_capture_method = Some(verified.capture_method);
-            if let Some(receipt) = verified.receipt_url {
-                booking.infinitepay_receipt_url = Some(receipt);
-            }
-
-            let derived = derive_booking_status(
-                booking.booking_status,
-                booking.contract_status,
-                booking.payment_status,
-                now >= booking.hold_expires_at,
-            );
-            apply_derived_lifecycle_fields(
-                booking,
-                derived.booking_status,
-                derived.alert_reason,
-                now,
-            );
-            (booking.clone(), derived.alert_reason)
+            let alert = apply_verified_payment_fields(booking, verified, now);
+            (booking.clone(), alert)
         };
 
         state.webhooks.insert(
@@ -1077,21 +979,8 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
                 .bookings
                 .get_mut(&booking_id)
                 .ok_or_else(|| ApiError::Internal("matched booking missing".to_string()))?;
-
-            booking.payment_status = reversal_status;
-            let derived = derive_booking_status(
-                booking.booking_status,
-                booking.contract_status,
-                booking.payment_status,
-                now >= booking.hold_expires_at,
-            );
-            apply_derived_lifecycle_fields(
-                booking,
-                derived.booking_status,
-                derived.alert_reason,
-                now,
-            );
-            (booking.clone(), derived.alert_reason)
+            let alert = apply_payment_reversal_fields(booking, reversal_status, now);
+            (booking.clone(), alert)
         };
 
         state.webhooks.insert(
@@ -1132,17 +1021,7 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
                 && booking.hold_expires_at <= now;
 
             if eligible {
-                // Keep `contract_status = signed` when an awaiting-deposit hold expires;
-                // move `pending` contract_status to `expired`.
-                if booking.contract_status == ContractStatus::Pending {
-                    booking.contract_status = ContractStatus::Expired;
-                }
-                if booking.payment_status == PaymentStatus::Pending {
-                    booking.payment_status = PaymentStatus::Expired;
-                }
-                booking.booking_status = BookingStatus::Expired;
-                booking.expired_at = Some(now);
-                booking.updated_at = now;
+                apply_expiration_sweep_fields(booking, now);
                 expired_ids.push(booking.booking_id);
             }
         }
@@ -1176,17 +1055,30 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
         now: DateTime<Utc>,
     ) -> Result<PublicBookingRecord, ApiError> {
         let mut state = self.inner.write().await;
-        let booking = state
-            .bookings
-            .get_mut(&booking_id)
-            .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
-        if booking.google_calendar_event_id.is_none() {
-            booking.google_calendar_event_id = Some(event_id.to_string());
-        }
-        booking.calendar_sync_status = CalendarSyncStatus::Synced;
-        booking.calendar_synced_at = Some(now);
-        booking.updated_at = now;
-        Ok(booking.clone())
+        let updated = {
+            let booking = state
+                .bookings
+                .get_mut(&booking_id)
+                .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
+            apply_calendar_synced_fields(booking, event_id, now);
+            booking.clone()
+        };
+        let idem_key = booking_id.to_string();
+        let map_key = (
+            IdempotencyScope::CalendarEventCreate.as_str().to_string(),
+            idem_key.clone(),
+        );
+        state
+            .idempotency
+            .entry(map_key)
+            .or_insert(StoredIdempotencyEntry {
+                scope: IdempotencyScope::CalendarEventCreate,
+                idempotency_key: idem_key,
+                booking_id,
+                request_fingerprint: format!("calendar:{booking_id}:{event_id}"),
+                created_at: now,
+            });
+        Ok(updated)
     }
 
     async fn mark_calendar_conflict_manual_review(
@@ -1200,13 +1092,203 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
             .bookings
             .get_mut(&booking_id)
             .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
-        booking.booking_status = BookingStatus::ManualReview;
-        booking.confirmed_at = None;
-        booking.calendar_sync_status = CalendarSyncStatus::ConflictManualReview;
-        booking.manual_review_reason = Some(reason.to_string());
-        booking.updated_at = now;
+        apply_calendar_conflict_fields(booking, reason, now);
         Ok(booking.clone())
     }
+
+    async fn record_calendar_sync_error(
+        &self,
+        booking_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<PublicBookingRecord, ApiError> {
+        let mut state = self.inner.write().await;
+        let booking = state
+            .bookings
+            .get_mut(&booking_id)
+            .ok_or_else(|| ApiError::NotFound("booking hold not found".to_string()))?;
+        apply_calendar_error_fields(booking, now);
+        Ok(booking.clone())
+    }
+}
+
+pub fn apply_contract_created_fields(
+    booking: &mut PublicBookingRecord,
+    document_id: &str,
+    signature_url: Option<&str>,
+    now: DateTime<Utc>,
+) -> bool {
+    if booking.autentique_document_id.is_some() {
+        return false;
+    }
+    booking.autentique_document_id = Some(document_id.to_string());
+    booking.autentique_signature_url = signature_url.map(str::to_string);
+    if matches!(
+        booking.contract_status,
+        ContractStatus::NotCreated | ContractStatus::Error
+    ) {
+        booking.contract_status = ContractStatus::Pending;
+    }
+    let derived = derive_booking_status(
+        booking.booking_status,
+        booking.contract_status,
+        booking.payment_status,
+        now >= booking.hold_expires_at,
+    );
+    apply_derived_lifecycle_fields(booking, derived.booking_status, derived.alert_reason, now);
+    true
+}
+
+pub fn apply_checkout_created_fields(
+    booking: &mut PublicBookingRecord,
+    checkout_url: &str,
+    slug: Option<&str>,
+    now: DateTime<Utc>,
+) -> bool {
+    if booking.infinitepay_checkout_url.is_some() {
+        return false;
+    }
+    booking.infinitepay_checkout_url = Some(checkout_url.to_string());
+    if let Some(s) = slug {
+        booking.infinitepay_slug = Some(s.to_string());
+    }
+    if matches!(
+        booking.payment_status,
+        PaymentStatus::NotCreated | PaymentStatus::Failed
+    ) {
+        booking.payment_status = PaymentStatus::Pending;
+    }
+    booking.updated_at = now;
+    true
+}
+
+pub fn apply_signature_webhook_fields(
+    booking: &mut PublicBookingRecord,
+    target_status: ContractStatus,
+    hold_deposit_ttl_hours: i64,
+    now: DateTime<Utc>,
+) -> Option<&'static str> {
+    // Do not regress `signed` back to `pending`/`expired` on out-of-order events.
+    let next_contract_status = match (booking.contract_status, target_status) {
+        (ContractStatus::Signed, ContractStatus::Refused) => ContractStatus::Refused,
+        (ContractStatus::Signed, _) => ContractStatus::Signed,
+        (_, next) => next,
+    };
+
+    let newly_signed = booking.contract_status != ContractStatus::Signed
+        && next_contract_status == ContractStatus::Signed;
+    booking.contract_status = next_contract_status;
+
+    if newly_signed {
+        booking.contract_signed_at = Some(now);
+        if booking.payment_status != PaymentStatus::Paid
+            && !matches!(
+                booking.booking_status,
+                BookingStatus::Expired | BookingStatus::Canceled | BookingStatus::ManualReview
+            )
+            && now < booking.hold_expires_at
+        {
+            let deposit_deadline = now + Duration::hours(hold_deposit_ttl_hours.max(1));
+            if deposit_deadline > booking.hold_expires_at {
+                booking.hold_expires_at = deposit_deadline;
+            }
+        }
+    }
+
+    let derived = derive_booking_status(
+        booking.booking_status,
+        booking.contract_status,
+        booking.payment_status,
+        now >= booking.hold_expires_at,
+    );
+    apply_derived_lifecycle_fields(booking, derived.booking_status, derived.alert_reason, now);
+    derived.alert_reason
+}
+
+pub fn apply_verified_payment_fields(
+    booking: &mut PublicBookingRecord,
+    verified: VerifiedPaymentUpdate,
+    now: DateTime<Utc>,
+) -> Option<&'static str> {
+    booking.payment_status = PaymentStatus::Paid;
+    booking.payment_verified_at = Some(booking.payment_verified_at.unwrap_or(now));
+    booking.infinitepay_transaction_nsu = Some(verified.transaction_nsu);
+    booking.infinitepay_slug = Some(verified.invoice_slug);
+    booking.deposit_invoice_amount_cents = Some(verified.invoice_amount_cents);
+    booking.deposit_paid_cents = Some(verified.paid_amount_cents);
+    booking.deposit_installments = verified.installments;
+    booking.deposit_capture_method = Some(verified.capture_method);
+    if let Some(receipt) = verified.receipt_url {
+        booking.infinitepay_receipt_url = Some(receipt);
+    }
+
+    let derived = derive_booking_status(
+        booking.booking_status,
+        booking.contract_status,
+        booking.payment_status,
+        now >= booking.hold_expires_at,
+    );
+    apply_derived_lifecycle_fields(booking, derived.booking_status, derived.alert_reason, now);
+    derived.alert_reason
+}
+
+pub fn apply_payment_reversal_fields(
+    booking: &mut PublicBookingRecord,
+    reversal_status: PaymentStatus,
+    now: DateTime<Utc>,
+) -> Option<&'static str> {
+    booking.payment_status = reversal_status;
+    let derived = derive_booking_status(
+        booking.booking_status,
+        booking.contract_status,
+        booking.payment_status,
+        now >= booking.hold_expires_at,
+    );
+    apply_derived_lifecycle_fields(booking, derived.booking_status, derived.alert_reason, now);
+    derived.alert_reason
+}
+
+pub fn apply_expiration_sweep_fields(booking: &mut PublicBookingRecord, now: DateTime<Utc>) {
+    // Keep `contract_status = signed` when an awaiting-deposit hold expires;
+    // move `pending` contract_status to `expired`.
+    if booking.contract_status == ContractStatus::Pending {
+        booking.contract_status = ContractStatus::Expired;
+    }
+    if booking.payment_status == PaymentStatus::Pending {
+        booking.payment_status = PaymentStatus::Expired;
+    }
+    booking.booking_status = BookingStatus::Expired;
+    booking.expired_at = Some(now);
+    booking.updated_at = now;
+}
+
+pub fn apply_calendar_synced_fields(
+    booking: &mut PublicBookingRecord,
+    event_id: &str,
+    now: DateTime<Utc>,
+) {
+    if booking.google_calendar_event_id.is_none() {
+        booking.google_calendar_event_id = Some(event_id.to_string());
+    }
+    booking.calendar_sync_status = CalendarSyncStatus::Synced;
+    booking.calendar_synced_at = Some(now);
+    booking.updated_at = now;
+}
+
+pub fn apply_calendar_conflict_fields(
+    booking: &mut PublicBookingRecord,
+    reason: &str,
+    now: DateTime<Utc>,
+) {
+    booking.booking_status = BookingStatus::ManualReview;
+    booking.confirmed_at = None;
+    booking.calendar_sync_status = CalendarSyncStatus::ConflictManualReview;
+    booking.manual_review_reason = Some(reason.to_string());
+    booking.updated_at = now;
+}
+
+pub fn apply_calendar_error_fields(booking: &mut PublicBookingRecord, now: DateTime<Utc>) {
+    booking.calendar_sync_status = CalendarSyncStatus::Error;
+    booking.updated_at = now;
 }
 
 pub fn apply_derived_lifecycle_fields(
