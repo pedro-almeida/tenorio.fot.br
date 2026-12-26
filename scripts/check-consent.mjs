@@ -281,8 +281,10 @@ const systemTextFiles = [
   'scripts/test-public-booking.mjs',
   'scripts/graphify-local.sh',
   'scripts/test-graphify-local.mjs',
+  'scripts/test-rollback-0012-0016.mjs',
   'docs/AGENT_CONTEXT.md',
   'docs/specs/public-booking-flow.spec.md',
+  'docs/runbooks/rollback-migrations-0012-0016.md',
   'docs/graphify-local.md',
   'docs/graphify-audit-benchmark.md',
   'docs/catalogo-sincronizacao-google.md',
@@ -425,6 +427,49 @@ assert.ok(
   'assets/js/main.js catalog read must use cache no-store so prices are always fresh'
 );
 
+// 10. Suite accessibility landmarks, labels, focus order, alt text, and consent copy
+for (const htmlName of rootHtmlFiles) {
+  const page = fs.readFileSync(path.join(repoRoot, htmlName), 'utf8');
+  assert.ok(/<header\b/i.test(page), `${htmlName} must include a <header> landmark.`);
+  assert.ok(/<main\b[^>]*\bid="conteudo"/i.test(page), `${htmlName} must include <main id="conteudo">.`);
+  assert.ok(/<footer\b/i.test(page), `${htmlName} must include a <footer> landmark.`);
+  assert.ok(/<h1\b/i.test(page), `${htmlName} must include an <h1> heading.`);
+  assert.ok(/href="#conteudo"/i.test(page), `${htmlName} must include a skip-link to #conteudo.`);
+
+  const ids = [...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  const dupIds = ids.filter((id, idx) => ids.indexOf(id) !== idx);
+  assert.deepStrictEqual(dupIds, [], `${htmlName} has duplicate IDs: ${dupIds.join(', ')}`);
+
+  const posTab = [...page.matchAll(/\btabindex="([1-9]\d*)"/gi)].map((m) => m[0]);
+  assert.deepStrictEqual(posTab, [], `${htmlName} must not use positive tabindex: ${posTab.join(', ')}`);
+
+  const imgs = [...page.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
+  for (const imgTag of imgs) {
+    assert.ok(/\balt=/i.test(imgTag), `${htmlName} has <img> without alt attribute: ${imgTag}`);
+    if (/\balt=""/i.test(imgTag)) {
+      const isAllowedEmpty = /\bid="lightbox-img"/i.test(imgTag) || /\baria-hidden="true"/i.test(imgTag);
+      assert.ok(isAllowedEmpty, `${htmlName} has non-decorative <img> with empty alt: ${imgTag}`);
+    }
+  }
+
+  const labelFors = new Set([...page.matchAll(/<label[^>]*\bfor="([^"]+)"/gi)].map((m) => m[1]));
+  const controls = [...page.matchAll(/<(input|select|textarea)\b[^>]*>/gi)].map((m) => m[0]);
+  for (const ctrl of controls) {
+    if (/\btype="hidden"/i.test(ctrl)) continue;
+    const idm = ctrl.match(/\bid="([^"]+)"/i);
+    const hasAria = /\baria-label=/i.test(ctrl) || /\baria-labelledby=/i.test(ctrl);
+    assert.ok(
+      hasAria || (idm && labelFors.has(idm[1])),
+      `${htmlName} has unlabelled form control: ${ctrl.slice(0, 120)}`
+    );
+  }
+}
+
+const privacidadeHtml = fs.readFileSync(path.join(repoRoot, 'privacidade.html'), 'utf8');
+assert.ok(/consentimento|uso de imagem/i.test(privacidadeHtml), 'privacidade.html must disclose image/consent terms.');
+const svitloHtml = fs.readFileSync(path.join(repoRoot, 'svitlo.html'), 'utf8');
+assert.ok(/consentimento/i.test(svitloHtml), 'svitlo.html must disclose explicit source consent.');
+
 console.log(
-  `OK: ${authorizedItems.length} authorized photos verified (A01, A03-A12; A02 excluded), 0 unconsented photos, EXIF-free <=1080px WebP verified, ${rejectedFixtures.length} negative consent cases blocked, ${systemTextFiles.length} Mozok headers verified, WhatsApp-only/SEO/MCP/sole-agent/AI-modal verified, ${versionedAssetRefs} versioned CSS/JS/favicon references verified.`
+  `OK: ${authorizedItems.length} authorized photos verified (A01, A03-A12; A02 excluded), 0 unconsented photos, EXIF-free <=1080px WebP verified, ${rejectedFixtures.length} negative consent cases blocked, ${systemTextFiles.length} Mozok headers verified, WhatsApp-only/SEO/MCP/sole-agent/AI-modal verified, ${versionedAssetRefs} versioned CSS/JS/favicon references verified, ${rootHtmlFiles.length} HTML pages passed a11y landmarks/labels/alt/consent checks.`
 );
