@@ -1,0 +1,241 @@
+/*
+[PT-BR]: Folha de estilo escopada para páginas locais de rascunho de ofertas (RASCUNHO, noindex), seguindo estritamente a identidade visual Modelo B preto e branco e escala Fibonacci.
+[EN-GB]: Scoped stylesheet for unpublished local draft offer pages (RASCUNHO, noindex), strictly enforcing Modelo B pure black-and-white IDV and Fibonacci spacing.
+[AI-CTX]:
+@llm-context: Scoped stylesheet at docs/ofertas-rascunho/rascunho.css loaded only by unpublished draft offer HTML pages under docs/ofertas-rascunho/.
+@llm-invariant: Pure black/white Modelo B palette (#ffffff, #f5f5f5, #ebebeb, #111111, #4a4a4a, #d9d9d9), border-radius: 0, Fibonacci spacing (3/5/8/13/21/34/55/89px), overflow-x: clip, WCAG 2.1 AA focus.
+@llm-design: Provides high-contrast RASCUNHO banner, 3-tier responsive grid, and Mriya2 boundary callouts without touching production CSS.
+*/
+
+.draft-offer-page {
+  --bg: #ffffff;
+  --surface: #f5f5f5;
+  --surface-strong: #ebebeb;
+  --ink: #111111;
+  --muted: #4a4a4a;
+  --accent: #111111;
+  --accent-dark: #111111;
+  --line: #d9d9d9;
+  --dark: #111111;
+  --dark-surface: #1c1c1c;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.draft-offer-page :focus-visible {
+  outline: 3px solid #111111;
+  outline-offset: 3px;
+}
+
+.draft-banner {
+  background: #111111;
+  color: #ffffff;
+  border-bottom: 2px solid #111111;
+  padding-block: var(--sp3);
+}
+
+.draft-banner-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp3);
+  font-size: 0.88rem;
+}
+
+.draft-tag {
+  display: inline-block;
+  border: 1px solid #ffffff;
+  padding: var(--sp1) var(--sp3);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.draft-offer-page .site-header {
+  background: #ffffff;
+  border-bottom: 1px solid var(--line);
+}
+
+.draft-brand-text {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.draft-offer-page .nav-cta {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+}
+
+.draft-intro {
+  padding-block: var(--sp6);
+  border-bottom: 1px solid var(--line);
+}
+
+.draft-intro h1 {
+  font-size: clamp(1.85rem, 6vw, 3.2rem);
+  line-height: 1.08;
+}
+
+.draft-callout {
+  margin-top: var(--sp5);
+  padding: var(--sp5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid #111111;
+}
+
+.draft-callout p {
+  margin: 0;
+  color: var(--ink);
+}
+
+.draft-callout p + p {
+  margin-top: var(--sp3);
+}
+
+.draft-tiers-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp5);
+}
+
+.draft-tier-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  padding: var(--sp5);
+}
+
+.draft-tier-card.is-highlighted {
+  border: 2px solid #111111;
+}
+
+.draft-tier-badge {
+  align-self: flex-start;
+  margin: 0 0 var(--sp3);
+  padding: var(--sp1) var(--sp3);
+  background: #111111;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.draft-price-pix {
+  margin: var(--sp4) 0 0;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-price-pix span {
+  display: block;
+  margin-top: var(--sp1);
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.draft-price-card {
+  margin: var(--sp2) 0 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-price-pilot {
+  margin: var(--sp3) 0 0;
+  padding: var(--sp2) var(--sp3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.88rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-list {
+  list-style: none;
+  padding: var(--sp4) 0 0;
+  margin: var(--sp4) 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp3);
+  color: var(--muted);
+}
+
+.draft-list li::before {
+  content: "— ";
+  color: #111111;
+  font-weight: 700;
+}
+
+.draft-hypothesis-note {
+  margin-top: auto;
+  padding-top: var(--sp5);
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.draft-rules-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp5);
+}
+
+.draft-rule-box {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  padding: var(--sp5);
+}
+
+.draft-rule-box h3 {
+  margin-bottom: var(--sp3);
+}
+
+.draft-rule-box p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.draft-rule-box p + p {
+  margin-top: var(--sp3);
+}
+
+.draft-footer {
+  border-top: 1px solid var(--line);
+  padding-block: var(--sp6);
+  background: var(--surface);
+}
+
+.draft-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp3) var(--sp5);
+  margin-top: var(--sp4);
+}
+
+.draft-footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 900px) {
+  .draft-tiers-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .draft-rules-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

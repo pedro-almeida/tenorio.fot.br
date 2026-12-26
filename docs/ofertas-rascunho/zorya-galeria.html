@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: RASCUNHO NÃO PUBLICADO — Página local de oferta em rascunho para Zorya (Galeria Local de Clientes) sob regras Mriya2 (noindex, sem vínculo com a navegação de produção).
+[EN-GB]: UNPUBLISHED DRAFT (RASCUNHO) — Local draft offer page for Zorya (Local Client Gallery) under Mriya2 rules (noindex, unlinked from production navigation).
+[AI-CTX]:
+@llm-context: Local unpublished draft offer page at docs/ofertas-rascunho/zorya-galeria.html synchronized with docs/ofertas-rascunho/tabela-precos-teste.json.
+@llm-invariant: Strictly RASCUNHO, noindex/nofollow, Mriya2 isolated system (no SSO, no shared session, Argon2id, Rust + PostgreSQL, no Docker), zero payments, zero real gates, zero personal data.
+@llm-ui: Modelo B pure black-and-white palette, local Chakra Petch font, Fibonacci spacing, WCAG 2.1 AA landmarks and focus visibility.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RASCUNHO — Zorya · Galeria Local de Clientes (Não Publicado)</title>
+  <meta name="description" content="RASCUNHO interno não publicado da oferta Zorya (Galeria Local de Clientes em Rust e PostgreSQL) para aprovação de Pedro Tenório.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="../../assets/img/favicon.png?v=20261225-1">
+  <link rel="icon" type="image/svg+xml" href="../../assets/img/favicon.svg?v=20261225-1">
+  <link rel="stylesheet" href="../../assets/css/style.css?v=20261225-1">
+  <link rel="stylesheet" href="rascunho.css?v=20261226-1">
+</head>
+<body class="draft-offer-page">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="draft-banner" role="note" aria-label="Aviso de rascunho não publicado">
+    <div class="container draft-banner-inner">
+      <span class="draft-tag">RASCUNHO — NÃO PUBLICADO</span>
+      <span>Hipóteses de oferta e preços para aprovação de Pedro Tenório · noindex · sem cobrança ativa</span>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <span class="draft-brand-text">Rascunhos Locais · Zorya</span>
+      <nav class="site-nav" aria-label="Navegação interna dos rascunhos de oferta">
+        <a class="nav-link" href="tenorio-fotografia.html">Tenório</a>
+        <a class="nav-link nav-cta" href="zorya-galeria.html" aria-current="page">Zorya</a>
+        <a class="nav-link" href="svitanok-operacoes.html">Svitanok</a>
+        <a class="nav-link" href="svitlo-estudos.html">Svitlo</a>
+        <a class="nav-link" href="pacote-local-combinado.html">Combinado</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="draft-intro" aria-labelledby="oferta-titulo">
+      <div class="container">
+        <p class="kicker">RASCUNHO · Oferta 02 de 05 · Software Local Mriya2</p>
+        <h1 id="oferta-titulo">Zorya — Galeria Local de Clientes</h1>
+        <p class="section-lead">
+          Galeria privada local para seleção de fotografias por clientes, fila de edição, controle de liberações de impressão e aprovação humana obrigatória de publicação, sem mensalidade de nuvem e sem Docker.
+        </p>
+        <div class="draft-callout">
+          <p><strong>Fronteira isolada Mriya2:</strong> Sistema independente em <strong>Rust + PostgreSQL</strong> nativos (sem Docker). Acesso de cliente via <code>X-Gallery-Token</code> revogável por galeria e operador com senha em <strong>Argon2id</strong>, sem SSO e sem sessão compartilhada.</p>
+          <p><strong>Hipóteses de teste:</strong> Todos os preços abaixo são rascunhos internos sujeitos à revisão e aprovação expressa de Pedro Tenório.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="faixas-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Três faixas · Hipótese de implantação local</p>
+          <h2 id="faixas-titulo">Faixas de implantação Zorya</h2>
+          <p class="section-lead">Valores em centavos inteiros sincronizados com <code>tabela-precos-teste.json</code>.</p>
+        </div>
+
+        <div class="draft-tiers-grid">
+          <article class="draft-tier-card" aria-labelledby="tier-zorya-1">
+            <p class="draft-tier-badge">Faixa 1 · Rascunho</p>
+            <h3 id="tier-zorya-1">Básico Local</h3>
+            <p class="draft-price-pix">R$ 495,00 <span>no Pix (10% de desconto)</span></p>
+            <p class="draft-price-card">ou R$ 550,00 no cartão</p>
+            <p class="draft-price-pilot">Hipótese piloto (-25% s/ cartão, não cumulativo): R$ 412,50</p>
+            <ul class="draft-list">
+              <li>Instalação local nativa em Rust + PostgreSQL (sem Docker)</li>
+              <li>Seleção privada por X-Gallery-Token revogável por galeria</li>
+              <li>Exportação estruturada de seleções (selections.json)</li>
+              <li>Remoção de EXIF e portão humano obrigatório de publicação</li>
+            </ul>
+            <p class="draft-hypothesis-note">Hipótese de entrada para fotógrafo autônomo que busca autonomia local.</p>
+          </article>
+
+          <article class="draft-tier-card is-highlighted" aria-labelledby="tier-zorya-2">
+            <p class="draft-tier-badge">Faixa 2 · Rascunho</p>
+            <h3 id="tier-zorya-2">Profissional Local</h3>
+            <p class="draft-price-pix">R$ 891,00 <span>no Pix (10% de desconto)</span></p>
+            <p class="draft-price-card">ou R$ 990,00 no cartão</p>
+            <p class="draft-price-pilot">Hipótese piloto (-25% s/ cartão, não cumulativo): R$ 742,50</p>
+            <ul class="draft-list">
+              <li>Tudo do Básico Local</li>
+              <li>Fila local de edição integrada ao ciclo da galeria</li>
+              <li>Controle de liberações de impressão (print releases)</li>
+              <li>Sessão de operador isolada com Argon2id, CSRF e revogação explícita</li>
+            </ul>
+            <p class="draft-hypothesis-note">Hipótese principal para estúdios com volume recorrente de seleções e entregas.</p>
+          </article>
+
+          <article class="draft-tier-card" aria-labelledby="tier-zorya-3">
+            <p class="draft-tier-badge">Faixa 3 · Rascunho</p>
+            <h3 id="tier-zorya-3">Estúdio Expandido</h3>
+            <p class="draft-price-pix">R$ 1.485,00 <span>no Pix (10% de desconto)</span></p>
+            <p class="draft-price-card">ou R$ 1.650,00 no cartão</p>
+            <p class="draft-price-pilot">Hipótese piloto (-25% s/ cartão, não cumulativo): R$ 1.237,50</p>
+            <ul class="draft-list">
+              <li>Tudo do Profissional Local</li>
+              <li>Papéis locais de equipe (owner, member, viewer) no escopo exclusivo da Zorya</li>
+              <li>Onboarding técnico local com dados sintéticos e guia de backup PostgreSQL</li>
+              <li>Verificação de privacidade, acessibilidade WCAG 2.1 AA e rollback</li>
+            </ul>
+            <p class="draft-hypothesis-note">Hipótese para pequenos estúdios com mais de um operador em rede local.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" aria-labelledby="condicoes-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Regras piloto e validade · Rascunho</p>
+          <h2 id="condicoes-titulo">Condições da hipótese Zorya</h2>
+        </div>
+
+        <div class="draft-rules-grid">
+          <div class="draft-rule-box">
+            <h3>Regras de desconto piloto</h3>
+            <p>Até 25% sobre o valor-base em cartão (não cumulativo com o desconto de 10% no Pix), condicionado a demonstração local prévia com dados sintéticos e aprovação expressa de Pedro Tenório.</p>
+            <p>Sem contagem regressiva, sem escassez artificial e sem obrigação de depoimento ou cessão de imagem.</p>
+          </div>
+
+          <div class="draft-rule-box">
+            <h3>Validade e operação local</h3>
+            <p>Rascunho sem vínculo comercial até aprovação. Após aprovação formal de proposta, hipótese de validade de 15 dias corridos.</p>
+            <p>A máquina local e cópias físicas de backup permanecem sob controle do cliente. Nenhuma imagem de cliente é publicada automaticamente.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="draft-footer">
+    <div class="container">
+      <p><strong>RASCUNHO INTERNO NÃO PUBLICADO</strong> · Não indexável (<code>noindex, nofollow</code>) · Aprovação pendente de Pedro Tenório.</p>
+      <nav class="draft-footer-nav" aria-label="Links locais de rascunho">
+        <a href="tabela-precos-teste.json">Tabela de preços (JSON)</a>
+        <a href="ofertas-rascunho.md">Resumo em Markdown</a>
+        <a href="tenorio-fotografia.html">Tenório</a>
+        <a href="svitanok-operacoes.html">Svitanok</a>
+        <a href="svitlo-estudos.html">Svitlo</a>
+        <a href="pacote-local-combinado.html">Pacote Combinado</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

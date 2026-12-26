@@ -1,0 +1,366 @@
+{
+  "_mozok": [
+    "[PT-BR]: RASCUNHO NÃO PUBLICADO — Tabela de hipóteses de preços de teste em JSON para Tenório Fotografia, Zorya, Svitanok, Svitlo e Pacote Local Combinado, com três faixas por oferta, regras de desconto piloto e condições de validade para aprovação de Pedro Tenório.",
+    "[EN-GB]: UNPUBLISHED DRAFT (RASCUNHO) — Test pricing hypotheses JSON table for Tenório Photography, Zorya, Svitanok, Svitlo, and the Combined Local Package, with three tiers per offer, pilot discount rules, and validity conditions pending Pedro Tenório's approval.",
+    "[AI-CTX]: @llm-context: Local unpublished pricing hypotheses at docs/ofertas-rascunho/tabela-precos-teste.json (isolated branch feat/ofertas_precos_rascunho, never linked from production). | @llm-invariant: Strictly RASCUNHO (published=false); integer-cent BRL values only; zero active payment links, zero real gates, zero personal data, zero secrets; Mriya2 isolated systems only (no SSO, no shared session, Argon2id, Rust + PostgreSQL, no Docker). | @llm-governance: Test hypotheses awaiting Pedro Tenório's explicit approval and Immanuel Kant deontological review before any publication or external quote."
+  ],
+  "schema_version": 1,
+  "status": "RASCUNHO",
+  "published": false,
+  "noindex": true,
+  "approval_required_from": "Pedro Tenório",
+  "currency": "BRL",
+  "price_basis": "integer_cents",
+  "pix_discount_percent": 10,
+  "notice_pt_br": "RASCUNHO INTERNO NÃO PUBLICADO. Todos os valores desta tabela são hipóteses de teste para revisão e aprovação expressa de Pedro Tenório. Não constitui oferta pública, proposta vinculante ou cobrança ativa.",
+  "mriya2_invariants": {
+    "isolated_systems_only": true,
+    "sso_allowed": false,
+    "shared_session_allowed": false,
+    "password_hash": "Argon2id",
+    "backend_stack": "Rust + PostgreSQL",
+    "docker_allowed": false,
+    "external_gates_default_off": true
+  },
+  "pilot_discount_rules": {
+    "status": "RASCUNHO",
+    "max_pilot_discount_percent": 25,
+    "applies_to_offers": [
+      "zorya_galeria",
+      "svitanok_operacoes",
+      "svitlo_estudos",
+      "pacote_local_combinado"
+    ],
+    "excluded_offers": [
+      "tenorio_fotografia"
+    ],
+    "stackable_with_pix_discount": false,
+    "stackable_explanation_pt_br": "O desconto piloto (até 25% sobre o valor-base em cartão, hipótese de teste) não acumula com o desconto de 10% no Pix; aplica-se o maior benefício único autorizado por escrito por Pedro Tenório.",
+    "max_pilot_slots_hypothesis": 3,
+    "eligibility_criteria_pt_br": [
+      "Demonstração local prévia concluída com dados sintéticos (sem dados pessoais literais).",
+      "Aceite expresso e por escrito de escopo piloto, ambiente nativo Rust + PostgreSQL sem Docker e sistemas isolados sem SSO.",
+      "Compromisso opcional e transparente de retorno técnico de uso (sem exigência de depoimento obrigatório ou cessão automática de imagem/marca).",
+      "Aprovação expressa e individual de Pedro Tenório antes de qualquer envio de proposta ou ativação."
+    ],
+    "prohibitions_pt_br": [
+      "Proibido usar escassez artificial, contagem regressiva ou pressão comercial.",
+      "Proibido cobrar ou emitir links de pagamento sem aprovação expressa de Pedro Tenório e revisão jurídica.",
+      "Proibido conceder desconto oculto ou alterar valores sem registro literal."
+    ]
+  },
+  "validity_conditions": {
+    "status": "RASCUNHO",
+    "draft_only_until_approved": true,
+    "proposal_validity_days_after_approval": 15,
+    "payment_transparency_pt_br": "Todo valor publicado após aprovação deve exibir lado a lado o valor no Pix e o valor-base no cartão, sem taxas ocultas.",
+    "booking_deposit_policy_reference_pt_br": "Para sessões fotográficas Tenório (quando o fluxo público estiver aprovado e habilitado), a referência técnica de reserva é sinal de 50% sobre o valor-base do cartão, atualmente DESATIVADO por padrão (BOOKING_PUBLIC_ENABLED=false).",
+    "scope_boundaries_pt_br": [
+      "Cada sistema Mriya2 (Tenório, Zorya, Svitanok, Svitlo, Hedla, Mistse) opera de forma isolada, com banco/esquema próprio e sessão própria.",
+      "Sem SSO, sem sessão compartilhada e sem Docker em qualquer faixa.",
+      "Infraestrutura local do cliente (máquina, backup físico e energia) permanece sob controle do cliente; hospedagem externa não está incluída por padrão.",
+      "Nenhum portão externo (Autentique, InfinitePay, Google Calendar) é ativado sem autorização explícita e contrato revisado."
+    ],
+    "cancellation_and_handoff_pt_br": "Qualquer contratação futura exige termo literal revisado por Pedro Tenório, transparência sobre eventual apoio de automação/IA e canal direto de atendimento humano."
+  },
+  "offers": [
+    {
+      "id": "tenorio_fotografia",
+      "name": "Tenório Fotografia — Pacotes de Sessão",
+      "category": "fotografia",
+      "draft_html": "docs/ofertas-rascunho/tenorio-fotografia.html",
+      "status": "RASCUNHO",
+      "billing_model": "por_sessao",
+      "reference_note_pt_br": "Faixas alinhadas à referência atual de preços visíveis do site estático (Pix com 10% sobre o cartão), mantidas aqui em formato RASCUNHO para conferência de Pedro.",
+      "extra_photo_cents": 1500,
+      "tiers": [
+        {
+          "tier_id": "essencial",
+          "name": "Essencial",
+          "card_cents": 33490,
+          "pix_cents": 30141,
+          "pilot_eligible": false,
+          "deliverables_pt_br": [
+            "20 fotografias tratadas em alta resolução",
+            "Direção leve sem pose forçada",
+            "Entrega em galeria privada com acesso por token",
+            "Opção de fotos extras avulsas (R$ 15,00 por foto)"
+          ],
+          "hypothesis_note_pt_br": "Referência base do catálogo estático para retrato profissional, formatura, gestante ou família."
+        },
+        {
+          "tier_id": "completo",
+          "name": "Completo",
+          "card_cents": 44490,
+          "pix_cents": 40041,
+          "pilot_eligible": false,
+          "deliverables_pt_br": [
+            "30 fotografias tratadas + 5 fotos de bônus (35 fotos no total)",
+            "Direção leve sem pose forçada e variedade de enquadramentos",
+            "Entrega em galeria privada com seleção assistida",
+            "Consentimento de uso de imagem sempre explícito e separado (SIM ou NÃO)"
+          ],
+          "hypothesis_note_pt_br": "Faixa intermediária de referência do catálogo estático."
+        },
+        {
+          "tier_id": "premium",
+          "name": "Premium",
+          "card_cents": 55990,
+          "pix_cents": 50391,
+          "pilot_eligible": false,
+          "deliverables_pt_br": [
+            "40 fotografias tratadas + 10 fotos de bônus (50 fotos no total)",
+            "Sessão ampliada com direção completa e múltiplas variações",
+            "Entrega em galeria privada e organização de seleção final",
+            "Atendimento humano direto com Pedro Tenório do início à entrega"
+          ],
+          "hypothesis_note_pt_br": "Faixa completa de referência do catálogo estático."
+        }
+      ]
+    },
+    {
+      "id": "zorya_galeria",
+      "name": "Zorya — Galeria Local de Clientes",
+      "category": "software_local",
+      "draft_html": "docs/ofertas-rascunho/zorya-galeria.html",
+      "status": "RASCUNHO",
+      "billing_model": "implantacao_local_unica",
+      "mriya2_boundary": "Sistema isolado Zorya (Rust + PostgreSQL, sem Docker, sem SSO; cliente via X-Gallery-Token restrito à galeria e operador com Argon2id + sessão isolada).",
+      "tiers": [
+        {
+          "tier_id": "basico_local",
+          "name": "Básico Local",
+          "card_cents": 55000,
+          "pix_cents": 49500,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 41250,
+          "deliverables_pt_br": [
+            "Instalação local nativa em Rust + PostgreSQL (sem Docker)",
+            "Galeria privada de seleção por X-Gallery-Token revogável por galeria",
+            "Exportação estruturada de seleções (selections.json)",
+            "Remoção de metadados EXIF e portão humano obrigatório de publicação"
+          ],
+          "hypothesis_note_pt_br": "Hipótese de entrada para fotógrafo autônomo que deseja sair de galerias em nuvem recorrentes."
+        },
+        {
+          "tier_id": "profissional_local",
+          "name": "Profissional Local",
+          "card_cents": 99000,
+          "pix_cents": 89100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 74250,
+          "deliverables_pt_br": [
+            "Tudo do Básico Local",
+            "Fila local de edição integrada ao ciclo da galeria",
+            "Controle de liberações de impressão (print releases)",
+            "Sessão de operador isolada com Argon2id, CSRF e revogação explícita"
+          ],
+          "hypothesis_note_pt_br": "Hipótese principal para estúdios com volume recorrente de seleções e entregas."
+        },
+        {
+          "tier_id": "estudio_expandido",
+          "name": "Estúdio Expandido",
+          "card_cents": 165000,
+          "pix_cents": 148500,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 123750,
+          "deliverables_pt_br": [
+            "Tudo do Profissional Local",
+            "Papéis locais de equipe (owner, member, viewer) no escopo exclusivo da Zorya",
+            "Onboarding técnico local com dados sintéticos e guia de backup PostgreSQL",
+            "Verificação de privacidade, acessibilidade WCAG 2.1 AA e rollback"
+          ],
+          "hypothesis_note_pt_br": "Hipótese para pequenos estúdios com mais de um operador em rede local."
+        }
+      ]
+    },
+    {
+      "id": "svitanok_operacoes",
+      "name": "Svitanok — Fila Operacional de Trabalhos",
+      "category": "software_local",
+      "draft_html": "docs/ofertas-rascunho/svitanok-operacoes.html",
+      "status": "RASCUNHO",
+      "billing_model": "implantacao_local_unica",
+      "mriya2_boundary": "Sistema isolado Svitanok (Rust + PostgreSQL, sem Docker, sem SSO; cookie dedicado svitanok_session, Argon2id e CSRF).",
+      "tiers": [
+        {
+          "tier_id": "fila_essencial",
+          "name": "Fila Essencial",
+          "card_cents": 49000,
+          "pix_cents": 44100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 36750,
+          "deliverables_pt_br": [
+            "Instalação local nativa em Rust + PostgreSQL (sem Docker)",
+            "Fila priorizada de trabalhos com estados explícitos",
+            "Registro versionado de entregas sem envio automático externo",
+            "Autenticação isolada (svitanok_session + Argon2id)"
+          ],
+          "hypothesis_note_pt_br": "Hipótese enxuta para organizar fila de produção e prazos localmente."
+        },
+        {
+          "tier_id": "operacao_garantias",
+          "name": "Operação e Garantias",
+          "card_cents": 89000,
+          "pix_cents": 80100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 66750,
+          "deliverables_pt_br": [
+            "Tudo da Fila Essencial",
+            "Controle de janelas de garantia e registros de atendimento",
+            "Comandos em lote idempotentes com chave Idempotency-Key",
+            "Trilha auditável local sem exposição de dados pessoais em logs"
+          ],
+          "hypothesis_note_pt_br": "Hipótese intermediária para operação com lotes e controle formal de garantia."
+        },
+        {
+          "tier_id": "operacao_completa",
+          "name": "Operação Completa",
+          "card_cents": 149000,
+          "pix_cents": 134100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 111750,
+          "deliverables_pt_br": [
+            "Tudo de Operação e Garantias",
+            "Onboarding operacional com base sintética e checklist de rotina",
+            "Runbook local de backup e rollback reversível em PostgreSQL",
+            "Revisão de ergonomia e acessibilidade da estação de trabalho"
+          ],
+          "hypothesis_note_pt_br": "Hipótese completa para estúdios ou oficinas que precisam de procedimento de continuidade."
+        }
+      ]
+    },
+    {
+      "id": "svitlo_estudos",
+      "name": "Svitlo — Caderno de Estudos Isolado",
+      "category": "software_local",
+      "draft_html": "docs/ofertas-rascunho/svitlo-estudos.html",
+      "status": "RASCUNHO",
+      "billing_model": "implantacao_local_unica",
+      "mriya2_boundary": "Sistema isolado Svitlo (Rust + PostgreSQL, sem Docker, sem SSO; Argon2id + suporte a desafio de segundo fator, Acervo com consentimento explícito de fonte, Diálogo com citações verificáveis e Bancada).",
+      "tiers": [
+        {
+          "tier_id": "caderno_individual",
+          "name": "Caderno Individual",
+          "card_cents": 39000,
+          "pix_cents": 35100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 29250,
+          "deliverables_pt_br": [
+            "Instalação local nativa em Rust + PostgreSQL (sem Docker)",
+            "Acervo com registro obrigatório de consentimento de cada fonte",
+            "Diálogo estruturado com citações verificáveis por trecho do Acervo",
+            "Bancada com cadernos e revisão espaçada"
+          ],
+          "hypothesis_note_pt_br": "Hipótese de entrada para estudantes e pesquisadores individuais."
+        },
+        {
+          "tier_id": "pesquisa_aprofundada",
+          "name": "Pesquisa Aprofundada",
+          "card_cents": 79000,
+          "pix_cents": 71100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 59250,
+          "deliverables_pt_br": [
+            "Tudo do Caderno Individual",
+            "Quizzes de verificação e sínteses rastreáveis às fontes",
+            "Acompanhamento de tarefas de estudo em áudio",
+            "Autenticação dedicada com Argon2id, bloqueio de tentativas e 2FA"
+          ],
+          "hypothesis_note_pt_br": "Hipótese intermediária para pesquisa técnica, jurídica ou acadêmica com rigor de fonte."
+        },
+        {
+          "tier_id": "escritorio_local",
+          "name": "Escritório Local",
+          "card_cents": 139000,
+          "pix_cents": 125100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 104250,
+          "deliverables_pt_br": [
+            "Tudo de Pesquisa Aprofundada",
+            "Contas isoladas locais com Argon2id e desafio de segundo fator",
+            "Onboarding LGPD para governança de fontes consentidas",
+            "Runbook local de backup e restauração PostgreSQL"
+          ],
+          "hypothesis_note_pt_br": "Hipótese para pequenos grupos locais que não querem enviar documentos sensíveis para nuvem de terceiros."
+        }
+      ]
+    },
+    {
+      "id": "pacote_local_combinado",
+      "name": "Pacote Local Combinado — Suíte Mriya2 Isolada",
+      "category": "pacote_combinado",
+      "draft_html": "docs/ofertas-rascunho/pacote-local-combinado.html",
+      "status": "RASCUNHO",
+      "billing_model": "implantacao_local_combinada",
+      "mriya2_boundary": "Implantação lado a lado de sistemas estritamente isolados (sem SSO, sem sessão compartilhada, Argon2id por sistema, Rust + PostgreSQL nativos, sem Docker).",
+      "tiers": [
+        {
+          "tier_id": "combo_estudio_enxuto",
+          "name": "Estúdio Enxuto",
+          "card_cents": 129000,
+          "pix_cents": 116100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 96750,
+          "included_systems": [
+            "Tenório (site estático Modelo B)",
+            "Zorya (galeria local)",
+            "Svitanok (fila operacional)"
+          ],
+          "deliverables_pt_br": [
+            "Três sistemas independentes implantados localmente sem SSO e sem sessão compartilhada",
+            "Base nativa Rust + PostgreSQL (zero Docker e zero mensalidade obrigatória de nuvem)",
+            "Demonstração guiada com dados sintéticos e checklist de consentimento",
+            "Todos os portões externos mantidos desligados por padrão"
+          ],
+          "hypothesis_note_pt_br": "Hipótese de pacote inicial para fotógrafos independentes."
+        },
+        {
+          "tier_id": "combo_estudio_completo",
+          "name": "Estúdio Completo",
+          "card_cents": 219000,
+          "pix_cents": 197100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 164250,
+          "included_systems": [
+            "Tenório (site estático + catálogo local)",
+            "Zorya (galeria + fila de edição + impressões)",
+            "Svitanok (trabalhos + entregas + garantias + lotes)",
+            "Hedla (livro-razão em centavos inteiros)",
+            "Mistse (janelas e reservas internas)"
+          ],
+          "deliverables_pt_br": [
+            "Cinco sistemas Mriya2 operando em fronteiras e sessões isoladas",
+            "Contabilidade interna em centavos inteiros (Hedla) e agenda interna (Mistse)",
+            "Runbook de backup e rollback reversível em PostgreSQL",
+            "Treinamento local com dados sintéticos e revisão de acessibilidade"
+          ],
+          "hypothesis_note_pt_br": "Hipótese principal para estúdios criativos que desejam operação local de ponta a ponta."
+        },
+        {
+          "tier_id": "combo_suite_mriya2",
+          "name": "Suíte Mriya2 Completa",
+          "card_cents": 289000,
+          "pix_cents": 260100,
+          "pilot_eligible": true,
+          "pilot_example_25_off_card_cents": 216750,
+          "included_systems": [
+            "Tenório",
+            "Zorya",
+            "Svitanok",
+            "Hedla",
+            "Mistse",
+            "Svitlo (Acervo, Diálogo e Bancada)"
+          ],
+          "deliverables_pt_br": [
+            "Todos os seis sistemas locais da suíte em fronteiras isoladas (sem SSO e sem sessão compartilhada)",
+            "Caderno de estudos Svitlo com consentimento explícito de fontes e citações verificáveis",
+            "Documentação operacional, procedimentos de rollback e sessão de entrega assistida",
+            "Governança de privacidade, cabeçalhos de contexto e auditoria pré-publicação"
+          ],
+          "hypothesis_note_pt_br": "Hipótese completa combinando operação de estúdio e estação privada de estudo/pesquisa."
+        }
+      ]
+    }
+  ]
+}
