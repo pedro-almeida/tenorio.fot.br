@@ -46,6 +46,9 @@ fn build_test_app(auth: Arc<dyn AuthStore>) -> axum::Router {
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         auth,
         auth_config: AuthConfig::default(),
         login_limiter: LoginRateLimiter::new(),

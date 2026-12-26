@@ -87,6 +87,9 @@ async fn build_test_app(inbound: Arc<dyn InboundStore>) -> axum::Router {
         inbound,
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         auth: seed_auth_store().await,
         auth_config: AuthConfig::default(),
         login_limiter: LoginRateLimiter::new(),
@@ -207,7 +210,7 @@ async fn run_inbound_assertions(app: &axum::Router) {
     }
 
     // 3. Create synthetic lead with consent_flag = false
-    let ref_a = format!("syn-lead-{}", Uuid::new_v4().simple());
+    let ref_a = format!("syn-lead-{}", &Uuid::new_v4().simple().to_string()[..6]);
     let (status, created_json) = send_req(
         app,
         "POST",

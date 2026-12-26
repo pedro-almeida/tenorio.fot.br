@@ -231,6 +231,9 @@ async fn in_memory_zorya_selections_flow() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -258,6 +261,9 @@ async fn ai_assist_is_disabled_by_default() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -298,6 +304,9 @@ async fn cors_allows_localhost_preflight_and_headers() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -337,6 +346,9 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -366,6 +378,9 @@ async fn ai_layer_is_pluggable_and_vendor_neutral() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(MockCustomProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -437,6 +452,9 @@ async fn postgres_zorya_selections_flow() {
         finance: Arc::new(PgFinanceStore::new(pool)),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),

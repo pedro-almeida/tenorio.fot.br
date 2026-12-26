@@ -83,6 +83,9 @@ fn build_finance_app(
         finance,
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai,
         auth,
         auth_config: AuthConfig::default(),
@@ -1471,6 +1474,9 @@ async fn postgres_hedla_finance_flow() {
         finance: pg_finance.clone(),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: AuthConfig::default(),

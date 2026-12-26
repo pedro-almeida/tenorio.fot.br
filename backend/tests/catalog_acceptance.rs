@@ -93,6 +93,9 @@ async fn build_test_app(catalog: Arc<dyn CatalogStore>, auth: Arc<dyn AuthStore>
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         auth,
         auth_config: AuthConfig::default(),
         login_limiter: LoginRateLimiter::new(),

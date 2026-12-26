@@ -716,6 +716,9 @@ async fn in_memory_svitanok_jobs_flow() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -768,6 +771,9 @@ async fn svitanok_scoped_auth_session_isolation_and_rbac() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -993,6 +999,9 @@ async fn svitanok_ai_suggestions_gate() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -1025,6 +1034,9 @@ async fn svitanok_ai_suggestions_gate() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -1054,6 +1066,9 @@ async fn svitanok_ai_suggestions_gate() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(MockJobsAiProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -1109,6 +1124,9 @@ async fn postgres_svitanok_jobs_flow() {
         finance: Arc::new(InMemoryFinanceStore::new()),
         inbound: Arc::new(tenorio_zorya_backend::inbound::store::InMemoryInboundStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        whatsapp: Arc::new(
+            tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),

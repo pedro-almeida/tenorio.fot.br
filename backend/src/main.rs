@@ -79,6 +79,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let inbound = PgInboundStore::new(pool.clone());
     let jobs = PgJobStore::new(pool.clone());
     let study = PgStudyStore::new(pool.clone());
+    let whatsapp_store =
+        Arc::new(tenorio_zorya_backend::whatsapp::postgres::PgWhatsAppStore::new(pool.clone()));
+    let whatsapp = Arc::new(
+        tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::from_env(whatsapp_store),
+    );
     let auth = PgAuthStore::new(pool);
 
     let bootstrapped = bootstrap_owner_from_env(&auth).await?;
@@ -112,6 +117,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         inbound: Arc::new(inbound),
         jobs: Arc::new(jobs),
         study: Arc::new(study),
+        whatsapp,
         auth: Arc::new(auth),
         auth_config,
         login_limiter,
