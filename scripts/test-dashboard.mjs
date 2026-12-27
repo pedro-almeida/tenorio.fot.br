@@ -74,7 +74,10 @@ assert.ok(!/\bparseFloat\b/.test(stripJsComments(dashboardJs)), 'dashboard.js mu
 assert.ok(!/assets\/img\/portfolio\//.test(dashboardHtml), 'painel.html must not reference real client portfolio photos');
 assert.ok(!/\/ai\//.test(stripJsComments(dashboardJs)), 'dashboard.js must not call any /ai/ endpoints');
 assert.ok(!/\/api\/hedla/.test(stripJsComments(dashboardJs)), 'dashboard.js must not call isolated /api/hedla preview endpoints');
-assert.ok(!/https?:\/\/(?!127\.0\.0\.1|localhost)/.test(stripHtmlComments(dashboardHtml)), 'painel.html must not load external CDNs or frameworks');
+assert.ok(!/https?:\/\/(?!127\.0\.0\.1|localhost|tenorio\.fot\.br\/)/.test(stripHtmlComments(dashboardHtml)), 'painel.html must not load external CDNs or frameworks');
+assert.ok(!/href="(?:index|galeria)\.html/.test(stripHtmlComments(dashboardHtml)), 'painel.html must not contain relative index.html or galeria.html links');
+assert.ok(dashboardHtml.includes('href="https://tenorio.fot.br/"'), 'painel.html must link to absolute https://tenorio.fot.br/');
+assert.ok(dashboardHtml.includes('href="https://tenorio.fot.br/galeria.html"'), 'painel.html must link to absolute https://tenorio.fot.br/galeria.html');
 
 const requiredIds = [
   'dashboard-config-form',

@@ -44,10 +44,14 @@
   border-bottom: 1px solid var(--studio-line, #dad6cf);
 }
 
-.v4-brand-logo {
+.v4-brand-logo,
+.studio-surface .v4-brand-logo,
+:root:not(.a11y-light) .studio-surface .v4-brand-logo {
   display: block;
   width: 168px;
   height: auto;
+  filter: none !important;
+  opacity: 1 !important;
 }
 
 .v4-nav {
