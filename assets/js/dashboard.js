@@ -2825,19 +2825,19 @@
 
     // Front 4 (V4): Owner-only integrations vault — 11 fixed fields (AGORA / DEPOIS), write-only, no step-up, Svitlo modal.
     const VAULT_FIXED_FIELDS = [
-      // AGORA — WhatsApp / Meta
-      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'verify_token', label: 'Token de verificação', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração → Webhook → Token de verificação.' },
-      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'app_secret', label: 'Segredo do app', whereToGet: 'Meta for Developers → App → Configurações básicas → Chave secreta do aplicativo.' },
-      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'access_token', label: 'Token de acesso', whereToGet: 'Meta Business Suite → Usuários do sistema → Gerar token permanente para WhatsApp Business.' },
-      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'phone_number_id', label: 'ID do número', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração da API → ID do número de telefone.' },
+      // AGORA — WhatsApp (2x2 grid)
+      { group: 'agora', integration: 'whatsapp_meta', integrationTitle: 'WhatsApp', fieldName: 'verify_token', label: 'Token de verificação', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração → Webhook → Token de verificação.' },
+      { group: 'agora', integration: 'whatsapp_meta', integrationTitle: 'WhatsApp', fieldName: 'app_secret', label: 'Segredo do app', whereToGet: 'Meta for Developers → App → Configurações básicas → Chave secreta do aplicativo.' },
+      { group: 'agora', integration: 'whatsapp_meta', integrationTitle: 'WhatsApp', fieldName: 'access_token', label: 'Token de acesso', whereToGet: 'Meta Business Suite → Usuários do sistema → Gerar token permanente para WhatsApp Business.' },
+      { group: 'agora', integration: 'whatsapp_meta', integrationTitle: 'WhatsApp', fieldName: 'phone_number_id', label: 'ID do número', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração da API → ID do número de telefone.' },
       // DEPOIS — Demais integrações
-      { group: 'depois', integration: 'infinitepay', fieldName: 'handle', label: 'Handle', whereToGet: 'InfinitePay → App ou painel web → Seu identificador público (handle/InfiniteTag).' },
-      { group: 'depois', integration: 'autentique', fieldName: 'api_token', label: 'Token', whereToGet: 'Autentique → Configurações → API → Gerar token de acesso.' },
-      { group: 'depois', integration: 'google_calendar', fieldName: 'client_id', label: 'ID do cliente', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → OAuth 2.0 Client ID.' },
-      { group: 'depois', integration: 'google_calendar', fieldName: 'client_secret', label: 'Segredo', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → Chave secreta do cliente OAuth.' },
-      { group: 'depois', integration: 'google_calendar', fieldName: 'refresh_token', label: 'Refresh', whereToGet: 'OAuth 2.0 Playground ou fluxo de consentimento com escopo Google Calendar (offline).' },
-      { group: 'depois', integration: 'postpone', fieldName: 'api_token', label: 'Token', whereToGet: 'Postpone → Configurações da conta → API → Token de acesso.' },
-      { group: 'depois', integration: 'ai', fieldName: 'api_key', label: 'Chave', whereToGet: 'Painel do provedor de IA configurado → API Keys → Criar nova chave.' }
+      { group: 'depois', integration: 'infinitepay', integrationTitle: 'InfinitePay', fieldName: 'handle', label: 'InfinitePay Handle', whereToGet: 'InfinitePay → App ou painel web → Seu identificador público (handle/InfiniteTag).' },
+      { group: 'depois', integration: 'autentique', integrationTitle: 'Autentique', fieldName: 'api_token', label: 'Autentique Token', whereToGet: 'Autentique → Configurações → API → Gerar token de acesso.' },
+      { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'client_id', label: 'Calendar ID', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → OAuth 2.0 Client ID.' },
+      { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'client_secret', label: 'Calendar Segredo', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → Chave secreta do cliente OAuth.' },
+      { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'refresh_token', label: 'Calendar Refresh', whereToGet: 'OAuth 2.0 Playground ou fluxo de consentimento com escopo Google Calendar (offline).' },
+      { group: 'depois', integration: 'postpone', integrationTitle: 'Postpone', fieldName: 'api_token', label: 'Postpone Token', whereToGet: 'Postpone → Configurações da conta → API → Token de acesso.' },
+      { group: 'depois', integration: 'ai', integrationTitle: 'IA', fieldName: 'api_key', label: 'IA Chave', whereToGet: 'Painel do provedor de IA configurado → API Keys → Criar nova chave.' }
     ];
 
     const vaultAgoraContainer = doc.getElementById('vault-group-agora');
@@ -2952,6 +2952,10 @@
         card.dataset.integration = def.integration;
         card.dataset.fieldName = def.fieldName;
 
+        const integrationHeading = doc.createElement('p');
+        integrationHeading.className = 'vault-integration-title';
+        integrationHeading.textContent = def.integrationTitle || def.integration;
+
         const header = doc.createElement('div');
         header.className = 'vault-field-header';
         const labelWrap = doc.createElement('div');
@@ -3063,6 +3067,7 @@
         actions.appendChild(saveBtn);
         actions.appendChild(removeBtn);
 
+        card.appendChild(integrationHeading);
         card.appendChild(header);
         card.appendChild(metaRow);
         card.appendChild(input);
