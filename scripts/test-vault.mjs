@@ -133,7 +133,7 @@ assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/status'));
 assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/entries'));
 assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/test-read-only'));
 assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/audit'));
-assert.ok(vaultRoutesRs.includes('require_csrf'));
+assert.ok(vaultRoutesRs.includes('verify_csrf_token'));
 assert.ok(!vaultRoutesRs.includes('require_csrf_and_step_up'));
 assert.ok(vaultRoutesRs.includes('seal_envelope'));
 
