@@ -292,24 +292,39 @@ pub fn derive_csrf_token(session_id: uuid::Uuid) -> Result<String, ApiError> {
         .collect::<String>())
 }
 
-/// Validates X-CSRF-Token against the session-bound HMAC token in constant time.
+/// Validates X-CSRF-Token against the session-bound HMAC token using ring::hmac::verify.
 pub fn verify_csrf_token(headers: &HeaderMap, session_id: uuid::Uuid) -> Result<(), ApiError> {
-    let provided = headers
+    let provided_hex = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())
         .map(str::trim)
         .filter(|v| !v.is_empty())
         .ok_or_else(|| ApiError::Forbidden("missing X-CSRF-Token header".to_string()))?;
 
-    let expected = derive_csrf_token(session_id)?;
-    if ring::constant_time::verify_slices_are_equal(provided.as_bytes(), expected.as_bytes())
-        .is_err()
-    {
-        return Err(ApiError::Forbidden(
-            "invalid X-CSRF-Token header".to_string(),
-        ));
+    let provided_bytes = hex_decode_32(provided_hex)
+        .ok_or_else(|| ApiError::Forbidden("invalid X-CSRF-Token header".to_string()))?;
+
+    let kek = VaultKekConfig::from_env();
+    let (_ver, mut kek_bytes) = kek.load_kek()?;
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &kek_bytes);
+    kek_bytes.zeroize();
+    let mut msg = Vec::with_capacity(22 + 16);
+    msg.extend_from_slice(b"tenorio-vault-csrf:v1:");
+    msg.extend_from_slice(session_id.as_bytes());
+    ring::hmac::verify(&key, &msg, &provided_bytes)
+        .map_err(|_| ApiError::Forbidden("invalid X-CSRF-Token header".to_string()))
+}
+
+fn hex_decode_32(hex: &str) -> Option<[u8; 32]> {
+    if hex.len() != 64 || !hex.is_ascii() {
+        return None;
     }
-    Ok(())
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let pair = &hex[i * 2..i * 2 + 2];
+        *slot = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(out)
 }
 
 #[cfg(test)]
