@@ -899,4 +899,32 @@
   gap: 8px;
 }
 
+.studio-surface .auth-panel,
+.studio-surface .auth-bar {
+  padding: 24px;
+  gap: 16px;
+}
+
+.studio-surface .auth-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 0 0;
+}
+
+.studio-surface .auth-login-form .form-field {
+  margin: 0;
+}
+
+.studio-surface .auth-session-bar {
+  padding: 12px 16px;
+  gap: 16px;
+  align-items: center;
+}
+
+.studio-surface .tailscale-guard-notice {
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+
 
