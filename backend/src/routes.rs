@@ -60,6 +60,8 @@ use crate::public_booking::service::PublicBookingService;
 use crate::store::GalleryStore;
 use crate::study::routes::{study_routes, svitlo_isolated_routes};
 use crate::study::store::StudyStore;
+use crate::vault::routes::vault_routes_with_store;
+use crate::vault::{vault_routes, VaultStore};
 use crate::whatsapp::routes::{protected_whatsapp_routes, public_whatsapp_routes, WhatsAppGateway};
 
 #[derive(Clone)]
@@ -88,6 +90,14 @@ struct HealthResponse {
 }
 
 pub fn build_router(state: AppState) -> Router {
+    build_router_inner(state, None)
+}
+
+pub fn build_router_with_vault(state: AppState, vault_store: Arc<dyn VaultStore>) -> Router {
+    build_router_inner(state, Some(vault_store))
+}
+
+fn build_router_inner(state: AppState, vault_store: Option<Arc<dyn VaultStore>>) -> Router {
     let public_routes = Router::new()
         .route("/health", get(health))
         .merge(public_auth_routes())
@@ -130,6 +140,11 @@ pub fn build_router(state: AppState) -> Router {
             require_staff_or_gallery_token,
         ));
 
+    let vault_router = match vault_store {
+        Some(store) => vault_routes_with_store(store),
+        None => vault_routes(),
+    };
+
     let protected_routes = Router::new()
         .route("/api/v1/galleries", post(upsert_gallery))
         .route(
@@ -161,6 +176,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(inbound_routes())
         .merge(job_routes())
         .merge(study_routes())
+        .merge(vault_router)
         .merge(protected_whatsapp_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

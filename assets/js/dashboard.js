@@ -876,6 +876,40 @@
       getWhatsappConversation(conversationId) {
         const encoded = encodeURIComponent(String(conversationId || '').trim());
         return requestJson(`/api/v1/whatsapp/conversations/${encoded}`, { method: 'GET' });
+      },
+      // Front 4: Owner-only integrations vault (AEAD envelope encryption server-side; zero secret values returned).
+      listVaultStatus() {
+        return requestJson('/api/v1/admin/vault/status', { method: 'GET' });
+      },
+      upsertVaultSecret(payload, csrfToken, stepUpToken) {
+        return requestJson('/api/v1/admin/vault/entries', {
+          method: 'PUT',
+          headers: {
+            'X-CSRF-Token': String(csrfToken || ''),
+            'X-Step-Up-Token': String(stepUpToken || '')
+          },
+          body: JSON.stringify(payload)
+        });
+      },
+      deleteVaultSecret(integration, fieldName, csrfToken, stepUpToken) {
+        const intEnc = encodeURIComponent(String(integration || '').trim());
+        const fldEnc = encodeURIComponent(String(fieldName || '').trim());
+        return requestJson(`/api/v1/admin/vault/entries/${intEnc}/${fldEnc}`, {
+          method: 'DELETE',
+          headers: {
+            'X-CSRF-Token': String(csrfToken || ''),
+            'X-Step-Up-Token': String(stepUpToken || '')
+          }
+        });
+      },
+      testVaultConnectionReadOnly(integration) {
+        return requestJson('/api/v1/admin/vault/test-read-only', {
+          method: 'POST',
+          body: JSON.stringify({ integration: String(integration || '').trim(), mode: 'read_only' })
+        });
+      },
+      listVaultAudit() {
+        return requestJson('/api/v1/admin/vault/audit', { method: 'GET' });
       }
     };
   }
@@ -2790,6 +2824,136 @@
         }
       });
     }
+
+    // Front 4: Owner-only integrations vault (write-only password fields, zero secret retention in DOM).
+    const vaultForm = doc.getElementById('vault-form');
+    const btnRefreshVault = doc.getElementById('btn-refresh-vault');
+    const btnVaultDelete = doc.getElementById('btn-vault-delete');
+    const btnVaultTest = doc.getElementById('btn-vault-test-readonly');
+    if (vaultForm || btnRefreshVault || btnVaultTest) {
+      const vaultIntegrationEl = doc.getElementById('vault-integration');
+      const vaultFieldEl = doc.getElementById('vault-field-name');
+      const vaultSecretEl = doc.getElementById('vault-secret-value');
+      const vaultStepUpEl = doc.getElementById('vault-stepup-token');
+      const vaultSuccess = doc.getElementById('vault-action-success');
+      const vaultSuccessText = doc.getElementById('vault-action-success-text');
+      const vaultError = doc.getElementById('vault-action-error');
+      const vaultErrorText = doc.getElementById('vault-action-error-text');
+      const vaultList = doc.getElementById('vault-status-list');
+
+      const clearSecretInputs = () => {
+        if (vaultSecretEl) vaultSecretEl.value = '';
+        if (vaultStepUpEl) vaultStepUpEl.value = '';
+      };
+
+      const showVaultSuccess = (msg) => {
+        if (vaultError) vaultError.hidden = true;
+        if (vaultSuccessText) vaultSuccessText.textContent = msg;
+        if (vaultSuccess) vaultSuccess.hidden = false;
+      };
+
+      const showVaultError = (msg) => {
+        if (vaultSuccess) vaultSuccess.hidden = true;
+        if (vaultErrorText) vaultErrorText.textContent = msg;
+        if (vaultError) vaultError.hidden = false;
+      };
+
+      const renderVaultStatus = (entries) => {
+        if (!vaultList) return;
+        vaultList.textContent = '';
+        entries.forEach((raw) => {
+          const item = maskVaultStatus(raw);
+          const card = doc.createElement('article');
+          card.className = 'panel-card';
+          const title = doc.createElement('h3');
+          title.textContent = `${item.integration} · ${item.fieldName}`;
+          const meta = doc.createElement('p');
+          meta.className = 'panel-meta';
+          meta.textContent = item.last4
+            ? `Status: ${item.status} · Final: ${item.last4} · Somente leitura`
+            : `Status: ${item.status} · Somente leitura`;
+          card.appendChild(title);
+          card.appendChild(meta);
+          vaultList.appendChild(card);
+        });
+        vaultList.hidden = entries.length === 0;
+      };
+
+      if (btnRefreshVault) {
+        btnRefreshVault.addEventListener('click', async () => {
+          try {
+            const client = typeof getClient === 'function' ? getClient() : apiClient;
+            const payload = await client.listVaultStatus();
+            const entries = Array.isArray(payload?.entries) ? payload.entries : [];
+            renderVaultStatus(entries);
+            showVaultSuccess(`Status atualizado (${entries.length} campo(s)). Nenhum valor de chave é retornado.`);
+          } catch (err) {
+            showVaultError(formatFriendlyErrorPtBr(err));
+          }
+        });
+      }
+
+      if (vaultForm) {
+        vaultForm.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const integration = vaultIntegrationEl ? vaultIntegrationEl.value.trim() : '';
+          const fieldName = vaultFieldEl ? vaultFieldEl.value.trim() : '';
+          const secretValue = vaultSecretEl ? vaultSecretEl.value : '';
+          const stepUpToken = vaultStepUpEl ? vaultStepUpEl.value : '';
+          clearSecretInputs();
+          if (!integration || !fieldName || !secretValue || !stepUpToken) {
+            showVaultError('Preencha integração, campo, chave e reautenticação step-up.');
+            return;
+          }
+          try {
+            const client = typeof getClient === 'function' ? getClient() : apiClient;
+            const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            await client.upsertVaultSecret(
+              buildVaultWritePayload(integration, fieldName, secretValue),
+              csrfToken,
+              stepUpToken
+            );
+            showVaultSuccess('Chave salva/rotacionada com criptografia AEAD. Valor limpo do formulário.');
+          } catch (err) {
+            showVaultError(formatFriendlyErrorPtBr(err));
+          }
+        });
+      }
+
+      if (btnVaultDelete) {
+        btnVaultDelete.addEventListener('click', async () => {
+          const integration = vaultIntegrationEl ? vaultIntegrationEl.value.trim() : '';
+          const fieldName = vaultFieldEl ? vaultFieldEl.value.trim() : '';
+          const stepUpToken = vaultStepUpEl ? vaultStepUpEl.value : '';
+          clearSecretInputs();
+          if (!integration || !fieldName || !stepUpToken) {
+            showVaultError('Informe integração, campo e reautenticação step-up para remover.');
+            return;
+          }
+          try {
+            const client = typeof getClient === 'function' ? getClient() : apiClient;
+            const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            await client.deleteVaultSecret(integration, fieldName, csrfToken, stepUpToken);
+            showVaultSuccess('Campo removido do cofre. Auditoria registrada sem valores secretos.');
+          } catch (err) {
+            showVaultError(formatFriendlyErrorPtBr(err));
+          }
+        });
+      }
+
+      if (btnVaultTest) {
+        btnVaultTest.addEventListener('click', async () => {
+          const integration = vaultIntegrationEl ? vaultIntegrationEl.value.trim() : '';
+          try {
+            const client = typeof getClient === 'function' ? getClient() : apiClient;
+            await client.testVaultConnectionReadOnly(integration);
+            showVaultSuccess(`Teste somente leitura concluído para ${integration} (zero custo, zero envio).`);
+          } catch (err) {
+            showVaultError(formatFriendlyErrorPtBr(err));
+          }
+        });
+      }
+    }
   }
 
   /*
@@ -3084,12 +3248,87 @@
     };
   }
 
+  // Front 4: Owner-only private tailnet integrations vault policy & pure helpers.
+  const VAULT_INTEGRATIONS = Object.freeze([
+    'infinitepay',
+    'whatsapp_meta',
+    'autentique',
+    'google_calendar',
+    'postpone',
+    'ai'
+  ]);
+
+  const VAULT_SECURITY_POLICY = Object.freeze({
+    ownerOnly: true,
+    tailnetOnly: true,
+    encryption: 'AEAD_ENVELOPE_PER_INTEGRATION_DEK',
+    kekSource: 'server_env_only',
+    uniqueNoncePerWrite: true,
+    aadBoundTo: ['integration', 'field_name', 'key_version'],
+    csrfRequired: true,
+    stepUpReauthRequired: true,
+    rateLimitPerMinute: 10,
+    strictCsp: "default-src 'self'; script-src 'self'; frame-ancestors 'none'",
+    zeroizePlaintextAfterUse: true,
+    allSendGatesOff: true,
+    humanApprovalRequired: true
+  });
+
+  function maskVaultStatus(entry) {
+    const row = entry && typeof entry === 'object' ? entry : {};
+    const integration = String(row.integration || '').trim();
+    const fieldName = String(row.field_name || row.fieldName || '').trim();
+    const isConfigured = row.status === 'CONFIGURED' || row.configured === true;
+    const rawLast4 = String(row.last4 || '').trim();
+    const last4 = isConfigured && rawLast4.length > 0 && rawLast4.length <= 4 ? rawLast4 : null;
+    return {
+      integration,
+      fieldName,
+      status: isConfigured ? 'CONFIGURED' : 'MISSING',
+      last4,
+      keyVersion: Number.isInteger(Number(row.key_version)) ? Number(row.key_version) : null
+    };
+  }
+
+  function redactVaultSecrets(input, knownSecrets) {
+    let text = typeof input === 'string' ? input : JSON.stringify(input || '');
+    const secrets = Array.isArray(knownSecrets) ? knownSecrets : [];
+    for (const secret of secrets) {
+      const s = String(secret || '');
+      if (s.length >= 4) {
+        text = text.split(s).join('[REDACTED]');
+      }
+    }
+    return text.replace(/(sk-[a-zA-Z0-9_-]{8,}|EAAG[a-zA-Z0-9_-]{8,}|AIza[a-zA-Z0-9_-]{8,})/g, '[REDACTED]');
+  }
+
+  function buildVaultWritePayload(integration, fieldName, secretValue) {
+    const cleanIntegration = String(integration || '').trim();
+    const cleanField = String(fieldName || '').trim();
+    if (!VAULT_INTEGRATIONS.includes(cleanIntegration)) {
+      throw new Error(`Integração não suportada: ${cleanIntegration}`);
+    }
+    if (!cleanField) {
+      throw new Error('Nome do campo é obrigatório.');
+    }
+    return {
+      integration: cleanIntegration,
+      field_name: cleanField,
+      secret_value: String(secretValue || '')
+    };
+  }
+
   return {
     SHADOW_MODE_GATES,
     isOutboundSendAllowed,
     normalizeCatalogSnapshot,
     normalizeGalleryShadowSnapshot,
     normalizeWhatsappShadowInbox,
+    VAULT_INTEGRATIONS,
+    VAULT_SECURITY_POLICY,
+    maskVaultStatus,
+    redactVaultSecrets,
+    buildVaultWritePayload,
     JOB_STATES,
     JOB_STATE_LABELS,
     NEXT_LINEAR_STATE,
