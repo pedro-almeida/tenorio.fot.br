@@ -20,6 +20,15 @@ use crate::vault::security::VaultEnvelope;
 pub trait VaultStore: Send + Sync {
     async fn list_status(&self) -> Result<Vec<VaultStatusEntry>, ApiError>;
 
+    /// Internal server-side envelope fetch for Vault-first secret resolution (never returned by HTTP routes).
+    async fn get_envelope(
+        &self,
+        _integration: &str,
+        _field_name: &str,
+    ) -> Result<Option<VaultEnvelope>, ApiError> {
+        Ok(None)
+    }
+
     async fn upsert_entry(
         &self,
         integration: &str,
