@@ -1,785 +1,609 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Painel local estático do Svitanok/back-office (trabalhos fotográficos, reservas Mistse, fila e revisões Svitlo, contas/categorias, resumo mensal e lançamento rápido Hedla), com dados sintéticos e zero chamadas de IA.
-[EN-GB]: Local static Svitanok/back-office dashboard (photography jobs, Mistse reservations, Svitlo study queue and reviews, Hedla accounts/categories, monthly report and quick transaction entry), using synthetic data and zero AI calls.
+[PT-BR]: Painel administrativo Pomelli V4 da Tenório Fotografia (WhatsApp sombra, Catálogo, Galerias, Trabalhos, Reservas, Rascunhos, Cofre e visão do fluxo do cliente) com tokens do estúdio, grade 8px e zero chamadas de IA automáticas.
+[EN-GB]: Pomelli V4 admin dashboard for Tenório Fotografia (WhatsApp shadow inbox, Catalog, Galleries, Jobs, Reservations, Drafts, Integrations Vault, and client flow preview) using studio tokens, strict 8px grid, and zero automatic AI calls.
 [AI-CTX]:
 @llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
-@llm-invariant: Consumes only existing localhost API reads plus Svitanok, Mistse, Svitlo review, and Hedla account/category/quick-transaction writes; uses synthetic data only, zero innerHTML, zero window.location.href, zero payments, and zero AI calls.
-@llm-ui: Follows Modelo B pure black/white IDV, Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks and live regions.
+@llm-invariant: Keeps all existing /api/ same-origin backend contracts, write-only AEAD vault, zero innerHTML, zero window.location.href, gates OFF, and zero secrets.
+@llm-ui: Pomelli V4 left-sidebar desktop / bottom-nav Android shell, high-contrast studio tokens, WCAG 2.1 AA, strict 8px grid, Svitlo modal/bottom-sheet.
 -->
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Painel Local (Svitanok) — Tenório Fotografias</title>
-  <meta name="description" content="Painel estático local para acompanhar trabalhos Svitanok, reservas Mistse, fila de estudo Svitlo e resumo mensal Hedla com dados sintéticos.">
+  <title>Painel — Tenório Fotografia</title>
+  <meta name="description" content="Painel privado da Tenório Fotografia: WhatsApp sombra, catálogo, galerias, trabalhos, reservas, rascunhos e cofre de integrações.">
   <meta name="robots" content="noindex, nofollow">
-  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261225-1">
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261225-1">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261225-1">
-  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261225-1">
-  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261225-1">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261227-1">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261227-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261227-1">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261227-1">
+  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261227-1">
 </head>
-<body class="studio-surface">
+<body class="studio-surface v4-panel-body">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="index.html" aria-label="Tenório Fotografias — Voltar ao site principal">
-        <img
-          class="brand-logo"
-          src="assets/img/logo-tenorio.webp"
-          alt="Tenório Fotografias"
-          width="560"
-          height="146"
-          decoding="async"
-        >
-      </a>
+  <div class="v4-app-shell">
+    <!-- Left Navigation Rail (Desktop) / Bottom Nav (Android Mobile) -->
+    <aside class="v4-sidebar" aria-label="Navegação principal do painel">
+      <div class="v4-sidebar-brand">
+        <a class="brand" href="index.html" aria-label="Tenório Fotografia — Voltar ao site principal">
+          <img
+            class="brand-logo v4-brand-logo"
+            src="assets/img/logo-tenorio.webp"
+            alt="Tenório Fotografia"
+            width="560"
+            height="146"
+            decoding="async"
+          >
+        </a>
+      </div>
 
-      <nav class="site-nav" aria-label="Navegação do painel">
-        <a class="nav-link nav-link-secondary" href="index.html">Site principal</a>
-        <a class="nav-link" href="#secao-jobs">Trabalhos</a>
-        <a class="nav-link" href="#secao-booking">Reservas</a>
-        <a class="nav-link" href="#secao-catalogo">Catálogo e preços</a>
-        <a class="nav-link" href="#secao-galerias">Galerias</a>
-        <a class="nav-link nav-cta" href="#secao-social-drafts">Rascunhos</a>
+      <nav class="v4-nav" aria-label="Seções do painel">
+        <a class="v4-nav-link" href="#secao-whatsapp-shadow">
+          <span class="v4-nav-label">WhatsApp</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-catalogo">
+          <span class="v4-nav-label">Catálogo</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-galerias">
+          <span class="v4-nav-label">Galerias</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-jobs">
+          <span class="v4-nav-label">Trabalhos</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-booking">
+          <span class="v4-nav-label">Reservas</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-social-drafts">
+          <span class="v4-nav-label">Rascunhos</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-vault">
+          <span class="v4-nav-label">Cofre</span>
+        </a>
       </nav>
-    </div>
-  </header>
 
-  <main id="conteudo">
-    <section class="section dashboard-intro" aria-labelledby="painel-titulo">
-      <div class="container">
-        <div class="studio-intro-grid">
-          <div class="section-header">
-            <p class="kicker">Tenório Fotografia · Acesso privado</p>
-            <h1 id="painel-titulo">Painel de fotografia</h1>
-            <p class="section-lead">
-              Acompanhamento de trabalhos, reservas, catálogo e preços, galerias de seleção e rascunhos sociais em fila manual assistida.
-            </p>
+      <div class="v4-sidebar-footer">
+        <a class="v4-nav-link v4-nav-site-link" href="index.html">Site principal</a>
+        <a class="v4-nav-link v4-nav-site-link" href="galeria.html">Galeria do cliente</a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="v4-main-wrap">
+      <header class="v4-topbar">
+        <div class="v4-topbar-inner">
+          <div class="v4-topbar-heading">
+            <h1 id="painel-titulo" class="v4-page-title">Painel de fotografia</h1>
           </div>
 
-          <form class="dashboard-config-form" id="dashboard-config-form" hidden novalidate>
-            <div class="dashboard-config-actions">
-              <p class="health-indicator" id="health-status" role="status" aria-live="polite">
+          <div class="v4-topbar-status">
+            <form class="v4-health-form" id="dashboard-config-form" hidden novalidate>
+              <p class="health-indicator v4-health-pill" id="health-status" role="status" aria-live="polite">
                 Verificando sessão.
               </p>
+            </form>
+            <div class="v4-session-compact" id="session-bar" hidden>
+              <span class="session-user-label" id="session-user-label" role="status" aria-live="polite"></span>
+              <button class="btn v4-btn-compact" id="btn-logout" type="button" hidden>Sair</button>
             </div>
-          </form>
-        </div>
-        <div class="auth-section" id="auth-section" aria-labelledby="auth-titulo">
-          <h2 id="auth-titulo" class="auth-title">Entrar no painel</h2>
-          <p class="panel-meta">Informe usuário e senha para acessar o painel de fotografia.</p>
-          <form class="panel-write-form auth-login-form" id="login-form" novalidate>
-            <div class="form-field">
-              <label for="login-username">Usuário</label>
-              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="Seu usuário" required>
-            </div>
-            <div class="form-field">
-              <label for="login-password">Senha</label>
-              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
-            </div>
-            <div class="panel-form-actions">
-              <button class="btn btn-primary" id="btn-login" type="submit">Entrar</button>
-            </div>
-          </form>
-          <div class="state-box state-error" id="login-error" role="alert" aria-live="assertive" hidden>
-            <p id="login-error-text"></p>
           </div>
         </div>
+      </header>
 
-        <div class="session-bar" id="session-bar" hidden>
-          <p class="session-user-label" id="session-user-label" role="status" aria-live="polite"></p>
-          <button class="btn" id="btn-logout" type="button" hidden>Sair</button>
-        </div>
-
-        <p class="tailscale-guard-notice" id="tailscale-guard-notice" role="status" aria-live="polite">
-          Verificação de Tailscale e sessão no navegador é apenas defesa em profundidade; a restrição real de acesso ocorre no proxy reverso ou firewall.
-        </p>
-      </div>
-    </section>
-
-    <div id="dashboard-workspace" hidden>
-    <section class="section panel-overview" aria-label="Resumo operacional rápido">
-      <div class="container">
-        <div class="panel-overview-grid">
-          <a class="overview-card" href="#secao-jobs" id="overview-jobs">
-            <span class="overview-kicker">Svitanok</span>
-            <strong class="overview-value" data-overview-value>—</strong>
-            <span class="overview-label">Trabalhos fotográficos</span>
-          </a>
-          <a class="overview-card" href="#secao-booking" id="overview-booking">
-            <span class="overview-kicker">Mistse</span>
-            <strong class="overview-value" data-overview-value>—</strong>
-            <span class="overview-label">Reservas do dia</span>
-          </a>
-        </div>
-      </div>
-    </section>
-    <section class="section" id="secao-jobs" aria-labelledby="jobs-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Svitanok</p>
-            <h2 id="jobs-titulo">Trabalhos fotográficos</h2>
-            <p class="panel-meta" id="jobs-meta">Agrupados por estado com transição controlada.</p>
-          </div>
-
-          <div class="panel-controls">
-            <div class="form-field panel-control-inline">
-              <label for="jobs-state-filter">Filtrar por estado</label>
-              <select id="jobs-state-filter" name="jobsStateFilter">
-                <option value="all">Todos os estados</option>
-                <option value="scheduled">Agendado</option>
-                <option value="photographed">Fotografado</option>
-                <option value="selection_sent">Seleção enviada</option>
-                <option value="client_chose">Cliente escolheu</option>
-                <option value="delivered">Entregue</option>
-                <option value="cancelled">Cancelado</option>
-              </select>
-            </div>
-            <button class="btn" id="btn-refresh-jobs" type="button">Atualizar trabalhos</button>
-          </div>
-        </div>
-
-        <div class="state-summary-bar" id="jobs-state-counts" aria-live="polite" hidden></div>
-
-        <form class="panel-write-form" id="job-create-form" novalidate>
-          <p class="panel-write-form-title">Novo trabalho sintético (Svitanok)</p>
-
-          <div class="form-field">
-            <label for="job-create-code">Código do trabalho</label>
-            <input
-              id="job-create-code"
-              name="jobCode"
-              type="text"
-              placeholder="syn-job-004"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="job-create-title">Título</label>
-            <input
-              id="job-create-title"
-              name="title"
-              type="text"
-              placeholder="Sessão sintética estúdio"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="job-create-scheduled-at">Data e hora agendada</label>
-            <input
-              id="job-create-scheduled-at"
-              name="scheduledAt"
-              type="datetime-local"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="job-create-reservation-id">Reserva Mistse vinculada (opcional)</label>
-            <select id="job-create-reservation-id" name="reservationId">
-              <option value="">Sem vínculo com reserva</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="job-create-gallery-id">Galeria vinculada (opcional)</label>
-            <input
-              id="job-create-gallery-id"
-              name="galleryId"
-              type="text"
-              placeholder="syn-gallery-demo"
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="job-create-notes">Notas sintéticas (opcional)</label>
-            <input
-              id="job-create-notes"
-              name="notes"
-              type="text"
-              placeholder="Observações sintéticas (sem dados pessoais)"
-            >
-          </div>
-
-          <div class="panel-form-actions">
-            <button class="btn btn-primary" id="btn-create-job" type="submit">Criar trabalho</button>
-          </div>
-        </form>
-
-        <div class="state-box state-success" id="jobs-action-success" role="status" aria-live="polite" hidden>
-          <p id="jobs-action-success-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="jobs-create-error" role="alert" aria-live="assertive" hidden>
-          <p id="jobs-create-error-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="jobs-transition-error" role="alert" aria-live="assertive" hidden>
-          <p id="jobs-transition-error-text"></p>
-        </div>
-
-        <div class="state-box state-loading" id="jobs-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Buscando trabalhos fotográficos no servidor local.</p>
-        </div>
-
-        <div class="state-box state-error" id="jobs-error" role="alert" aria-live="assertive" hidden>
-          <p id="jobs-error-text">Não foi possível carregar os trabalhos.</p>
-        </div>
-
-        <div class="state-box state-empty" id="jobs-empty" aria-live="polite">
-          <p><strong>Nenhum trabalho exibido.</strong></p>
-          <p>Clique em <em>Carregar painel</em> ou <em>Atualizar trabalhos</em> com o backend local ativo.</p>
-        </div>
-
-        <div class="jobs-groups" id="jobs-groups" hidden></div>
-      </div>
-    </section>
-
-    <section class="section panel-section-alt" id="secao-booking" aria-labelledby="booking-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Mistse</p>
-            <h2 id="booking-titulo">Reservas do dia</h2>
-            <p class="panel-meta" id="booking-meta">Nenhuma data consultada ainda.</p>
-          </div>
-
-          <div class="panel-controls">
-            <label class="checkbox-label" for="booking-include-cancelled">
-              <input id="booking-include-cancelled" type="checkbox">
-              <span>Incluir canceladas</span>
-            </label>
-            <button class="btn" id="btn-refresh-booking" type="button">Atualizar reservas</button>
-          </div>
-        </div>
-
-        <form class="panel-write-form" id="booking-create-form" novalidate>
-          <p class="panel-write-form-title">Nova reserva sintética (Mistse)</p>
-
-          <div class="form-field">
-            <label for="booking-create-resource-id">Recurso</label>
-            <select id="booking-create-resource-id" name="resourceId" required>
-              <option value="">Carregue os recursos locais</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="booking-create-holder-id">Identificador sintético</label>
-            <input
-              id="booking-create-holder-id"
-              name="holderId"
-              type="text"
-              placeholder="syn-holder-01"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="booking-create-title">Título</label>
-            <input
-              id="booking-create-title"
-              name="title"
-              type="text"
-              placeholder="Reserva sintética estúdio"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="booking-create-start-at">Início</label>
-            <input
-              id="booking-create-start-at"
-              name="startAt"
-              type="datetime-local"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="booking-create-end-at">Fim</label>
-            <input
-              id="booking-create-end-at"
-              name="endAt"
-              type="datetime-local"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="booking-create-notes">Notas sintéticas (opcional)</label>
-            <input
-              id="booking-create-notes"
-              name="notes"
-              type="text"
-              placeholder="Notas sintéticas (opcional)"
-            >
-          </div>
-
-          <div class="panel-form-actions">
-            <button class="btn btn-primary" id="btn-create-reservation" type="submit">Criar reserva</button>
-          </div>
-        </form>
-
-        <div class="state-box state-success" id="booking-action-success" role="status" aria-live="polite" hidden>
-          <p id="booking-action-success-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="booking-action-error" role="alert" aria-live="assertive" hidden>
-          <p id="booking-action-error-text"></p>
-        </div>
-
-        <div class="state-box state-loading" id="booking-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Buscando reservas do dia no servidor local.</p>
-        </div>
-
-        <div class="state-box state-error" id="booking-error" role="alert" aria-live="assertive" hidden>
-          <p id="booking-error-text">Não foi possível carregar as reservas.</p>
-        </div>
-
-        <div class="state-box state-empty" id="booking-empty" aria-live="polite">
-          <p><strong>Nenhuma reserva exibida.</strong></p>
-          <p>Nenhuma reserva sintética encontrada para a data selecionada.</p>
-        </div>
-
-        <div class="panel-card-grid" id="booking-list" hidden></div>
-      </div>
-    </section>
-
-    <section class="section" id="secao-study" aria-labelledby="study-titulo" hidden>
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Svitlo</p>
-            <h2 id="study-titulo">Fila de estudo</h2>
-            <p class="panel-meta" id="study-meta">Nenhuma consulta realizada ainda.</p>
-          </div>
-
-          <div class="panel-controls">
-            <button class="btn" id="btn-refresh-study" type="button">Atualizar fila</button>
-          </div>
-        </div>
-
-        <div class="state-box state-success" id="study-action-success" role="status" aria-live="polite" hidden>
-          <p id="study-action-success-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="study-action-error" role="alert" aria-live="assertive" hidden>
-          <p id="study-action-error-text"></p>
-        </div>
-
-        <div class="state-box state-loading" id="study-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Buscando fila de estudo no servidor local.</p>
-        </div>
-
-        <div class="state-box state-error" id="study-error" role="alert" aria-live="assertive" hidden>
-          <p id="study-error-text">Não foi possível carregar a fila de estudo.</p>
-        </div>
-
-        <div class="state-box state-empty" id="study-empty" aria-live="polite">
-          <p><strong>Nenhum cartão pendente exibido.</strong></p>
-          <p>Não há cartões de estudo vencidos para a data selecionada.</p>
-        </div>
-
-        <div class="panel-card-grid" id="study-list" hidden></div>
-      </div>
-    </section>
-
-    <section class="section panel-section-alt" id="secao-finance" aria-labelledby="finance-titulo" hidden>
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Hedla</p>
-            <h2 id="finance-titulo">Resumo mensal</h2>
-            <p class="panel-meta" id="finance-meta">Nenhum mês consultado ainda.</p>
-          </div>
-
-          <div class="panel-controls">
-            <button class="btn" id="btn-refresh-finance" type="button">Atualizar resumo</button>
-          </div>
-        </div>
-
-        <div class="finance-setup-grid">
-          <form class="panel-write-form" id="finance-account-form" novalidate>
-            <p class="panel-write-form-title">Nova conta sintética (Hedla)</p>
-
-            <div class="form-field">
-              <label for="finance-account-name">Nome da conta</label>
-              <input
-                id="finance-account-name"
-                name="name"
-                type="text"
-                placeholder="Conta sintética (ex.: syn-acc-01)"
-                required
-              >
+      <main id="conteudo" class="v4-main">
+        <!-- 1. Login / Auth Section -->
+        <section class="v4-section dashboard-intro" id="secao-login" aria-labelledby="auth-titulo">
+          <div class="v4-container">
+            <div class="auth-section v4-auth-card" id="auth-section" aria-labelledby="auth-titulo">
+              <h2 id="auth-titulo" class="auth-title">Entrar no painel</h2>
+              <p class="panel-meta">Informe usuário e senha para acessar o painel privado.</p>
+              <form class="panel-write-form auth-login-form" id="login-form" novalidate>
+                <div class="form-field">
+                  <label for="login-username">Usuário</label>
+                  <input id="login-username" name="username" type="text" autocomplete="username" placeholder="Seu usuário" required>
+                </div>
+                <div class="form-field">
+                  <label for="login-password">Senha</label>
+                  <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••••••" required>
+                </div>
+                <div class="panel-form-actions">
+                  <button class="btn btn-primary" id="btn-login" type="submit">Entrar</button>
+                </div>
+              </form>
+              <div class="state-box state-error" id="login-error" role="alert" aria-live="assertive" hidden>
+                <p id="login-error-text"></p>
+              </div>
             </div>
 
-            <div class="form-field">
-              <label for="finance-account-type">Tipo de conta</label>
-              <select id="finance-account-type" name="accountType" required>
-                <option value="checking">Conta corrente</option>
-                <option value="savings">Poupança</option>
-                <option value="cash">Dinheiro</option>
-                <option value="credit">Crédito</option>
-                <option value="other">Outra</option>
-              </select>
-            </div>
-
-            <div class="panel-form-actions">
-              <button class="btn btn-primary" id="btn-create-account" type="submit">Criar conta</button>
-            </div>
-          </form>
-
-          <form class="panel-write-form" id="finance-category-form" novalidate>
-            <p class="panel-write-form-title">Nova categoria sintética (Hedla)</p>
-
-            <div class="form-field">
-              <label for="finance-category-name">Nome da categoria</label>
-              <input
-                id="finance-category-name"
-                name="name"
-                type="text"
-                placeholder="Categoria sintética (ex.: syn-cat-01)"
-                required
-              >
-            </div>
-
-            <div class="form-field">
-              <label for="finance-category-kind">Tipo de categoria</label>
-              <select id="finance-category-kind" name="kind" required>
-                <option value="expense">Despesa</option>
-                <option value="income">Receita</option>
-              </select>
-            </div>
-
-            <div class="panel-form-actions">
-              <button class="btn btn-primary" id="btn-create-category" type="submit">Criar categoria</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="state-box state-empty" id="finance-tx-empty" aria-live="polite">
-          <p><strong>Contas ou categorias indisponíveis para lançamento rápido.</strong></p>
-          <p>Crie uma conta e uma categoria sintéticas acima (ou clique em <em>Carregar painel</em> / <em>Atualizar resumo</em>) para liberar o lançamento rápido.</p>
-        </div>
-
-        <form class="panel-write-form" id="finance-tx-form" novalidate hidden>
-          <p class="panel-write-form-title">Novo lançamento rápido sintético (Hedla)</p>
-
-          <div class="form-field">
-            <label for="finance-tx-type">Tipo</label>
-            <select id="finance-tx-type" name="categoryKind" required>
-              <option value="expense">Despesa</option>
-              <option value="income">Receita</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="finance-tx-account-id">Conta</label>
-            <select id="finance-tx-account-id" name="accountId" required>
-              <option value="">Carregue as contas locais</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="finance-tx-category-id">Categoria</label>
-            <select id="finance-tx-category-id" name="categoryId" required>
-              <option value="">Carregue as categorias locais</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="finance-tx-amount">Valor em reais (R$)</label>
-            <input
-              id="finance-tx-amount"
-              name="amount"
-              type="text"
-              inputmode="decimal"
-              placeholder="125,50"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="finance-tx-date">Data</label>
-            <input
-              id="finance-tx-date"
-              name="occurredOn"
-              type="date"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="finance-tx-description">Descrição sintética (opcional)</label>
-            <input
-              id="finance-tx-description"
-              name="description"
-              type="text"
-              placeholder="Lançamento sintético (ex.: syn-tx-01)"
-            >
-          </div>
-
-          <div class="panel-form-actions">
-            <button class="btn btn-primary" id="btn-create-transaction" type="submit">Registrar lançamento</button>
-          </div>
-        </form>
-
-        <div class="state-box state-success" id="finance-action-success" role="status" aria-live="polite" hidden>
-          <p id="finance-action-success-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="finance-action-error" role="alert" aria-live="assertive" hidden>
-          <p id="finance-action-error-text"></p>
-        </div>
-
-        <div class="state-box state-loading" id="finance-loading" role="status" aria-live="polite" hidden>
-          <p><strong>Carregando...</strong> Buscando resumo financeiro no servidor local.</p>
-        </div>
-
-        <div class="state-box state-error" id="finance-error" role="alert" aria-live="assertive" hidden>
-          <p id="finance-error-text">Não foi possível carregar o resumo mensal.</p>
-        </div>
-
-        <div class="state-box state-empty" id="finance-empty" aria-live="polite">
-          <p><strong>Nenhum lançamento exibido para o mês.</strong></p>
-          <p>Cadastre dados sintéticos no backend local ou selecione outro mês.</p>
-        </div>
-
-        <div class="finance-content" id="finance-content" hidden></div>
-      </div>
-    </section>
-
-    <section class="section" id="secao-catalogo" aria-labelledby="catalogo-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Pacotes e valores · Modo sombra (somente leitura)</p>
-            <h2 id="catalogo-titulo">Catálogo e preços</h2>
-            <p class="panel-meta" id="catalog-shadow-status">
-              Consulta pública em <code>/api/publico/catalogo</code>. Todos os portões de envio/escrita permanecem desligados.
+            <p class="tailscale-guard-notice v4-guard-banner" id="tailscale-guard-notice" role="status" aria-live="polite">
+              Verificação de Tailscale e sessão no navegador é apenas defesa em profundidade; a restrição real ocorre no proxy reverso ou firewall.
             </p>
           </div>
-          <div class="panel-controls">
-            <button class="btn" id="btn-refresh-catalog" type="button">Atualizar catálogo (sombra)</button>
-            <a class="btn" href="index.html#pacotes">Ver pacotes no site</a>
-          </div>
-        </div>
-        <div class="state-box state-loading" id="catalog-shadow-loading" role="status" aria-live="polite" hidden>
-          <p>Carregando catálogo em modo sombra…</p>
-        </div>
-        <div class="state-box state-error" id="catalog-shadow-error" role="alert" aria-live="assertive" hidden>
-          <p id="catalog-shadow-error-text">Não foi possível consultar o catálogo em modo sombra.</p>
-        </div>
-        <div class="state-box state-empty" id="catalog-shadow-empty" aria-live="polite">
-          <p>Nenhum snapshot de catálogo carregado. Clique em &ldquo;Atualizar catálogo (sombra)&rdquo; para consultar.</p>
-        </div>
-        <div class="panel-card-grid" id="catalog-shadow-list" hidden></div>
-      </div>
-    </section>
+        </section>
 
-    <section class="section panel-section-alt" id="secao-galerias" aria-labelledby="galerias-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Seleção de fotos · Modo sombra (somente leitura)</p>
-            <h2 id="galerias-titulo">Galerias</h2>
-            <p class="panel-meta" id="gallery-shadow-status">
-              Acesso do cliente protegido por token individual. Consulta somente leitura via <code>/api/v1/galleries/{gallery_id}</code>.
-            </p>
-          </div>
-          <div class="panel-controls">
-            <label for="gallery-shadow-id-input" class="sr-only">ID da galeria</label>
-            <input id="gallery-shadow-id-input" type="text" placeholder="ID da galeria" autocomplete="off">
-            <button class="btn" id="btn-load-gallery-shadow" type="button">Consultar galeria (sombra)</button>
-            <a class="btn" href="galeria.html">Abrir galeria de seleção</a>
-          </div>
-        </div>
-        <div class="state-box state-loading" id="gallery-shadow-loading" role="status" aria-live="polite" hidden>
-          <p>Carregando dados da galeria em modo sombra…</p>
-        </div>
-        <div class="state-box state-error" id="gallery-shadow-error" role="alert" aria-live="assertive" hidden>
-          <p id="gallery-shadow-error-text">Não foi possível consultar a galeria em modo sombra.</p>
-        </div>
-        <div class="state-box state-empty" id="gallery-shadow-empty" aria-live="polite">
-          <p>Informe um ID de galeria para visualizar metadados e contagens em modo sombra (somente leitura).</p>
-        </div>
-        <div class="panel-card-grid" id="gallery-shadow-summary" hidden></div>
-      </div>
-    </section>
+        <!-- Authenticated Workspace -->
+        <div id="dashboard-workspace" hidden>
+          <!-- Operational Summary -->
+          <section class="v4-section panel-overview" id="secao-resumo" aria-label="Resumo operacional">
+            <div class="v4-container">
+              <div class="panel-overview-grid">
+                <a class="overview-card" href="#secao-jobs" id="overview-jobs">
+                  <span class="overview-kicker">Operação</span>
+                  <strong class="overview-value" data-overview-value>—</strong>
+                  <span class="overview-label">Trabalhos fotográficos</span>
+                </a>
+                <a class="overview-card" href="#secao-booking" id="overview-booking">
+                  <span class="overview-kicker">Agenda</span>
+                  <strong class="overview-value" data-overview-value>—</strong>
+                  <span class="overview-label">Reservas do dia</span>
+                </a>
+              </div>
+            </div>
+          </section>
 
-    <section class="section" id="secao-whatsapp-shadow" aria-labelledby="whatsapp-shadow-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Entrada WhatsApp · Modo sombra (somente leitura)</p>
-            <h2 id="whatsapp-shadow-titulo">Caixa de entrada WhatsApp (sombra)</h2>
-            <p class="panel-meta" id="whatsapp-shadow-status">
-              Inspeção somente leitura via <code>/api/v1/whatsapp/conversations</code>. Envio WhatsApp desligado e aprovação humana obrigatória.
-            </p>
-          </div>
-          <div class="panel-controls">
-            <button class="btn" id="btn-refresh-whatsapp-shadow" type="button">Atualizar inbox (sombra)</button>
-          </div>
+          <!-- 2. WhatsApp Inbox Shadow -->
+          <section class="v4-section" id="secao-whatsapp-shadow" aria-labelledby="whatsapp-shadow-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Somente leitura · Envio desligado</p>
+                  <h2 id="whatsapp-shadow-titulo">Caixa de entrada WhatsApp</h2>
+                  <p class="panel-meta" id="whatsapp-shadow-status">
+                    Inspeção via <code>/api/v1/whatsapp/conversations</code>. Aprovação humana obrigatória antes de qualquer resposta.
+                  </p>
+                </div>
+                <div class="panel-controls">
+                  <button class="btn" id="btn-refresh-whatsapp-shadow" type="button">Carregar inbox</button>
+                </div>
+              </div>
+              <div class="state-box state-loading" id="whatsapp-shadow-loading" role="status" aria-live="polite" hidden>
+                <p>Carregando conversas recebidas…</p>
+              </div>
+              <div class="state-box state-error" id="whatsapp-shadow-error" role="alert" aria-live="assertive" hidden>
+                <p id="whatsapp-shadow-error-text">Não foi possível consultar a caixa de entrada WhatsApp.</p>
+              </div>
+              <div class="state-box state-empty" id="whatsapp-shadow-empty" aria-live="polite">
+                <p>Nenhuma conversa recebida no momento.</p>
+              </div>
+              <div class="panel-card-grid" id="whatsapp-shadow-list" hidden></div>
+            </div>
+          </section>
+
+          <!-- 3. Catálogo -->
+          <section class="v4-section v4-section-alt" id="secao-catalogo" aria-labelledby="catalogo-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Pacotes e valores · Somente leitura</p>
+                  <h2 id="catalogo-titulo">Catálogo e preços</h2>
+                  <p class="panel-meta" id="catalog-shadow-status">
+                    Consulta pública via <code>/api/publico/catalogo</code>. Portões de escrita desligados.
+                  </p>
+                </div>
+                <div class="panel-controls">
+                  <button class="btn" id="btn-refresh-catalog" type="button">Carregar catálogo</button>
+                  <a class="btn" href="index.html#pacotes">Ver no site</a>
+                </div>
+              </div>
+              <div class="state-box state-loading" id="catalog-shadow-loading" role="status" aria-live="polite" hidden>
+                <p>Carregando catálogo…</p>
+              </div>
+              <div class="state-box state-error" id="catalog-shadow-error" role="alert" aria-live="assertive" hidden>
+                <p id="catalog-shadow-error-text">Não foi possível consultar o catálogo.</p>
+              </div>
+              <div class="state-box state-empty" id="catalog-shadow-empty" aria-live="polite">
+                <p>Nenhum snapshot de catálogo carregado.</p>
+              </div>
+              <div class="panel-card-grid" id="catalog-shadow-list" hidden></div>
+            </div>
+          </section>
+
+          <!-- 4. Galerias -->
+          <section class="v4-section" id="secao-galerias" aria-labelledby="galerias-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Seleção de fotos · Somente leitura</p>
+                  <h2 id="galerias-titulo">Galerias</h2>
+                  <p class="panel-meta" id="gallery-shadow-status">
+                    Consulta via <code>/api/v1/galleries/{gallery_id}</code>. Acesso do cliente protegido por token individual.
+                  </p>
+                </div>
+                <div class="panel-controls v4-inline-search">
+                  <label for="gallery-shadow-id-input" class="sr-only">ID da galeria</label>
+                  <input id="gallery-shadow-id-input" type="text" placeholder="ID da galeria" autocomplete="off">
+                  <button class="btn" id="btn-load-gallery-shadow" type="button">Consultar</button>
+                  <a class="btn" href="galeria.html">Abrir galeria</a>
+                </div>
+              </div>
+              <div class="state-box state-loading" id="gallery-shadow-loading" role="status" aria-live="polite" hidden>
+                <p>Carregando dados da galeria…</p>
+              </div>
+              <div class="state-box state-error" id="gallery-shadow-error" role="alert" aria-live="assertive" hidden>
+                <p id="gallery-shadow-error-text">Não foi possível consultar a galeria.</p>
+              </div>
+              <div class="state-box state-empty" id="gallery-shadow-empty" aria-live="polite">
+                <p>Informe um ID de galeria para visualizar metadados e contagens.</p>
+              </div>
+              <div class="panel-card-grid" id="gallery-shadow-summary" hidden></div>
+            </div>
+          </section>
+
+          <!-- 5. Trabalhos -->
+          <section class="v4-section v4-section-alt" id="secao-jobs" aria-labelledby="jobs-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Produção</p>
+                  <h2 id="jobs-titulo">Trabalhos fotográficos</h2>
+                  <p class="panel-meta" id="jobs-meta">Agrupados por estado com transição controlada.</p>
+                </div>
+
+                <div class="panel-controls">
+                  <div class="form-field panel-control-inline">
+                    <label for="jobs-state-filter">Filtrar por estado</label>
+                    <select id="jobs-state-filter" name="jobsStateFilter">
+                      <option value="all">Todos os estados</option>
+                      <option value="scheduled">Agendado</option>
+                      <option value="photographed">Fotografado</option>
+                      <option value="selection_sent">Seleção enviada</option>
+                      <option value="client_chose">Cliente escolheu</option>
+                      <option value="delivered">Entregue</option>
+                      <option value="cancelled">Cancelado</option>
+                    </select>
+                  </div>
+                  <button class="btn" id="btn-refresh-jobs" type="button">Carregar trabalhos</button>
+                </div>
+              </div>
+
+              <div class="state-summary-bar" id="jobs-state-counts" aria-live="polite" hidden></div>
+
+              <form class="panel-write-form v4-form-grid" id="job-create-form" novalidate>
+                <p class="panel-write-form-title">Novo trabalho</p>
+
+                <div class="form-field">
+                  <label for="job-create-code">Código do trabalho</label>
+                  <input id="job-create-code" name="jobCode" type="text" placeholder="ex.: trab-2026-001" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="job-create-title">Título</label>
+                  <input id="job-create-title" name="title" type="text" placeholder="Ensaio em estúdio" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="job-create-scheduled-at">Data e hora agendada</label>
+                  <input id="job-create-scheduled-at" name="scheduledAt" type="datetime-local" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="job-create-reservation-id">Reserva vinculada (opcional)</label>
+                  <select id="job-create-reservation-id" name="reservationId">
+                    <option value="">Sem vínculo com reserva</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="job-create-gallery-id">Galeria vinculada (opcional)</label>
+                  <input id="job-create-gallery-id" name="galleryId" type="text" placeholder="ID da galeria">
+                </div>
+
+                <div class="form-field">
+                  <label for="job-create-notes">Observações (opcional)</label>
+                  <input id="job-create-notes" name="notes" type="text" placeholder="Anotações internas">
+                </div>
+
+                <div class="panel-form-actions">
+                  <button class="btn btn-primary" id="btn-create-job" type="submit">Criar trabalho</button>
+                </div>
+              </form>
+
+              <div class="state-box state-success" id="jobs-action-success" role="status" aria-live="polite" hidden>
+                <p id="jobs-action-success-text"></p>
+              </div>
+              <div class="state-box state-error" id="jobs-create-error" role="alert" aria-live="assertive" hidden>
+                <p id="jobs-create-error-text"></p>
+              </div>
+              <div class="state-box state-error" id="jobs-transition-error" role="alert" aria-live="assertive" hidden>
+                <p id="jobs-transition-error-text"></p>
+              </div>
+              <div class="state-box state-loading" id="jobs-loading" role="status" aria-live="polite" hidden>
+                <p>Carregando trabalhos…</p>
+              </div>
+              <div class="state-box state-error" id="jobs-error" role="alert" aria-live="assertive" hidden>
+                <p id="jobs-error-text">Não foi possível carregar os trabalhos.</p>
+              </div>
+              <div class="state-box state-empty" id="jobs-empty" aria-live="polite">
+                <p>Nenhum trabalho cadastrado para exibição.</p>
+              </div>
+              <div class="jobs-groups" id="jobs-groups" hidden></div>
+            </div>
+          </section>
+
+          <!-- 6. Reservas -->
+          <section class="v4-section" id="secao-booking" aria-labelledby="booking-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Agenda</p>
+                  <h2 id="booking-titulo">Reservas do dia</h2>
+                  <p class="panel-meta" id="booking-meta">Nenhuma data consultada ainda.</p>
+                </div>
+
+                <div class="panel-controls">
+                  <label class="checkbox-label" for="booking-include-cancelled">
+                    <input id="booking-include-cancelled" type="checkbox">
+                    <span>Incluir canceladas</span>
+                  </label>
+                  <button class="btn" id="btn-refresh-booking" type="button">Carregar reservas</button>
+                </div>
+              </div>
+
+              <form class="panel-write-form v4-form-grid" id="booking-create-form" novalidate>
+                <p class="panel-write-form-title">Nova reserva</p>
+
+                <div class="form-field">
+                  <label for="booking-create-resource-id">Recurso</label>
+                  <select id="booking-create-resource-id" name="resourceId" required>
+                    <option value="">Carregue os recursos</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="booking-create-holder-id">Identificador</label>
+                  <input id="booking-create-holder-id" name="holderId" type="text" placeholder="ex.: cliente-01" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="booking-create-title">Título</label>
+                  <input id="booking-create-title" name="title" type="text" placeholder="Reserva de estúdio" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="booking-create-start-at">Início</label>
+                  <input id="booking-create-start-at" name="startAt" type="datetime-local" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="booking-create-end-at">Fim</label>
+                  <input id="booking-create-end-at" name="endAt" type="datetime-local" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="booking-create-notes">Observações (opcional)</label>
+                  <input id="booking-create-notes" name="notes" type="text" placeholder="Anotações da reserva">
+                </div>
+
+                <div class="panel-form-actions">
+                  <button class="btn btn-primary" id="btn-create-reservation" type="submit">Criar reserva</button>
+                </div>
+              </form>
+
+              <div class="state-box state-success" id="booking-action-success" role="status" aria-live="polite" hidden>
+                <p id="booking-action-success-text"></p>
+              </div>
+              <div class="state-box state-error" id="booking-action-error" role="alert" aria-live="assertive" hidden>
+                <p id="booking-action-error-text"></p>
+              </div>
+              <div class="state-box state-loading" id="booking-loading" role="status" aria-live="polite" hidden>
+                <p>Carregando reservas…</p>
+              </div>
+              <div class="state-box state-error" id="booking-error" role="alert" aria-live="assertive" hidden>
+                <p id="booking-error-text">Não foi possível carregar as reservas.</p>
+              </div>
+              <div class="state-box state-empty" id="booking-empty" aria-live="polite">
+                <p>Nenhuma reserva encontrada para a data selecionada.</p>
+              </div>
+              <div class="panel-card-grid" id="booking-list" hidden></div>
+            </div>
+          </section>
+
+          <!-- Legacy hidden sections kept strictly for JS contract compatibility -->
+          <section class="v4-section" id="secao-study" aria-labelledby="study-titulo" hidden>
+            <div class="v4-container">
+              <h2 id="study-titulo">Fila de estudo</h2>
+              <p id="study-meta"></p>
+              <button class="btn" id="btn-refresh-study" type="button">Atualizar fila</button>
+              <div id="study-action-success" hidden><p id="study-action-success-text"></p></div>
+              <div id="study-action-error" hidden><p id="study-action-error-text"></p></div>
+              <div id="study-loading" hidden><p>Carregando...</p></div>
+              <div id="study-error" hidden><p id="study-error-text"></p></div>
+              <div id="study-empty"></div>
+              <div id="study-list" hidden></div>
+            </div>
+          </section>
+
+          <section class="v4-section" id="secao-finance" aria-labelledby="finance-titulo" hidden>
+            <div class="v4-container">
+              <h2 id="finance-titulo">Resumo mensal</h2>
+              <p id="finance-meta"></p>
+              <button class="btn" id="btn-refresh-finance" type="button">Atualizar resumo</button>
+              <form id="finance-account-form" novalidate>
+                <input id="finance-account-name" name="name" type="text">
+                <select id="finance-account-type" name="accountType"><option value="checking">Conta corrente</option></select>
+                <button id="btn-create-account" type="submit">Criar conta</button>
+              </form>
+              <form id="finance-category-form" novalidate>
+                <input id="finance-category-name" name="name" type="text">
+                <select id="finance-category-kind" name="kind"><option value="expense">Despesa</option></select>
+                <button id="btn-create-category" type="submit">Criar categoria</button>
+              </form>
+              <div id="finance-tx-empty"></div>
+              <form id="finance-tx-form" novalidate hidden>
+                <select id="finance-tx-type" name="categoryKind"><option value="expense">Despesa</option></select>
+                <select id="finance-tx-account-id" name="accountId"></select>
+                <select id="finance-tx-category-id" name="categoryId"></select>
+                <input id="finance-tx-amount" name="amount" type="text">
+                <input id="finance-tx-date" name="occurredOn" type="date">
+                <input id="finance-tx-description" name="description" type="text">
+                <button id="btn-create-transaction" type="submit">Registrar lançamento</button>
+              </form>
+              <div id="finance-action-success" hidden><p id="finance-action-success-text"></p></div>
+              <div id="finance-action-error" hidden><p id="finance-action-error-text"></p></div>
+              <div id="finance-loading" hidden></div>
+              <div id="finance-error" hidden><p id="finance-error-text"></p></div>
+              <div id="finance-empty"></div>
+              <div id="finance-content" hidden></div>
+            </div>
+          </section>
+
+          <!-- 7. Rascunhos -->
+          <section class="v4-section v4-section-alt" id="secao-social-drafts" aria-labelledby="social-drafts-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Fila manual assistida · Publicação automática desativada</p>
+                  <h2 id="social-drafts-titulo">Rascunhos sociais</h2>
+                  <p class="panel-meta">
+                    Contas isoladas: <strong>@tenorio.fot.br</strong> (somente entrada), <strong>@espectroipe</strong>, <strong>@loading.psi</strong> e <strong>@inhain_pedro</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <form class="panel-write-form v4-form-grid" id="social-draft-form" novalidate>
+                <p class="panel-write-form-title">Novo rascunho na fila manual</p>
+
+                <div class="form-field">
+                  <label for="social-draft-account">Conta de destino</label>
+                  <select id="social-draft-account" name="account" required>
+                    <option value="@tenorio.fot.br">@tenorio.fot.br (somente entrada)</option>
+                    <option value="@espectroipe">@espectroipe</option>
+                    <option value="@loading.psi">@loading.psi</option>
+                    <option value="@inhain_pedro">@inhain_pedro</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label for="social-draft-text">Texto / legenda</label>
+                  <input id="social-draft-text" name="text" type="text" placeholder="Escreva a legenda do rascunho" required>
+                </div>
+
+                <div class="form-field">
+                  <label for="social-draft-schedule">Previsão de agenda (opcional)</label>
+                  <input id="social-draft-schedule" name="schedule" type="datetime-local">
+                </div>
+
+                <fieldset class="social-approval-steps">
+                  <legend>Ordem obrigatória de aprovação</legend>
+                  <label class="social-approval-step" for="social-approve-image">
+                    <input id="social-approve-image" type="checkbox">
+                    <span>1. Imagem</span>
+                  </label>
+                  <label class="social-approval-step" for="social-approve-text">
+                    <input id="social-approve-text" type="checkbox">
+                    <span>2. Texto</span>
+                  </label>
+                  <label class="social-approval-step" for="social-approve-account">
+                    <input id="social-approve-account" type="checkbox">
+                    <span>3. Conta</span>
+                  </label>
+                  <label class="social-approval-step" for="social-approve-schedule">
+                    <input id="social-approve-schedule" type="checkbox">
+                    <span>4. Agenda</span>
+                  </label>
+                </fieldset>
+
+                <div class="panel-form-actions">
+                  <button class="btn btn-primary" id="btn-social-draft-add" type="submit">Adicionar à fila manual</button>
+                </div>
+              </form>
+
+              <div class="state-box state-success" id="social-draft-status" role="status" aria-live="polite" hidden>
+                <p id="social-draft-status-text"></p>
+              </div>
+              <div class="state-box state-error" id="social-draft-error" role="alert" aria-live="assertive" hidden>
+                <p id="social-draft-error-text"></p>
+              </div>
+              <ul class="social-queue-list" id="social-draft-queue" aria-label="Fila manual de rascunhos sociais"></ul>
+            </div>
+          </section>
+
+          <!-- 8. Cofre de integrações (11 fixed fields, zero orphan cards) -->
+          <section class="v4-section" id="secao-vault" aria-labelledby="vault-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Acesso exclusivo do proprietário · Tailnet privada · AEAD</p>
+                  <h2 id="vault-titulo">Cofre de integrações</h2>
+                  <p class="panel-meta" id="vault-status-meta">
+                    11 campos fixos somente escrita. A API exibe apenas <strong>CONFIGURADO</strong> ou <strong>FALTANDO</strong>. Todos os portões de envio, cobrança e publicação permanecem desligados.
+                  </p>
+                </div>
+                <div class="panel-controls">
+                  <button class="btn" id="btn-vault-test-readonly" type="button">Testar presença (não valida no provedor)</button>
+                </div>
+              </div>
+
+              <div class="state-box state-success" id="vault-action-success" role="status" aria-live="polite" hidden>
+                <p id="vault-action-success-text"></p>
+              </div>
+              <div class="state-box state-error" id="vault-action-error" role="alert" aria-live="assertive" hidden>
+                <p id="vault-action-error-text"></p>
+              </div>
+
+              <div class="vault-groups" id="vault-fixed-fields" aria-live="polite">
+                <div class="vault-group" data-vault-group="agora">
+                  <h3 class="vault-group-title">AGORA — WhatsApp</h3>
+                  <div class="vault-fields-grid vault-grid-whatsapp" id="vault-group-agora"></div>
+                </div>
+                <div class="vault-group" data-vault-group="depois">
+                  <h3 class="vault-group-title">DEPOIS — Demais integrações</h3>
+                  <div class="vault-fields-grid vault-grid-depois" id="vault-group-depois"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Client Flow Overview (8 stages — read-only specification map) -->
+          <section class="v4-section v4-section-alt" id="secao-fluxo-cliente" aria-labelledby="fluxo-cliente-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Jornada pública (portões desligados)</p>
+                  <h2 id="fluxo-cliente-titulo">Fluxo do cliente</h2>
+                  <p class="panel-meta">Mapa das 8 etapas da experiência do cliente. Nenhuma cobrança ou envio automático está ativo.</p>
+                </div>
+              </div>
+              <div class="v4-client-flow-grid">
+                <article class="v4-flow-card"><span class="v4-flow-step">01</span><h3>Pacotes</h3><p>Consulta de opções e valores Pix/cartão em <a href="index.html#pacotes">index.html</a>.</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">02</span><h3>Agenda</h3><p>Verificação de datas disponíveis (portão desligado).</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">03</span><h3>Reserva</h3><p>Solicitação de reserva vinculada ao trabalho.</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">04</span><h3>Consentimento</h3><p>Escolha explícita SIM/NÃO desmarcada por padrão.</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">05</span><h3>Contrato</h3><p>Assinatura via Autentique (portão desligado).</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">06</span><h3>Sinal / Pagamento</h3><p>Sinal de 50% via InfinitePay (portão desligado).</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">07</span><h3>Acompanhamento</h3><p>Status da sessão e entrega em etapas claras.</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">08</span><h3>Galeria</h3><p>Seleção protegida por token em <a href="galeria.html">galeria.html</a>.</p></article>
+              </div>
+            </div>
+          </section>
+
+          <!-- Svitlo Accessible Modal / Android Bottom Sheet -->
+          <dialog class="svitlo-modal" id="vault-modal" aria-labelledby="vault-modal-title" aria-modal="true">
+            <div class="svitlo-modal-inner">
+              <div class="svitlo-modal-header">
+                <h3 id="vault-modal-title" class="svitlo-modal-title">Detalhes</h3>
+                <button type="button" class="svitlo-modal-close" id="vault-modal-close" aria-label="Fechar janela">×</button>
+              </div>
+              <div class="svitlo-modal-body" id="vault-modal-body"></div>
+              <div class="svitlo-modal-actions" id="vault-modal-actions"></div>
+            </div>
+          </dialog>
         </div>
-        <div class="state-box state-loading" id="whatsapp-shadow-loading" role="status" aria-live="polite" hidden>
-          <p>Carregando conversas recebidas em modo sombra…</p>
+      </main>
+
+      <footer class="v4-footer">
+        <div class="v4-container v4-footer-inner">
+          <p class="footer-note">
+            Tenório Fotografia — Painel privado.
+            <a href="index.html">Site principal</a> ·
+            <a href="galeria.html">Galeria do cliente</a>.
+          </p>
         </div>
-        <div class="state-box state-error" id="whatsapp-shadow-error" role="alert" aria-live="assertive" hidden>
-          <p id="whatsapp-shadow-error-text">Não foi possível consultar a caixa de entrada WhatsApp em modo sombra.</p>
-        </div>
-        <div class="state-box state-empty" id="whatsapp-shadow-empty" aria-live="polite">
-          <p>Nenhuma conversa recebida carregada. Clique em &ldquo;Atualizar inbox (sombra)&rdquo; para consultar.</p>
-        </div>
-        <div class="panel-card-grid" id="whatsapp-shadow-list" hidden></div>
-      </div>
-    </section>
-
-    <section class="section" id="secao-social-drafts" aria-labelledby="social-drafts-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Fila manual assistida · Publicação automática desativada</p>
-            <h2 id="social-drafts-titulo">Rascunhos sociais</h2>
-            <p class="panel-meta">
-              Preparação sem envio automático. Contas isoladas: <strong>@tenorio.fot.br</strong> (somente entrada), <strong>@espectroipe</strong>, <strong>@loading.psi</strong> e <strong>@inhain_pedro</strong>.
-            </p>
-          </div>
-        </div>
-
-        <form class="panel-write-form" id="social-draft-form" novalidate>
-          <p class="panel-write-form-title">Novo rascunho na fila manual</p>
-
-          <div class="form-field">
-            <label for="social-draft-account">Conta de destino</label>
-            <select id="social-draft-account" name="account" required>
-              <option value="@tenorio.fot.br">@tenorio.fot.br (somente entrada)</option>
-              <option value="@espectroipe">@espectroipe</option>
-              <option value="@loading.psi">@loading.psi</option>
-              <option value="@inhain_pedro">@inhain_pedro</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="social-draft-text">Texto / legenda</label>
-            <input
-              id="social-draft-text"
-              name="text"
-              type="text"
-              placeholder="Escreva a legenda do rascunho"
-              required
-            >
-          </div>
-
-          <div class="form-field">
-            <label for="social-draft-schedule">Previsão de agenda (opcional)</label>
-            <input
-              id="social-draft-schedule"
-              name="schedule"
-              type="datetime-local"
-            >
-          </div>
-
-          <fieldset class="social-approval-steps">
-            <legend>Ordem obrigatória de aprovação</legend>
-            <label class="social-approval-step" for="social-approve-image">
-              <input id="social-approve-image" type="checkbox">
-              <span>1. Imagem</span>
-            </label>
-            <label class="social-approval-step" for="social-approve-text">
-              <input id="social-approve-text" type="checkbox">
-              <span>2. Texto</span>
-            </label>
-            <label class="social-approval-step" for="social-approve-account">
-              <input id="social-approve-account" type="checkbox">
-              <span>3. Conta</span>
-            </label>
-            <label class="social-approval-step" for="social-approve-schedule">
-              <input id="social-approve-schedule" type="checkbox">
-              <span>4. Agenda</span>
-            </label>
-          </fieldset>
-
-          <div class="panel-form-actions">
-            <button class="btn btn-primary" id="btn-social-draft-add" type="submit">Adicionar à fila manual</button>
-          </div>
-        </form>
-
-        <div class="state-box state-success" id="social-draft-status" role="status" aria-live="polite" hidden>
-          <p id="social-draft-status-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="social-draft-error" role="alert" aria-live="assertive" hidden>
-          <p id="social-draft-error-text"></p>
-        </div>
-
-        <ul class="social-queue-list" id="social-draft-queue" aria-label="Fila manual de rascunhos sociais"></ul>
-      </div>
-    </section>
-
-    <section class="section panel-section-alt" id="secao-vault" aria-labelledby="vault-titulo">
-      <div class="container">
-        <div class="panel-toolbar">
-          <div>
-            <p class="kicker">Acesso exclusivo do proprietário · Tailnet privada · Criptografia AEAD</p>
-            <h2 id="vault-titulo">Cofre de integrações</h2>
-            <p class="panel-meta" id="vault-status-meta">
-              Campos fixos somente escrita. A API exibe apenas <strong>CONFIGURADO</strong> ou <strong>FALTANDO</strong> (nunca o valor salvo). Todos os portões de envio, cobrança e publicação permanecem desligados.
-            </p>
-          </div>
-          <div class="panel-controls">
-            <button class="btn" id="btn-vault-test-readonly" type="button">Testar presença (não valida no provedor)</button>
-          </div>
-        </div>
-
-        <div class="state-box state-success" id="vault-action-success" role="status" aria-live="polite" hidden>
-          <p id="vault-action-success-text"></p>
-        </div>
-
-        <div class="state-box state-error" id="vault-action-error" role="alert" aria-live="assertive" hidden>
-          <p id="vault-action-error-text"></p>
-        </div>
-
-        <div class="vault-groups" id="vault-fixed-fields" aria-live="polite">
-          <div class="vault-group" data-vault-group="agora">
-            <h3 class="vault-group-title">AGORA — WhatsApp / Meta</h3>
-            <div class="vault-fields-grid" id="vault-group-agora"></div>
-          </div>
-          <div class="vault-group" data-vault-group="depois">
-            <h3 class="vault-group-title">DEPOIS — Demais integrações</h3>
-            <div class="vault-fields-grid" id="vault-group-depois"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <dialog class="svitlo-modal" id="vault-modal" aria-labelledby="vault-modal-title" aria-modal="true">
-      <div class="svitlo-modal-inner">
-        <div class="svitlo-modal-header">
-          <h3 id="vault-modal-title" class="svitlo-modal-title">Detalhes</h3>
-          <button type="button" class="svitlo-modal-close" id="vault-modal-close" aria-label="Fechar janela">×</button>
-        </div>
-        <div class="svitlo-modal-body" id="vault-modal-body"></div>
-        <div class="svitlo-modal-actions" id="vault-modal-actions"></div>
-      </div>
-    </dialog>
+      </footer>
     </div>
-  </main>
+  </div>
 
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <p class="footer-note">
-        Tenório Fotografia — Painel privado de fotografia.
-        <a href="index.html">Site principal</a> ·
-        <a href="galeria.html">Galerias</a>.
-      </p>
-    </div>
-  </footer>
-
-  <script src="assets/js/dashboard.js?v=20261225-1"></script>
+  <script src="assets/js/dashboard.js?v=20261227-1"></script>
 </body>
 </html>
