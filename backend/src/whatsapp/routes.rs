@@ -23,17 +23,22 @@ use crate::ai::AiRequest;
 use crate::auth::models::AuthenticatedSession;
 use crate::error::ApiError;
 use crate::routes::AppState;
+use crate::vault::security::{open_envelope, VaultKekConfig};
+use crate::vault::store::VaultStore;
 use crate::whatsapp::models::{
     build_template_message_payload, build_text_message_payload, classify_inbound_text,
     parse_cloud_api_webhook, ConversationDetailResponse, DecideDraftRequest, DraftStatus,
     EnqueueDraftRequest, OptInStatus, OutboxPayloadKind, OutboxProcessResponse, UpdateOptInRequest,
     WebhookIngestResponse, WhatsAppAiDraft, WhatsAppConversation, WhatsAppOutboxItem,
 };
-use crate::whatsapp::security::{constant_time_str_eq, verify_hub_signature_256, WhatsAppConfig};
+use crate::whatsapp::security::{
+    constant_time_str_eq, resolve_secret_vault_first, verify_hub_signature_256, WhatsAppConfig,
+};
 use crate::whatsapp::sender::{CloudApiWhatsAppClient, MockWhatsAppSender, WhatsAppSender};
 use crate::whatsapp::store::{
     CreateDraftInput, EnqueueOutboxInput, InMemoryWhatsAppStore, WhatsAppStore,
 };
+use zeroize::Zeroize;
 
 pub const WHATSAPP_WEBHOOK_PATH: &str = "/api/v1/whatsapp/webhook";
 
@@ -109,9 +114,33 @@ pub fn protected_whatsapp_routes() -> Router<AppState> {
         .route("/api/v1/whatsapp/outbox/process", post(process_outbox))
 }
 
-/// Meta webhook GET verification handshake (fail-closed when WHATSAPP_VERIFY_TOKEN is unset).
+/// Resolves a WhatsApp webhook secret per-request: Vault (decrypted via KEK) first, env fallback only when unset/empty.
+/// Never logs or returns secret values in error messages.
+async fn resolve_whatsapp_vault_secret(
+    vault_store: &Option<Arc<dyn VaultStore>>,
+    field_name: &str,
+    env_fallback: Option<&str>,
+) -> Option<String> {
+    let mut vault_value: Option<String> = None;
+    if let Some(store) = vault_store {
+        if let Ok(Some(envelope)) = store.get_envelope("whatsapp_meta", field_name).await {
+            if let Ok((_ver, mut kek_bytes)) = VaultKekConfig::from_env().load_kek() {
+                if let Ok(mut plaintext) = open_envelope(&mut kek_bytes, &envelope) {
+                    if let Ok(s) = std::str::from_utf8(&plaintext) {
+                        vault_value = Some(s.to_string());
+                    }
+                    plaintext.zeroize();
+                }
+            }
+        }
+    }
+    resolve_secret_vault_first(vault_value, env_fallback)
+}
+
+/// Meta webhook GET verification handshake (Vault-first, env fallback, fail-closed when unset).
 async fn verify_webhook(
     State(state): State<AppState>,
+    Extension(vault_store): Extension<Option<Arc<dyn VaultStore>>>,
     Query(params): Query<HashMap<String, String>>,
 ) -> Result<(StatusCode, String), ApiError> {
     let mode = params
@@ -129,13 +158,19 @@ async fn verify_webhook(
         .map(|s| s.as_str())
         .unwrap_or("");
 
-    let Some(expected_token) = state.whatsapp.config.verify_token.as_deref() else {
+    let Some(expected_token) = resolve_whatsapp_vault_secret(
+        &vault_store,
+        "verify_token",
+        state.whatsapp.config.verify_token.as_deref(),
+    )
+    .await
+    else {
         return Err(ApiError::Forbidden(
             "webhook verification token is not configured".to_string(),
         ));
     };
 
-    if mode != "subscribe" || !constant_time_str_eq(expected_token, provided_token) {
+    if mode != "subscribe" || !constant_time_str_eq(&expected_token, provided_token) {
         return Err(ApiError::Forbidden(
             "invalid webhook verification parameters".to_string(),
         ));
@@ -144,9 +179,10 @@ async fn verify_webhook(
     Ok((StatusCode::OK, challenge.to_string()))
 }
 
-/// Meta webhook POST ingestion with mandatory X-Hub-Signature-256 verification over raw bytes.
+/// Meta webhook POST ingestion with mandatory X-Hub-Signature-256 verification over raw bytes (Vault-first, env fallback).
 async fn receive_webhook(
     State(state): State<AppState>,
+    Extension(vault_store): Extension<Option<Arc<dyn VaultStore>>>,
     headers: HeaderMap,
     raw_body: Bytes,
 ) -> Result<(StatusCode, Json<WebhookIngestResponse>), ApiError> {
@@ -154,9 +190,15 @@ async fn receive_webhook(
         .get("x-hub-signature-256")
         .and_then(|v| v.to_str().ok());
 
-    if let Some(app_secret) = state.whatsapp.config.app_secret.as_deref() {
+    if let Some(app_secret) = resolve_whatsapp_vault_secret(
+        &vault_store,
+        "app_secret",
+        state.whatsapp.config.app_secret.as_deref(),
+    )
+    .await
+    {
         match sig_header {
-            Some(sig) if verify_hub_signature_256(app_secret, &raw_body, sig) => {}
+            Some(sig) if verify_hub_signature_256(&app_secret, &raw_body, sig) => {}
             _ => {
                 if !state.whatsapp.config.unsigned_bypass_allowed() {
                     return Err(ApiError::Unauthorized(

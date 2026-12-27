@@ -113,6 +113,64 @@ impl VaultStore for PgVaultStore {
         Ok(entries)
     }
 
+    async fn get_envelope(
+        &self,
+        integration: &str,
+        field_name: &str,
+    ) -> Result<Option<VaultEnvelope>, ApiError> {
+        let row = sqlx::query(
+            r#"
+            SELECT key_version, wrapped_dek, dek_nonce, ciphertext, value_nonce, aad
+            FROM integrations_vault_entries
+            WHERE integration = $1 AND field_name = $2
+            "#,
+        )
+        .bind(integration)
+        .bind(field_name)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|_| ApiError::Internal("failed to query vault envelope".to_string()))?;
+
+        let Some(row) = row else {
+            return Ok(None);
+        };
+
+        let key_version: i32 = row
+            .try_get("key_version")
+            .map_err(|_| ApiError::Internal("vault envelope decode error".to_string()))?;
+        let wrapped_dek: Vec<u8> = row
+            .try_get("wrapped_dek")
+            .map_err(|_| ApiError::Internal("vault envelope decode error".to_string()))?;
+        let dek_nonce_vec: Vec<u8> = row
+            .try_get("dek_nonce")
+            .map_err(|_| ApiError::Internal("vault envelope decode error".to_string()))?;
+        let ciphertext: Vec<u8> = row
+            .try_get("ciphertext")
+            .map_err(|_| ApiError::Internal("vault envelope decode error".to_string()))?;
+        let value_nonce_vec: Vec<u8> = row
+            .try_get("value_nonce")
+            .map_err(|_| ApiError::Internal("vault envelope decode error".to_string()))?;
+        let aad: String = row
+            .try_get("aad")
+            .map_err(|_| ApiError::Internal("vault envelope decode error".to_string()))?;
+
+        let dek_nonce: [u8; 12] = dek_nonce_vec
+            .try_into()
+            .map_err(|_| ApiError::Internal("invalid vault dek_nonce length".to_string()))?;
+        let value_nonce: [u8; 12] = value_nonce_vec
+            .try_into()
+            .map_err(|_| ApiError::Internal("invalid vault value_nonce length".to_string()))?;
+
+        Ok(Some(VaultEnvelope {
+            key_version,
+            wrapped_dek,
+            dek_nonce,
+            ciphertext,
+            value_nonce,
+            aad,
+        }))
+    }
+
     async fn upsert_entry(
         &self,
         integration: &str,

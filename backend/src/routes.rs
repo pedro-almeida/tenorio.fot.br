@@ -103,7 +103,8 @@ fn build_router_inner(state: AppState, vault_store: Option<Arc<dyn VaultStore>>)
         .merge(public_auth_routes())
         .merge(public_catalog_routes())
         .merge(public_booking_routes())
-        .merge(public_whatsapp_routes());
+        .merge(public_whatsapp_routes())
+        .layer(axum::extract::Extension(vault_store.clone()));
 
     let client_gallery_routes = Router::new()
         .route("/api/v1/galleries/{gallery_id}", get(get_gallery))
