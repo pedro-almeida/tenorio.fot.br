@@ -226,8 +226,139 @@ run_deploy() {
   fi
 }
 
+run_webhook_nginx() {
+  require_root
+  echo "=== WEBHOOK-NGINX ==="
+
+  local snippet="/etc/nginx/snippets/tenorio-projeto.conf"
+  local public_base="https://espectroipe.com.br/projeto"
+  local backend_upstream="http://127.0.0.1:8091"
+
+  [[ -f "${snippet}" ]] || die "missing nginx snippet: ${snippet}"
+  [[ -f "${ENV_FILE}" ]] || die "missing env file: ${ENV_FILE}"
+
+  local stamp backup_dir backup_file
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  backup_dir="/root/backups/tenorio-nginx-${stamp}"
+  backup_file="${backup_dir}/tenorio-projeto.conf"
+  mkdir -p "${backup_dir}"
+  chmod 700 "${backup_dir}"
+
+  cp -a "${snippet}" "${backup_file}"
+  (cd "${backup_dir}" && sha256sum tenorio-projeto.conf > SHA256SUMS && sha256sum -c SHA256SUMS)
+  echo "BACKUP OK: ${backup_file}"
+
+  rollback_snippet() {
+    echo "ROLLBACK: restoring ${snippet} from ${backup_file}" >&2
+    cp -a "${backup_file}" "${snippet}"
+    nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true
+  }
+
+  local need_health=1 need_webhook=1
+  grep -qE 'location[[:space:]]+=[[:space:]]+/projeto/health' "${snippet}" && need_health=0
+  grep -qE 'location[[:space:]]+=[[:space:]]+/projeto/api/v1/whatsapp/webhook' "${snippet}" && need_webhook=0
+
+  if [[ "${need_health}" -eq 1 || "${need_webhook}" -eq 1 ]]; then
+    if ! python3 - "${snippet}" "${backend_upstream}" "${need_health}" "${need_webhook}" <<'PYEOF'
+import re, sys
+
+snippet_path, upstream, need_health, need_webhook = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4] == "1"
+with open(snippet_path, "r", encoding="utf-8") as f:
+    text = f.read()
+
+blocks = []
+if need_health:
+    blocks.append(f"""location = /projeto/health {{
+    limit_except GET HEAD {{ deny all; }}
+    proxy_pass {upstream}/health;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}}
+""")
+if need_webhook:
+    blocks.append(f"""location = /projeto/api/v1/whatsapp/webhook {{
+    limit_except GET POST {{ deny all; }}
+    proxy_pass {upstream}/api/v1/whatsapp/webhook;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}}
+""")
+
+insert_text = "\n".join(blocks) + "\n"
+m = re.search(r'^[ \t]*location[ \t]+\^~[ \t]+/projeto/', text, flags=re.MULTILINE)
+if not m:
+    print("ERROR: could not find 'location ^~ /projeto/' block in snippet", file=sys.stderr)
+    sys.exit(1)
+
+new_text = text[:m.start()] + insert_text + text[m.start():]
+with open(snippet_path, "w", encoding="utf-8") as f:
+    f.write(new_text)
+PYEOF
+    then
+      rollback_snippet
+      die "failed to update ${snippet}"
+    fi
+    echo "NGINX SNIPPET: updated (idempotent)"
+  else
+    echo "NGINX SNIPPET: exact locations already present (no change)"
+  fi
+
+  if ! nginx -t; then
+    rollback_snippet
+    die "nginx -t failed; snippet rolled back"
+  fi
+  if ! systemctl reload nginx; then
+    rollback_snippet
+    die "systemctl reload nginx failed; snippet rolled back"
+  fi
+
+  echo "--- Public smoke checks ---"
+  local health_code catalog_code webhook_post_code verify_token challenge_val challenge_resp challenge_status
+  health_code="$(curl -s -o /dev/null -w '%{http_code}' "${public_base}/health" || echo '000')"
+  catalog_code="$(curl -s -o /dev/null -w '%{http_code}' "${public_base}/api/publico/catalogo" || echo '000')"
+  webhook_post_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "${public_base}/api/v1/whatsapp/webhook" || echo '000')"
+
+  verify_token="$(get_env_value "WHATSAPP_VERIFY_TOKEN")"
+  challenge_status="FAIL"
+  if [[ -n "${verify_token}" ]]; then
+    challenge_val="tenorio_check_${stamp}"
+    challenge_resp="$(curl -s --get \
+      --data-urlencode "hub.mode=subscribe" \
+      --data-urlencode "hub.verify_token=${verify_token}" \
+      --data-urlencode "hub.challenge=${challenge_val}" \
+      "${public_base}/api/v1/whatsapp/webhook" || true)"
+    if [[ "${challenge_resp}" == "${challenge_val}" ]]; then
+      challenge_status="PASS"
+    fi
+  fi
+
+  echo "PUBLIC /projeto/health: ${health_code}"
+  echo "PUBLIC /projeto/api/publico/catalogo: ${catalog_code}"
+  echo "PUBLIC GET webhook challenge: ${challenge_status}"
+  echo "PUBLIC POST webhook (unsigned): ${webhook_post_code}"
+
+  local ok_all=1
+  [[ "${health_code}" == "200" ]] || ok_all=0
+  [[ "${catalog_code}" == "200" ]] || ok_all=0
+  [[ "${challenge_status}" == "PASS" ]] || ok_all=0
+  [[ "${webhook_post_code}" == "401" || "${webhook_post_code}" == "403" ]] || ok_all=0
+
+  if [[ "${ok_all}" -eq 1 ]]; then
+    echo "PRONTO: public /projeto/health=200, catalog=200, GET webhook challenge=PASS, unsigned POST fail-closed (${webhook_post_code})."
+  else
+    rollback_snippet
+    echo "PENDENTE: public smoke checks failed (health=${health_code}, catalog=${catalog_code}, challenge=${challenge_status}, unsigned_post=${webhook_post_code}); snippet rolled back."
+    exit 1
+  fi
+}
+
 case "${MODE}" in
-  inspect) run_inspect ;;
-  deploy)  run_deploy ;;
-  *)       die "usage: $0 [inspect|deploy]" ;;
+  inspect)       run_inspect ;;
+  deploy)        run_deploy ;;
+  webhook-nginx) run_webhook_nginx ;;
+  *)             die "usage: $0 [inspect|deploy|webhook-nginx]" ;;
 esac
