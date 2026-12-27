@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-[PT-BR]: Painel administrativo Pomelli V4 da Tenório Fotografia (WhatsApp sombra, Catálogo, Galerias, Trabalhos, Reservas, Rascunhos, Cofre e visão do fluxo do cliente) com tokens do estúdio, grade 8px e zero chamadas de IA automáticas.
-[EN-GB]: Pomelli V4 admin dashboard for Tenório Fotografia (WhatsApp shadow inbox, Catalog, Galleries, Jobs, Reservations, Drafts, Integrations Vault, and client flow preview) using studio tokens, strict 8px grid, and zero automatic AI calls.
+[PT-BR]: Painel administrativo Pomelli V4 da Tenório Fotografias (WhatsApp sombra, Catálogo, Galerias, Trabalhos, Reservas, Rascunhos, Cofre e visão do fluxo do cliente) com tokens do estúdio, grade 8px e zero chamadas de IA automáticas.
+[EN-GB]: Pomelli V4 admin dashboard for Tenório Fotografias (WhatsApp shadow inbox, Catalog, Galleries, Jobs, Reservations, Drafts, Integrations Vault, and client flow preview) using studio tokens, strict 8px grid, and zero automatic AI calls.
 [AI-CTX]:
 @llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
 @llm-invariant: Keeps all existing /api/ same-origin backend contracts, write-only AEAD vault, zero innerHTML, zero window.location.href, gates OFF, and zero secrets.
@@ -11,8 +11,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Painel — Tenório Fotografia</title>
-  <meta name="description" content="Painel privado da Tenório Fotografia: WhatsApp sombra, catálogo, galerias, trabalhos, reservas, rascunhos e cofre de integrações.">
+  <title>Painel — Tenório Fotografias</title>
+  <meta name="description" content="Painel privado da Tenório Fotografias: WhatsApp sombra, catálogo, galerias, trabalhos, reservas, rascunhos e cofre de integrações.">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261227-1">
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261227-1">
@@ -27,11 +27,11 @@
     <!-- Left Navigation Rail (Desktop) / Bottom Nav (Android Mobile) -->
     <aside class="v4-sidebar" aria-label="Navegação principal do painel">
       <div class="v4-sidebar-brand">
-        <a class="brand" href="index.html" aria-label="Tenório Fotografia — Voltar ao site principal">
+        <a class="brand" href="https://tenorio.fot.br/" aria-label="Tenório Fotografias — Voltar ao site principal">
           <img
             class="brand-logo v4-brand-logo"
             src="assets/img/logo-tenorio.webp"
-            alt="Tenório Fotografia"
+            alt="Tenório Fotografias"
             width="560"
             height="146"
             decoding="async"
@@ -64,8 +64,8 @@
       </nav>
 
       <div class="v4-sidebar-footer">
-        <a class="v4-nav-link v4-nav-site-link" href="index.html">Site principal</a>
-        <a class="v4-nav-link v4-nav-site-link" href="galeria.html">Galeria do cliente</a>
+        <a class="v4-nav-link v4-nav-site-link" href="https://tenorio.fot.br/">Site principal</a>
+        <a class="v4-nav-link v4-nav-site-link" href="https://tenorio.fot.br/galeria.html">Galeria do cliente</a>
       </div>
     </aside>
 
@@ -117,7 +117,7 @@
             </div>
 
             <p class="tailscale-guard-notice v4-guard-banner" id="tailscale-guard-notice" role="status" aria-live="polite">
-              Verificação de Tailscale e sessão no navegador é apenas defesa em profundidade; a restrição real ocorre no proxy reverso ou firewall.
+              Acesso restrito ao proprietário. Faça login para visualizar o painel.
             </p>
           </div>
         </section>
@@ -150,7 +150,7 @@
                   <p class="kicker">Somente leitura · Envio desligado</p>
                   <h2 id="whatsapp-shadow-titulo">Caixa de entrada WhatsApp</h2>
                   <p class="panel-meta" id="whatsapp-shadow-status">
-                    Inspeção via <code>/api/v1/whatsapp/conversations</code>. Aprovação humana obrigatória antes de qualquer resposta.
+                    Inspeção somente leitura. Aprovação humana obrigatória antes de qualquer resposta.
                   </p>
                 </div>
                 <div class="panel-controls">
@@ -178,12 +178,12 @@
                   <p class="kicker">Pacotes e valores · Somente leitura</p>
                   <h2 id="catalogo-titulo">Catálogo e preços</h2>
                   <p class="panel-meta" id="catalog-shadow-status">
-                    Consulta pública via <code>/api/publico/catalogo</code>. Portões de escrita desligados.
+                    Consulta pública de pacotes e valores. Portões de escrita desligados.
                   </p>
                 </div>
                 <div class="panel-controls">
                   <button class="btn" id="btn-refresh-catalog" type="button">Carregar catálogo</button>
-                  <a class="btn" href="index.html#pacotes">Ver no site</a>
+                  <a class="btn" href="https://tenorio.fot.br/#pacotes">Ver no site</a>
                 </div>
               </div>
               <div class="state-box state-loading" id="catalog-shadow-loading" role="status" aria-live="polite" hidden>
@@ -207,14 +207,14 @@
                   <p class="kicker">Seleção de fotos · Somente leitura</p>
                   <h2 id="galerias-titulo">Galerias</h2>
                   <p class="panel-meta" id="gallery-shadow-status">
-                    Consulta via <code>/api/v1/galleries/{gallery_id}</code>. Acesso do cliente protegido por token individual.
+                    Consulta de metadados e contagens. Acesso do cliente protegido por token individual.
                   </p>
                 </div>
                 <div class="panel-controls v4-inline-search">
                   <label for="gallery-shadow-id-input" class="sr-only">ID da galeria</label>
                   <input id="gallery-shadow-id-input" type="text" placeholder="ID da galeria" autocomplete="off">
                   <button class="btn" id="btn-load-gallery-shadow" type="button">Consultar</button>
-                  <a class="btn" href="galeria.html">Abrir galeria</a>
+                  <a class="btn" href="https://tenorio.fot.br/galeria.html">Abrir galeria</a>
                 </div>
               </div>
               <div class="state-box state-loading" id="gallery-shadow-loading" role="status" aria-live="polite" hidden>
@@ -486,7 +486,7 @@
 
                 <div class="form-field">
                   <label for="social-draft-text">Texto / legenda</label>
-                  <input id="social-draft-text" name="text" type="text" placeholder="Escreva a legenda do rascunho" required>
+                  <textarea id="social-draft-text" name="text" rows="3" placeholder="Escreva a legenda do rascunho" required></textarea>
                 </div>
 
                 <div class="form-field">
@@ -576,14 +576,14 @@
                 </div>
               </div>
               <div class="v4-client-flow-grid">
-                <article class="v4-flow-card"><span class="v4-flow-step">01</span><h3>Pacotes</h3><p>Consulta de opções e valores Pix/cartão em <a href="index.html#pacotes">index.html</a>.</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">01</span><h3>Pacotes</h3><p>Consulta de opções e valores Pix/cartão em <a href="https://tenorio.fot.br/#pacotes">index.html</a>.</p></article>
                 <article class="v4-flow-card"><span class="v4-flow-step">02</span><h3>Agenda</h3><p>Verificação de datas disponíveis (portão desligado).</p></article>
                 <article class="v4-flow-card"><span class="v4-flow-step">03</span><h3>Reserva</h3><p>Solicitação de reserva vinculada ao trabalho.</p></article>
                 <article class="v4-flow-card"><span class="v4-flow-step">04</span><h3>Consentimento</h3><p>Escolha explícita SIM/NÃO desmarcada por padrão.</p></article>
                 <article class="v4-flow-card"><span class="v4-flow-step">05</span><h3>Contrato</h3><p>Assinatura via Autentique (portão desligado).</p></article>
                 <article class="v4-flow-card"><span class="v4-flow-step">06</span><h3>Sinal / Pagamento</h3><p>Sinal de 50% via InfinitePay (portão desligado).</p></article>
                 <article class="v4-flow-card"><span class="v4-flow-step">07</span><h3>Acompanhamento</h3><p>Status da sessão e entrega em etapas claras.</p></article>
-                <article class="v4-flow-card"><span class="v4-flow-step">08</span><h3>Galeria</h3><p>Seleção protegida por token em <a href="galeria.html">galeria.html</a>.</p></article>
+                <article class="v4-flow-card"><span class="v4-flow-step">08</span><h3>Galeria</h3><p>Seleção protegida por token em <a href="https://tenorio.fot.br/galeria.html">galeria.html</a>.</p></article>
               </div>
             </div>
           </section>
@@ -605,9 +605,9 @@
       <footer class="v4-footer">
         <div class="v4-container v4-footer-inner">
           <p class="footer-note">
-            Tenório Fotografia — Painel privado.
-            <a href="index.html">Site principal</a> ·
-            <a href="galeria.html">Galeria do cliente</a>.
+            Tenório Fotografias — Painel privado.
+            <a href="https://tenorio.fot.br/">Site principal</a> ·
+            <a href="https://tenorio.fot.br/galeria.html">Galeria do cliente</a>.
           </p>
         </div>
       </footer>

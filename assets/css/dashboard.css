@@ -44,10 +44,14 @@
   border-bottom: 1px solid var(--studio-line, #dad6cf);
 }
 
-.v4-brand-logo {
+.v4-brand-logo,
+.studio-surface .v4-brand-logo,
+:root:not(.a11y-light) .studio-surface .v4-brand-logo {
   display: block;
   width: 168px;
   height: auto;
+  filter: none !important;
+  opacity: 1 !important;
 }
 
 .v4-nav {
@@ -1053,6 +1057,64 @@
     width: 100%;
     min-height: 48px;
   }
+}
+
+/* Logged-out cleanup: hide authenticated sidebar / bottom nav / logout controls when workspace is hidden */
+body:has(#dashboard-workspace[hidden]) .v4-sidebar,
+body:has(#dashboard-workspace[hidden]) .v4-session-compact,
+body:has(#dashboard-workspace[hidden]) #btn-logout {
+  display: none;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-app-shell {
+  grid-template-columns: 1fr;
+  padding-bottom: 0;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-topbar-inner,
+body:has(#dashboard-workspace[hidden]) .dashboard-intro .v4-container,
+body:has(#dashboard-workspace[hidden]) .v4-footer-inner {
+  max-width: 512px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+body:has(#dashboard-workspace[hidden]) .dashboard-intro {
+  padding: 56px 0 32px;
+  border-bottom: 0;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-auth-card,
+body:has(#dashboard-workspace[hidden]) .studio-surface .auth-section {
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-guard-banner {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-footer {
+  margin-top: auto;
+}
+
+/* Social draft caption textarea on 8px grid */
+.studio-surface .panel-write-form textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--studio-line-strong, #161514);
+  background-color: var(--studio-surface, #ffffff);
+  color: var(--studio-ink, #161514);
+  font-size: 0.92rem;
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
 }
 
 @media (prefers-reduced-motion: reduce) {
