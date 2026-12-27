@@ -1,0 +1,185 @@
+/*
+[PT-BR]: Testes sintéticos do cofre administrativo de integrações (Frente 4) verificando ausência de vazamento em logs, respostas HTTP, erros de SDK e arquivos rastreados no Git.
+[EN-GB]: Synthetic tests for the owner-only admin integrations vault (Front 4) verifying zero secret leaks in logs, HTTP responses, SDK errors, and tracked Git files.
+[AI-CTX]:
+@llm-context: Verification script at scripts/test-vault.mjs for Front 4 (feat/admin-integrations-vault).
+@llm-invariant: Uses only synthetic placeholder tokens; zero real secrets, zero client PII, zero outbound network calls.
+@llm-security: Asserts AEAD envelope migration schema, write-only password UI, CONFIGURED/MISSING status masking, secret redaction, CSRF/step-up headers, and gates OFF.
+*/
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+const {
+  VAULT_INTEGRATIONS,
+  VAULT_SECURITY_POLICY,
+  SHADOW_MODE_GATES,
+  isOutboundSendAllowed,
+  maskVaultStatus,
+  redactVaultSecrets,
+  buildVaultWritePayload,
+  createDashboardApiClient
+} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+
+// 1. All 6 required integrations & security policy invariants
+assert.deepStrictEqual(
+  VAULT_INTEGRATIONS,
+  ['infinitepay', 'whatsapp_meta', 'autentique', 'google_calendar', 'postpone', 'ai'],
+  'vault must support exactly the 6 required integrations'
+);
+assert.strictEqual(VAULT_SECURITY_POLICY.ownerOnly, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.tailnetOnly, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.kekSource, 'server_env_only');
+assert.strictEqual(VAULT_SECURITY_POLICY.uniqueNoncePerWrite, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.csrfRequired, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.stepUpReauthRequired, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.zeroizePlaintextAfterUse, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.allSendGatesOff, true);
+assert.strictEqual(VAULT_SECURITY_POLICY.humanApprovalRequired, true);
+assert.strictEqual(isOutboundSendAllowed(SHADOW_MODE_GATES), false);
+
+// 2. Status masking returns only CONFIGURED / MISSING and at most last 4 chars
+const syntheticSecret = 'SYNTH_TEST_TOKEN_9f8e7d6c_4321';
+const configured = maskVaultStatus({
+  integration: 'infinitepay',
+  field_name: 'api_token',
+  configured: true,
+  last4: '4321',
+  key_version: 1,
+  secret_value: syntheticSecret
+});
+assert.strictEqual(configured.status, 'CONFIGURED');
+assert.strictEqual(configured.last4, '4321');
+assert.ok(!JSON.stringify(configured).includes(syntheticSecret), 'masked status must never leak secret value');
+
+const missing = maskVaultStatus({ integration: 'postpone', field_name: 'api_token', configured: false, last4: '9999' });
+assert.strictEqual(missing.status, 'MISSING');
+assert.strictEqual(missing.last4, null);
+
+// 3. Redaction across logs, HTTP responses, and SDK errors
+const simulatedLog = `vault_event integration=ai secret=${syntheticSecret}`;
+const simulatedHttp = JSON.stringify({ error: 'upstream rejected', token: syntheticSecret });
+const simulatedSdkErr = `SDKError: unauthorized header Bearer ${syntheticSecret}`;
+for (const sample of [simulatedLog, simulatedHttp, simulatedSdkErr]) {
+  const redacted = redactVaultSecrets(sample, [syntheticSecret]);
+  assert.ok(!redacted.includes(syntheticSecret), 'redactVaultSecrets must strip synthetic secret');
+  assert.ok(redacted.includes('[REDACTED]'), 'redactVaultSecrets must insert [REDACTED]');
+}
+
+// 4. Write payload validation
+assert.throws(() => buildVaultWritePayload('unknown_vendor', 'token', syntheticSecret));
+const payload = buildVaultWritePayload('ai', 'api_key', syntheticSecret);
+assert.strictEqual(payload.integration, 'ai');
+assert.strictEqual(payload.field_name, 'api_key');
+
+// 5. Mocked API client verification (CSRF + step-up headers, read-only test mode, zero outbound sends)
+const calls = [];
+const originalFetch = global.fetch;
+global.fetch = async (url, init = {}) => {
+  calls.push({ url: String(url), method: String(init.method || 'GET').toUpperCase(), headers: init.headers || {}, body: init.body });
+  return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => '{"entries":[]}' };
+};
+try {
+  const client = createDashboardApiClient('http://127.0.0.1:8080');
+  await client.listVaultStatus();
+  await client.upsertVaultSecret(payload, 'csrf-syn-1', 'stepup-syn-1');
+  await client.deleteVaultSecret('ai', 'api_key', 'csrf-syn-1', 'stepup-syn-1');
+  await client.testVaultConnectionReadOnly('ai');
+  await client.listVaultAudit();
+} finally {
+  global.fetch = originalFetch;
+}
+assert.strictEqual(calls.length, 5);
+assert.strictEqual(calls[0].method, 'GET');
+assert.strictEqual(calls[1].method, 'PUT');
+assert.strictEqual(calls[1].headers['X-CSRF-Token'], 'csrf-syn-1');
+assert.strictEqual(calls[1].headers['X-Step-Up-Token'], 'stepup-syn-1');
+assert.strictEqual(calls[2].method, 'DELETE');
+assert.strictEqual(calls[3].method, 'POST');
+assert.ok(String(calls[3].body).includes('"mode":"read_only"'), 'connection test must declare read_only mode');
+assert.strictEqual(calls[4].method, 'GET');
+
+// 6. UI write-only password fields in painel.html
+const painelHtml = fs.readFileSync(path.join(repoRoot, 'painel.html'), 'utf8');
+assert.ok(painelHtml.includes('id="secao-vault"'));
+assert.ok(/id="vault-secret-value"[^>]*type="password"[^>]*autocomplete="new-password"/.test(painelHtml));
+assert.ok(/id="vault-stepup-token"[^>]*type="password"/.test(painelHtml));
+
+// 7. SQL migration schema checks (AEAD envelope encryption + secret-free audit table + rollback)
+const migrationSql = fs.readFileSync(path.join(repoRoot, 'backend/migrations/0020_integrations_vault.sql'), 'utf8');
+for (const col of ['wrapped_dek', 'dek_nonce', 'ciphertext', 'value_nonce', 'aad', 'key_version']) {
+  assert.ok(migrationSql.includes(col), `migration must include ${col}`);
+}
+assert.ok(migrationSql.includes('[PT-BR]:') && migrationSql.includes('[EN-GB]:') && migrationSql.includes('[AI-CTX]:'));
+
+const rollbackSql = fs.readFileSync(path.join(repoRoot, 'backend/sql/rollback/0020_integrations_vault.down.sql'), 'utf8');
+assert.ok(rollbackSql.includes('DROP TABLE IF EXISTS integrations_vault_audit'));
+assert.ok(rollbackSql.includes('DROP TABLE IF EXISTS integrations_vault_entries'));
+
+const vaultRoutesRs = fs.readFileSync(path.join(repoRoot, 'backend/src/vault/routes.rs'), 'utf8');
+assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/status'));
+assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/entries'));
+assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/test-read-only'));
+assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/audit'));
+assert.ok(vaultRoutesRs.includes('require_csrf_and_step_up'));
+assert.ok(vaultRoutesRs.includes('seal_envelope'));
+
+const vaultSecurityRs = fs.readFileSync(path.join(repoRoot, 'backend/src/vault/security.rs'), 'utf8');
+assert.ok(vaultSecurityRs.includes('AES_256_GCM'));
+assert.ok(vaultSecurityRs.includes('seal_envelope'));
+assert.ok(vaultSecurityRs.includes('open_envelope'));
+assert.ok(vaultSecurityRs.includes('zeroize'));
+
+const cargoToml = fs.readFileSync(path.join(repoRoot, 'backend/Cargo.toml'), 'utf8');
+assert.ok(cargoToml.includes('ring = "0.17.14"'));
+assert.ok(cargoToml.includes('zeroize = "1.9.2"'));
+
+const vaultStoreRs = fs.readFileSync(path.join(repoRoot, 'backend/src/vault/store.rs'), 'utf8');
+assert.ok(vaultStoreRs.includes('INSERT INTO integrations_vault_entries'));
+assert.ok(vaultStoreRs.includes('ON CONFLICT (integration, field_name) DO UPDATE'));
+assert.ok(vaultStoreRs.includes('DELETE FROM integrations_vault_entries'));
+assert.ok(vaultStoreRs.includes('INSERT INTO integrations_vault_audit'));
+assert.ok(vaultStoreRs.includes('FROM integrations_vault_audit'));
+assert.ok(!/SELECT\s+[^;]*(ciphertext|wrapped_dek|dek_nonce|value_nonce)/i.test(vaultStoreRs), 'list_status must never select ciphertext/DEK columns');
+assert.ok(vaultRoutesRs.includes('require_store(store)?'));
+assert.ok(vaultRoutesRs.includes('store.list_status()'));
+assert.ok(vaultRoutesRs.includes('.upsert_entry('));
+assert.ok(vaultRoutesRs.includes('.delete_entry('));
+assert.ok(vaultRoutesRs.includes('store.list_audit(100)'));
+
+const routesRs = fs.readFileSync(path.join(repoRoot, 'backend/src/routes.rs'), 'utf8');
+assert.ok(routesRs.includes('pub fn build_router_with_vault'));
+assert.ok(routesRs.includes('vault_routes_with_store(store)'));
+assert.ok(routesRs.includes('.merge(vault_router)'));
+assert.ok(routesRs.includes('require_auth_and_rbac'));
+
+const mainRs = fs.readFileSync(path.join(repoRoot, 'backend/src/main.rs'), 'utf8');
+assert.ok(mainRs.includes('PgVaultStore::new(pool.clone())'));
+assert.ok(mainRs.includes('build_router_with_vault'));
+
+// 8. Documentation & separated backup/recovery check
+const vaultDoc = fs.readFileSync(path.join(repoRoot, 'docs/admin-integrations-vault.md'), 'utf8');
+assert.ok(vaultDoc.includes('Separated Database & Master-Key Backup'));
+assert.ok(vaultDoc.includes('[PT-BR]:') && vaultDoc.includes('[EN-GB]:') && vaultDoc.includes('[AI-CTX]:'));
+
+// 9. Tracked git files quick secret scan (zero real provider key prefixes)
+const trackedFiles = execSync('git ls-files', { cwd: repoRoot, encoding: 'utf8' })
+  .split('\n')
+  .filter((f) => f && !f.endsWith('.png') && !f.endsWith('.webp') && !f.endsWith('.woff2') && f !== 'scripts/test-vault.mjs');
+const secretRe = /\b(sk-[a-zA-Z0-9]{20,}|EAAG[a-zA-Z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})\b/;
+for (const rel of trackedFiles) {
+  const full = path.join(repoRoot, rel);
+  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) continue;
+  const content = fs.readFileSync(full, 'utf8');
+  assert.ok(!secretRe.test(content), `potential secret prefix detected in tracked file: ${rel}`);
+}
+
+console.log(
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, and tracked git secret scan verified.'
+);

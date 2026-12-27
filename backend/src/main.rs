@@ -82,6 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let whatsapp = Arc::new(
         tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::from_env(whatsapp_store),
     );
+    let vault_store = Arc::new(tenorio_zorya_backend::vault::PgVaultStore::new(pool.clone()));
     let auth = PgAuthStore::new(pool);
 
     let bootstrapped = bootstrap_owner_from_env(&auth).await?;
@@ -105,7 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let login_limiter = LoginRateLimiter::new();
     let ai = build_provider_from_env()?;
     let ai_enabled = tenorio_zorya_backend::ai::ai_enabled_from_env();
-    let app = build_router(AppState {
+    let app = tenorio_zorya_backend::routes::build_router_with_vault(AppState {
         store: Arc::new(store),
         booking: Arc::new(booking),
         public_booking,
@@ -121,7 +122,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         login_limiter,
         ai,
         ai_enabled,
-    });
+    }, vault_store);
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
     println!("tenorio-zorya-backend listening on {bind_addr}");
