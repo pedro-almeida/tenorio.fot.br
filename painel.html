@@ -420,22 +420,32 @@
               <p id="finance-meta"></p>
               <button class="btn" id="btn-refresh-finance" type="button">Atualizar resumo</button>
               <form id="finance-account-form" novalidate>
+                <label for="finance-account-name">Nome da conta</label>
                 <input id="finance-account-name" name="name" type="text">
+                <label for="finance-account-type">Tipo de conta</label>
                 <select id="finance-account-type" name="accountType"><option value="checking">Conta corrente</option></select>
                 <button id="btn-create-account" type="submit">Criar conta</button>
               </form>
               <form id="finance-category-form" novalidate>
+                <label for="finance-category-name">Nome da categoria</label>
                 <input id="finance-category-name" name="name" type="text">
+                <label for="finance-category-kind">Tipo de categoria</label>
                 <select id="finance-category-kind" name="kind"><option value="expense">Despesa</option></select>
                 <button id="btn-create-category" type="submit">Criar categoria</button>
               </form>
               <div id="finance-tx-empty"></div>
               <form id="finance-tx-form" novalidate hidden>
+                <label for="finance-tx-type">Tipo</label>
                 <select id="finance-tx-type" name="categoryKind"><option value="expense">Despesa</option></select>
+                <label for="finance-tx-account-id">Conta</label>
                 <select id="finance-tx-account-id" name="accountId"></select>
+                <label for="finance-tx-category-id">Categoria</label>
                 <select id="finance-tx-category-id" name="categoryId"></select>
+                <label for="finance-tx-amount">Valor em reais (R$)</label>
                 <input id="finance-tx-amount" name="amount" type="text">
+                <label for="finance-tx-date">Data</label>
                 <input id="finance-tx-date" name="occurredOn" type="date">
+                <label for="finance-tx-description">Descrição</label>
                 <input id="finance-tx-description" name="description" type="text">
                 <button id="btn-create-transaction" type="submit">Registrar lançamento</button>
               </form>
