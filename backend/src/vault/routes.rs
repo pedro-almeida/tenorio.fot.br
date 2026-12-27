@@ -15,9 +15,9 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use zeroize::Zeroize;
 
+use crate::auth::models::AuthenticatedSession;
 use crate::error::ApiError;
 use crate::routes::AppState;
-use crate::auth::models::AuthenticatedSession;
 use crate::vault::models::{
     VaultAuditResponse, VaultMutationResponse, VaultStatusResponse, VaultTestReadOnlyRequest,
     VaultTestReadOnlyResponse, VaultUpsertRequest,

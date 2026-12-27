@@ -305,7 +305,9 @@ pub fn verify_csrf_token(headers: &HeaderMap, session_id: uuid::Uuid) -> Result<
     if ring::constant_time::verify_slices_are_equal(provided.as_bytes(), expected.as_bytes())
         .is_err()
     {
-        return Err(ApiError::Forbidden("invalid X-CSRF-Token header".to_string()));
+        return Err(ApiError::Forbidden(
+            "invalid X-CSRF-Token header".to_string(),
+        ));
     }
     Ok(())
 }

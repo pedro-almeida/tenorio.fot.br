@@ -2933,6 +2933,13 @@
       };
 
       let vaultCsrfToken = '';
+      const clearVaultCsrfToken = () => {
+        vaultCsrfToken = '';
+      };
+      const logoutBtnForVault = doc.getElementById('btn-logout');
+      if (logoutBtnForVault) {
+        logoutBtnForVault.addEventListener('click', clearVaultCsrfToken);
+      }
 
       const refreshVaultStatuses = async () => {
         try {
@@ -2946,7 +2953,10 @@
             const item = maskVaultStatus(raw);
             updateBadgeStatus(item.integration, item.fieldName, item.status);
           });
-        } catch (_err) {
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) {
+            clearVaultCsrfToken();
+          }
           // Honest initial FALTANDO state remains when backend is detached/unauthenticated.
         }
       };
