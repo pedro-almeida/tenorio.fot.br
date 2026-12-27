@@ -34,7 +34,7 @@
 ## 3. Hardening Controls
 
 - **CSRF protection:** All mutating vault endpoints (`PUT`, `DELETE`, `POST`) require a valid `X-CSRF-Token` matching the authenticated session.
-- **Step-up reauthentication:** Insert, rotate, and delete actions require a recent owner step-up reauthentication token/password.
+- **Owner session (tailnet) & CSRF (no step-up on vault routes):** Insert, rotate, and delete actions require an authenticated owner session (tailnet) and CSRF protection (`X-CSRF-Token` / `X-Requested-With`, SameSite/Origin); step-up reauthentication is removed from vault routes only.
 - **Rate limiting:** Vault mutations and read-only probes are rate-limited per owner session.
 - **Strict CSP:** Admin routes serving `#secao-vault` enforce a strict Content Security Policy (`default-src 'self'; script-src 'self'; frame-ancestors 'none'`).
 - **PII- & secret-free audit log:** `integrations_vault_audit` records only `integration`, `field_name`, `action`, `actor_id`, `key_version`, `status`, and `created_at` — zero secret values.

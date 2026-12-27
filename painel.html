@@ -728,50 +728,13 @@
             <p class="kicker">Acesso exclusivo do proprietário · Tailnet privada · Criptografia AEAD</p>
             <h2 id="vault-titulo">Cofre de integrações</h2>
             <p class="panel-meta" id="vault-status-meta">
-              Campos somente escrita (<code>password</code>). A API exibe apenas <strong>CONFIGURED</strong> ou <strong>MISSING</strong> e no máximo os 4 últimos caracteres. Todos os portões de envio/escrita permanecem desligados.
+              Campos fixos somente escrita. A API exibe apenas <strong>CONFIGURADO</strong> ou <strong>FALTANDO</strong> (nunca o valor salvo). Todos os portões de envio, cobrança e publicação permanecem desligados.
             </p>
           </div>
           <div class="panel-controls">
-            <button class="btn" id="btn-refresh-vault" type="button">Atualizar status</button>
-            <button class="btn" id="btn-vault-test-readonly" type="button">Testar conexão (somente leitura)</button>
+            <button class="btn" id="btn-vault-test-readonly" type="button">Testar presença (não valida no provedor)</button>
           </div>
         </div>
-
-        <form class="panel-write-form" id="vault-form" autocomplete="off" novalidate>
-          <p class="panel-write-form-title">Inserir ou rotacionar chave (somente escrita)</p>
-
-          <div class="form-field">
-            <label for="vault-integration">Integração</label>
-            <select id="vault-integration" name="integration" required>
-              <option value="infinitepay">InfinitePay</option>
-              <option value="whatsapp_meta">WhatsApp / Meta</option>
-              <option value="autentique">Autentique</option>
-              <option value="google_calendar">Google Calendar</option>
-              <option value="postpone">Postpone</option>
-              <option value="ai">Provedor de IA</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="vault-field-name">Campo</label>
-            <input id="vault-field-name" name="fieldName" type="text" placeholder="ex.: api_token" autocomplete="off" required>
-          </div>
-
-          <div class="form-field">
-            <label for="vault-secret-value">Valor da chave (somente escrita)</label>
-            <input id="vault-secret-value" name="secretValue" type="password" autocomplete="new-password" placeholder="Nunca exibido após salvar" required>
-          </div>
-
-          <div class="form-field">
-            <label for="vault-stepup-token">Reautenticação step-up do proprietário</label>
-            <input id="vault-stepup-token" name="stepUpToken" type="password" autocomplete="current-password" placeholder="Obrigatória para inserir, rotacionar ou remover" required>
-          </div>
-
-          <div class="panel-form-actions">
-            <button class="btn btn-primary" id="btn-vault-save" type="submit">Salvar / rotacionar</button>
-            <button class="btn" id="btn-vault-delete" type="button">Remover campo</button>
-          </div>
-        </form>
 
         <div class="state-box state-success" id="vault-action-success" role="status" aria-live="polite" hidden>
           <p id="vault-action-success-text"></p>
@@ -781,9 +744,29 @@
           <p id="vault-action-error-text"></p>
         </div>
 
-        <div class="panel-card-grid" id="vault-status-list" aria-live="polite" hidden></div>
+        <div class="vault-groups" id="vault-fixed-fields" aria-live="polite">
+          <div class="vault-group" data-vault-group="agora">
+            <h3 class="vault-group-title">AGORA — WhatsApp / Meta</h3>
+            <div class="vault-fields-grid" id="vault-group-agora"></div>
+          </div>
+          <div class="vault-group" data-vault-group="depois">
+            <h3 class="vault-group-title">DEPOIS — Demais integrações</h3>
+            <div class="vault-fields-grid" id="vault-group-depois"></div>
+          </div>
+        </div>
       </div>
     </section>
+
+    <dialog class="svitlo-modal" id="vault-modal" aria-labelledby="vault-modal-title" aria-modal="true">
+      <div class="svitlo-modal-inner">
+        <div class="svitlo-modal-header">
+          <h3 id="vault-modal-title" class="svitlo-modal-title">Detalhes</h3>
+          <button type="button" class="svitlo-modal-close" id="vault-modal-close" aria-label="Fechar janela">×</button>
+        </div>
+        <div class="svitlo-modal-body" id="vault-modal-body"></div>
+        <div class="svitlo-modal-actions" id="vault-modal-actions"></div>
+      </div>
+    </dialog>
     </div>
   </main>
 

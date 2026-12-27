@@ -4,7 +4,7 @@
 [AI-CTX]:
 @llm-context: Axum router at backend/src/vault/routes.rs for Front 4.
 @llm-invariant: Protected by require_auth_and_rbac; returns only CONFIGURED/MISSING and at most last4; zero outbound sends/charges; all gates OFF.
-@llm-security: Enforces CSRF + step-up headers on mutations, seals secrets with ring AES-256-GCM envelope encryption, zeroizes plaintext, and fails closed with 503 if VaultStore is absent.
+@llm-security: Enforces CSRF header on mutations (owner session / tailnet, no step-up on vault routes), seals secrets with ring AES-256-GCM envelope encryption, zeroizes plaintext, and fails closed with 503 if VaultStore is absent.
 */
 
 use std::sync::Arc;
@@ -22,8 +22,8 @@ use crate::vault::models::{
     VaultTestReadOnlyResponse, VaultUpsertRequest,
 };
 use crate::vault::security::{
-    compute_last4, require_csrf_and_step_up, seal_envelope, validate_field_name,
-    validate_integration, VaultKekConfig, STRICT_ADMIN_CSP,
+    compute_last4, require_csrf, seal_envelope, validate_field_name, validate_integration,
+    VaultKekConfig, STRICT_ADMIN_CSP,
 };
 use crate::vault::store::VaultStore;
 
@@ -89,7 +89,7 @@ async fn upsert_vault_entry(
     headers: HeaderMap,
     Json(payload): Json<VaultUpsertRequest>,
 ) -> Result<(StatusCode, HeaderMap, Json<VaultMutationResponse>), ApiError> {
-    require_csrf_and_step_up(&headers)?;
+    require_csrf(&headers)?;
     let store = require_store(store)?;
     let integration = validate_integration(&payload.integration)?;
     let field_name = validate_field_name(&payload.field_name)?;
@@ -140,7 +140,7 @@ async fn delete_vault_entry(
     headers: HeaderMap,
     Path((integration, field_name)): Path<(String, String)>,
 ) -> Result<(StatusCode, HeaderMap, Json<VaultMutationResponse>), ApiError> {
-    require_csrf_and_step_up(&headers)?;
+    require_csrf(&headers)?;
     let store = require_store(store)?;
     let integration = validate_integration(&integration)?;
     let field_name = validate_field_name(&field_name)?;
