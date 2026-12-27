@@ -1055,8 +1055,10 @@
   }
 }
 
-/* Logged-out cleanup: hide authenticated sidebar / bottom nav when workspace is hidden */
-body:has(#dashboard-workspace[hidden]) .v4-sidebar {
+/* Logged-out cleanup: hide authenticated sidebar / bottom nav / logout controls when workspace is hidden */
+body:has(#dashboard-workspace[hidden]) .v4-sidebar,
+body:has(#dashboard-workspace[hidden]) .v4-session-compact,
+body:has(#dashboard-workspace[hidden]) #btn-logout {
   display: none;
 }
 
