@@ -612,6 +612,33 @@
       </div>
     </section>
 
+    <section class="section" id="secao-whatsapp-shadow" aria-labelledby="whatsapp-shadow-titulo">
+      <div class="container">
+        <div class="panel-toolbar">
+          <div>
+            <p class="kicker">Entrada WhatsApp · Modo sombra (somente leitura)</p>
+            <h2 id="whatsapp-shadow-titulo">Caixa de entrada WhatsApp (sombra)</h2>
+            <p class="panel-meta" id="whatsapp-shadow-status">
+              Inspeção somente leitura via <code>/api/v1/whatsapp/conversations</code>. Envio WhatsApp desligado e aprovação humana obrigatória.
+            </p>
+          </div>
+          <div class="panel-controls">
+            <button class="btn" id="btn-refresh-whatsapp-shadow" type="button">Atualizar inbox (sombra)</button>
+          </div>
+        </div>
+        <div class="state-box state-loading" id="whatsapp-shadow-loading" role="status" aria-live="polite" hidden>
+          <p>Carregando conversas recebidas em modo sombra…</p>
+        </div>
+        <div class="state-box state-error" id="whatsapp-shadow-error" role="alert" aria-live="assertive" hidden>
+          <p id="whatsapp-shadow-error-text">Não foi possível consultar a caixa de entrada WhatsApp em modo sombra.</p>
+        </div>
+        <div class="state-box state-empty" id="whatsapp-shadow-empty" aria-live="polite">
+          <p>Nenhuma conversa recebida carregada. Clique em &ldquo;Atualizar inbox (sombra)&rdquo; para consultar.</p>
+        </div>
+        <div class="panel-card-grid" id="whatsapp-shadow-list" hidden></div>
+      </div>
+    </section>
+
     <section class="section" id="secao-social-drafts" aria-labelledby="social-drafts-titulo">
       <div class="container">
         <div class="panel-toolbar">

@@ -1343,7 +1343,62 @@ const syntheticDraft = createPostponeFallbackDraft({ account: '@tenorio.fot.br',
 assert.strictEqual(syntheticDraft.autoPublish, false, 'social draft must never enable autoPublish');
 assert.strictEqual(syntheticDraft.publishMode, 'MANUAL_ASSISTED_QUEUE', 'social draft must stay in manual assisted queue');
 
-console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, friendly error handling, and Front 1 read-only shadow mode (zero outbound sends) verified.'
+// 14. Front 2: WhatsApp shadow inbox (read-only, human approval mandatory, zero outbound sends, PII masked)
+const { normalizeWhatsappShadowInbox } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+const waFixtures = JSON.parse(
+  fs.readFileSync(path.join(repoRoot, 'docs/fixtures/whatsapp-webhook-contracts.json'), 'utf8')
 );
+const inboundFrom = waFixtures?.inbound_message?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || '5500000000000';
+const waSnapshot = normalizeWhatsappShadowInbox({
+  conversations: [
+    { conversation_id: 'wa-syn-1', wa_id: inboundFrom, status: 'received', pending_draft_count: 1 }
+  ]
+});
+assert.strictEqual(waSnapshot.source, 'whatsapp-shadow-read-only');
+assert.strictEqual(waSnapshot.readOnly, true);
+assert.strictEqual(waSnapshot.outboundSendAllowed, false);
+assert.strictEqual(waSnapshot.humanApprovalRequired, true);
+assert.strictEqual(waSnapshot.count, 1);
+assert.ok(!waSnapshot.conversations[0].displayLabel.includes(inboundFrom), 'raw phone identifier must be masked in shadow inbox');
+
+for (const waId of [
+  'secao-whatsapp-shadow',
+  'btn-refresh-whatsapp-shadow',
+  'whatsapp-shadow-status',
+  'whatsapp-shadow-loading',
+  'whatsapp-shadow-error',
+  'whatsapp-shadow-empty',
+  'whatsapp-shadow-list'
+]) {
+  assert.ok(dashboardHtml.includes(`id="${waId}"`), `painel.html must define #${waId}`);
+}
+assert.ok(dashboardJs.includes("getElementById('btn-refresh-whatsapp-shadow')"), 'dashboard.js must wire #btn-refresh-whatsapp-shadow');
+
+const recordedWaCalls = [];
+global.fetch = async (url, init = {}) => {
+  recordedWaCalls.push({ url: String(url), method: String(init.method || 'GET').toUpperCase() });
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => 'application/json' },
+    text: async () => '{}'
+  };
+};
+try {
+  const waClient = createDashboardApiClient('http://127.0.0.1:8080');
+  await waClient.listWhatsappConversations({});
+  await waClient.getWhatsappConversation('wa-syn-1');
+} finally {
+  global.fetch = originalFetch;
+}
+assert.strictEqual(recordedWaCalls.length, 2, 'expected 2 read-only WhatsApp shadow GET calls');
+for (const call of recordedWaCalls) {
+  assert.strictEqual(call.method, 'GET', `WhatsApp shadow call must be GET, got ${call.method} for ${call.url}`);
+  assert.ok(!/opt-in|decide|enqueue|outbox\/process/i.test(call.url), `WhatsApp shadow mode must never call write/send endpoint: ${call.url}`);
+}
+
+console.log(
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, friendly error handling, Front 1 read-only shadow mode, and Front 2 WhatsApp shadow inbox (zero outbound sends) verified.'
+);
+
 
