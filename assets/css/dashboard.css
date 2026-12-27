@@ -553,3 +553,378 @@
   border: 1px solid var(--studio-line);
   background: var(--studio-paper);
 }
+
+/* ==========================================================================
+   V4 Integrations Vault — Fixed Fields, 8px Grid, Millimetric Alignment
+   ========================================================================== */
+
+.vault-groups {
+  display: grid;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.vault-group {
+  display: grid;
+  gap: 12px;
+}
+
+.vault-group-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--studio-ink, #2c241e);
+  border-bottom: 1px solid var(--studio-line, #d8cfc4);
+  padding-bottom: 8px;
+}
+
+.vault-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.vault-field-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--studio-line, #d8cfc4);
+  background: var(--studio-paper, #faf6f0);
+  box-sizing: border-box;
+}
+
+.vault-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.vault-field-label-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.vault-field-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--studio-ink, #2c241e);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vault-field-code {
+  font-size: 0.72rem;
+  color: var(--ink-muted, #6a5d52);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vault-field-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.vault-where-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--studio-accent, #8b4a34);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vault-where-btn:hover,
+.vault-where-btn:focus-visible {
+  color: var(--studio-ink, #2c241e);
+}
+
+.vault-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid var(--studio-line-strong, #b8ab9c);
+  color: var(--ink-muted, #5c5046);
+  background: var(--studio-surface-subtle, #f2ece3);
+}
+
+.vault-status-badge.is-configured {
+  border-color: #2f5e42;
+  color: #1f4b32;
+  background: #edf5ef;
+}
+
+.vault-status-badge.is-missing {
+  border-color: #8b4a34;
+  color: #6f3522;
+  background: #f9efe9;
+}
+
+.vault-field-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--studio-line-strong, #b8ab9c);
+  background: #ffffff;
+  color: var(--studio-ink, #2c241e);
+  font-size: 0.9rem;
+}
+
+.vault-field-input:focus-visible {
+  outline: 2px solid var(--studio-ink, #2c241e);
+  outline-offset: 1px;
+}
+
+.vault-field-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.vault-field-actions .btn {
+  min-height: 40px;
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Svitlo-style Accessible Modal (Desktop centered / Mobile bottom sheet)
+   ========================================================================== */
+
+.svitlo-modal {
+  width: min(520px, calc(100vw - 32px));
+  max-width: 100%;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--studio-line-strong, #b8ab9c);
+  background: var(--studio-paper, #faf6f0);
+  color: var(--studio-ink, #2c241e);
+  box-shadow: 0 24px 64px rgba(44, 36, 30, 0.22);
+}
+
+.svitlo-modal::backdrop {
+  background: rgba(44, 36, 30, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.svitlo-modal-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: min(85vh, 680px);
+}
+
+.svitlo-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--studio-line, #d8cfc4);
+}
+
+.svitlo-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.svitlo-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--studio-line, #d8cfc4);
+  background: transparent;
+  color: var(--studio-ink, #2c241e);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.svitlo-modal-body {
+  padding: 16px 24px;
+  overflow-y: auto;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.svitlo-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--studio-line, #d8cfc4);
+  background: var(--studio-paper, #faf6f0);
+}
+
+.svitlo-modal-actions .btn {
+  min-height: 44px;
+}
+
+@media (max-width: 680px) {
+  .svitlo-modal {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto 0 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .svitlo-modal::backdrop {
+    background: rgba(44, 36, 30, 0.55);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .svitlo-modal-inner {
+    max-height: 90dvh;
+  }
+
+  .svitlo-modal-actions {
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .svitlo-modal-actions .btn {
+    width: 100%;
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .svitlo-modal,
+  .svitlo-modal::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   V4 Cross-Section Alignment Pass (8px grid, equal heights, honest states)
+   ========================================================================== */
+
+.studio-surface .form-field label,
+.studio-surface .auth-login-form label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--studio-ink, #161514);
+}
+
+.studio-surface .panel-write-form input:not([type="checkbox"]):not([type="radio"]),
+.studio-surface .panel-write-form select,
+.studio-surface .auth-login-form input:not([type="checkbox"]):not([type="radio"]),
+.studio-surface .auth-login-form select,
+.studio-surface .panel-control-inline select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--studio-line-strong, #161514);
+  background: var(--studio-surface, #ffffff);
+  color: var(--studio-ink, #161514);
+  padding: 8px 12px;
+}
+
+.studio-surface .state-box {
+  padding: 16px 24px;
+  border: 1px solid var(--studio-line, #dad6cf);
+  background: var(--studio-surface-subtle, #f3f1ed);
+  margin-bottom: 16px;
+}
+
+.studio-surface .state-box.state-success {
+  border-color: var(--studio-success, #14532d);
+  background: var(--studio-success-bg, #f0fdf4);
+  color: var(--studio-success, #14532d);
+}
+
+.studio-surface .state-box.state-error {
+  border-color: var(--studio-danger, #991b1b);
+  background: var(--studio-danger-bg, #fef2f2);
+  color: var(--studio-danger, #991b1b);
+}
+
+.studio-surface .panel-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.studio-surface .panel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-surface .auth-panel,
+.studio-surface .auth-bar {
+  padding: 24px;
+  gap: 16px;
+}
+
+.studio-surface .auth-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 0 0;
+}
+
+.studio-surface .auth-login-form .form-field {
+  margin: 0;
+}
+
+.studio-surface .auth-session-bar {
+  padding: 12px 16px;
+  gap: 16px;
+  align-items: center;
+}
+
+.studio-surface .tailscale-guard-notice {
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+
+

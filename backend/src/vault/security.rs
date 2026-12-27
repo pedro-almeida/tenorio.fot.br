@@ -261,7 +261,7 @@ pub fn compute_last4(secret: &str) -> Option<String> {
     Some(clean[clean.len() - 4..].to_string())
 }
 
-pub fn require_csrf_and_step_up(headers: &HeaderMap) -> Result<(), ApiError> {
+pub fn require_csrf(headers: &HeaderMap) -> Result<(), ApiError> {
     let csrf = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())
@@ -270,17 +270,6 @@ pub fn require_csrf_and_step_up(headers: &HeaderMap) -> Result<(), ApiError> {
     if csrf.is_none() {
         return Err(ApiError::Forbidden(
             "missing X-CSRF-Token header".to_string(),
-        ));
-    }
-
-    let step_up = headers
-        .get("x-step-up-token")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|v| !v.is_empty());
-    if step_up.is_none() {
-        return Err(ApiError::Unauthorized(
-            "missing X-Step-Up-Token header for owner step-up reauthentication".to_string(),
         ));
     }
     Ok(())

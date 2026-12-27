@@ -881,24 +881,22 @@
       listVaultStatus() {
         return requestJson('/api/v1/admin/vault/status', { method: 'GET' });
       },
-      upsertVaultSecret(payload, csrfToken, stepUpToken) {
+      upsertVaultSecret(payload, csrfToken) {
         return requestJson('/api/v1/admin/vault/entries', {
           method: 'PUT',
           headers: {
-            'X-CSRF-Token': String(csrfToken || ''),
-            'X-Step-Up-Token': String(stepUpToken || '')
+            'X-CSRF-Token': String(csrfToken || '')
           },
           body: JSON.stringify(payload)
         });
       },
-      deleteVaultSecret(integration, fieldName, csrfToken, stepUpToken) {
+      deleteVaultSecret(integration, fieldName, csrfToken) {
         const intEnc = encodeURIComponent(String(integration || '').trim());
         const fldEnc = encodeURIComponent(String(fieldName || '').trim());
         return requestJson(`/api/v1/admin/vault/entries/${intEnc}/${fldEnc}`, {
           method: 'DELETE',
           headers: {
-            'X-CSRF-Token': String(csrfToken || ''),
-            'X-Step-Up-Token': String(stepUpToken || '')
+            'X-CSRF-Token': String(csrfToken || '')
           }
         });
       },
@@ -2825,26 +2823,40 @@
       });
     }
 
-    // Front 4: Owner-only integrations vault (write-only password fields, zero secret retention in DOM).
-    const vaultForm = doc.getElementById('vault-form');
-    const btnRefreshVault = doc.getElementById('btn-refresh-vault');
-    const btnVaultDelete = doc.getElementById('btn-vault-delete');
+    // Front 4 (V4): Owner-only integrations vault — 11 fixed fields (AGORA / DEPOIS), write-only, no step-up, Svitlo modal.
+    const VAULT_FIXED_FIELDS = [
+      // AGORA — WhatsApp / Meta
+      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'verify_token', label: 'Token de verificação', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração → Webhook → Token de verificação.' },
+      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'app_secret', label: 'Segredo do app', whereToGet: 'Meta for Developers → App → Configurações básicas → Chave secreta do aplicativo.' },
+      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'access_token', label: 'Token de acesso', whereToGet: 'Meta Business Suite → Usuários do sistema → Gerar token permanente para WhatsApp Business.' },
+      { group: 'agora', integration: 'whatsapp_meta', fieldName: 'phone_number_id', label: 'ID do número', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração da API → ID do número de telefone.' },
+      // DEPOIS — Demais integrações
+      { group: 'depois', integration: 'infinitepay', fieldName: 'handle', label: 'Handle', whereToGet: 'InfinitePay → App ou painel web → Seu identificador público (handle/InfiniteTag).' },
+      { group: 'depois', integration: 'autentique', fieldName: 'api_token', label: 'Token', whereToGet: 'Autentique → Configurações → API → Gerar token de acesso.' },
+      { group: 'depois', integration: 'google_calendar', fieldName: 'client_id', label: 'ID do cliente', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → OAuth 2.0 Client ID.' },
+      { group: 'depois', integration: 'google_calendar', fieldName: 'client_secret', label: 'Segredo', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → Chave secreta do cliente OAuth.' },
+      { group: 'depois', integration: 'google_calendar', fieldName: 'refresh_token', label: 'Refresh', whereToGet: 'OAuth 2.0 Playground ou fluxo de consentimento com escopo Google Calendar (offline).' },
+      { group: 'depois', integration: 'postpone', fieldName: 'api_token', label: 'Token', whereToGet: 'Postpone → Configurações da conta → API → Token de acesso.' },
+      { group: 'depois', integration: 'ai', fieldName: 'api_key', label: 'Chave', whereToGet: 'Painel do provedor de IA configurado → API Keys → Criar nova chave.' }
+    ];
+
+    const vaultAgoraContainer = doc.getElementById('vault-group-agora');
+    const vaultDepoisContainer = doc.getElementById('vault-group-depois');
     const btnVaultTest = doc.getElementById('btn-vault-test-readonly');
-    if (vaultForm || btnRefreshVault || btnVaultTest) {
-      const vaultIntegrationEl = doc.getElementById('vault-integration');
-      const vaultFieldEl = doc.getElementById('vault-field-name');
-      const vaultSecretEl = doc.getElementById('vault-secret-value');
-      const vaultStepUpEl = doc.getElementById('vault-stepup-token');
+    const vaultModal = doc.getElementById('vault-modal');
+    const vaultModalTitle = doc.getElementById('vault-modal-title');
+    const vaultModalBody = doc.getElementById('vault-modal-body');
+    const vaultModalActions = doc.getElementById('vault-modal-actions');
+    const vaultModalClose = doc.getElementById('vault-modal-close');
+
+    if (vaultAgoraContainer || vaultDepoisContainer || btnVaultTest) {
       const vaultSuccess = doc.getElementById('vault-action-success');
       const vaultSuccessText = doc.getElementById('vault-action-success-text');
       const vaultError = doc.getElementById('vault-action-error');
       const vaultErrorText = doc.getElementById('vault-action-error-text');
-      const vaultList = doc.getElementById('vault-status-list');
-
-      const clearSecretInputs = () => {
-        if (vaultSecretEl) vaultSecretEl.value = '';
-        if (vaultStepUpEl) vaultStepUpEl.value = '';
-      };
+      const badgeMap = new Map();
+      let modalDestructive = false;
+      let lastFocusedBeforeModal = null;
 
       const showVaultSuccess = (msg) => {
         if (vaultError) vaultError.hidden = true;
@@ -2858,101 +2870,226 @@
         if (vaultError) vaultError.hidden = false;
       };
 
-      const renderVaultStatus = (entries) => {
-        if (!vaultList) return;
-        vaultList.textContent = '';
-        entries.forEach((raw) => {
-          const item = maskVaultStatus(raw);
-          const card = doc.createElement('article');
-          card.className = 'panel-card';
-          const title = doc.createElement('h3');
-          title.textContent = `${item.integration} · ${item.fieldName}`;
-          const meta = doc.createElement('p');
-          meta.className = 'panel-meta';
-          meta.textContent = item.last4
-            ? `Status: ${item.status} · Final: ${item.last4} · Somente leitura`
-            : `Status: ${item.status} · Somente leitura`;
-          card.appendChild(title);
-          card.appendChild(meta);
-          vaultList.appendChild(card);
-        });
-        vaultList.hidden = entries.length === 0;
+      const closeVaultModal = () => {
+        if (!vaultModal) return;
+        if (typeof vaultModal.close === 'function' && vaultModal.open) {
+          vaultModal.close();
+        } else {
+          vaultModal.removeAttribute('open');
+        }
+        if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
+          lastFocusedBeforeModal.focus();
+          lastFocusedBeforeModal = null;
+        }
       };
 
-      if (btnRefreshVault) {
-        btnRefreshVault.addEventListener('click', async () => {
-          try {
-            const client = typeof getClient === 'function' ? getClient() : apiClient;
-            const payload = await client.listVaultStatus();
-            const entries = Array.isArray(payload?.entries) ? payload.entries : [];
-            renderVaultStatus(entries);
-            showVaultSuccess(`Status atualizado (${entries.length} campo(s)). Nenhum valor de chave é retornado.`);
-          } catch (err) {
-            showVaultError(formatFriendlyErrorPtBr(err));
+      const openVaultModal = ({ title, bodyText, destructive = false, actions = [] }) => {
+        if (!vaultModal || !vaultModalTitle || !vaultModalBody || !vaultModalActions) return;
+        lastFocusedBeforeModal = doc.activeElement;
+        modalDestructive = destructive;
+        vaultModalTitle.textContent = title;
+        vaultModalBody.textContent = bodyText;
+        vaultModalActions.textContent = '';
+        actions.forEach((act) => {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = act.className || 'btn';
+          btn.textContent = act.label;
+          btn.addEventListener('click', act.onClick);
+          vaultModalActions.appendChild(btn);
+        });
+        if (typeof vaultModal.showModal === 'function') {
+          vaultModal.showModal();
+        } else {
+          vaultModal.setAttribute('open', '');
+        }
+      };
+
+      if (vaultModalClose) {
+        vaultModalClose.addEventListener('click', closeVaultModal);
+      }
+      if (vaultModal) {
+        vaultModal.addEventListener('click', (event) => {
+          if (event.target === vaultModal && !modalDestructive) {
+            closeVaultModal();
+          }
+        });
+        vaultModal.addEventListener('cancel', () => {
+          if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
+            lastFocusedBeforeModal.focus();
+            lastFocusedBeforeModal = null;
           }
         });
       }
 
-      if (vaultForm) {
-        vaultForm.addEventListener('submit', async (event) => {
-          event.preventDefault();
-          const integration = vaultIntegrationEl ? vaultIntegrationEl.value.trim() : '';
-          const fieldName = vaultFieldEl ? vaultFieldEl.value.trim() : '';
-          const secretValue = vaultSecretEl ? vaultSecretEl.value : '';
-          const stepUpToken = vaultStepUpEl ? vaultStepUpEl.value : '';
-          clearSecretInputs();
-          if (!integration || !fieldName || !secretValue || !stepUpToken) {
-            showVaultError('Preencha integração, campo, chave e reautenticação step-up.');
+      const updateBadgeStatus = (integration, fieldName, statusRaw) => {
+        const key = `${integration}:${fieldName}`;
+        const badge = badgeMap.get(key);
+        if (!badge) return;
+        const isConfigured = String(statusRaw || '').toUpperCase() === 'CONFIGURED';
+        badge.textContent = isConfigured ? 'CONFIGURADO' : 'FALTANDO';
+        badge.classList.toggle('is-configured', isConfigured);
+        badge.classList.toggle('is-missing', !isConfigured);
+      };
+
+      const refreshVaultStatuses = async () => {
+        try {
+          const client = typeof getClient === 'function' ? getClient() : apiClient;
+          const payload = await client.listVaultStatus();
+          const entries = Array.isArray(payload?.entries) ? payload.entries : [];
+          entries.forEach((raw) => {
+            const item = maskVaultStatus(raw);
+            updateBadgeStatus(item.integration, item.fieldName, item.status);
+          });
+        } catch (_err) {
+          // Honest initial FALTANDO state remains when backend is detached/unauthenticated.
+        }
+      };
+
+      const createVaultFieldCard = (def) => {
+        const card = doc.createElement('article');
+        card.className = 'vault-field-card';
+        card.dataset.integration = def.integration;
+        card.dataset.fieldName = def.fieldName;
+
+        const header = doc.createElement('div');
+        header.className = 'vault-field-header';
+        const labelWrap = doc.createElement('div');
+        labelWrap.className = 'vault-field-label-wrap';
+        const label = doc.createElement('label');
+        label.className = 'vault-field-label';
+        const inputId = `vault-input-${def.integration}-${def.fieldName}`;
+        label.setAttribute('for', inputId);
+        label.textContent = def.label;
+        const code = doc.createElement('code');
+        code.className = 'vault-field-code';
+        code.textContent = def.fieldName;
+        labelWrap.appendChild(label);
+        labelWrap.appendChild(code);
+        header.appendChild(labelWrap);
+
+        const metaRow = doc.createElement('div');
+        metaRow.className = 'vault-field-meta-row';
+        const whereBtn = doc.createElement('button');
+        whereBtn.type = 'button';
+        whereBtn.className = 'vault-where-btn';
+        whereBtn.textContent = 'Onde pegar';
+        whereBtn.addEventListener('click', () => {
+          openVaultModal({
+            title: `Onde pegar: ${def.label}`,
+            bodyText: def.whereToGet,
+            destructive: false,
+            actions: [
+              { label: 'Fechar', className: 'btn btn-primary', onClick: closeVaultModal }
+            ]
+          });
+        });
+
+        const badge = doc.createElement('span');
+        badge.className = 'vault-status-badge is-missing';
+        badge.textContent = 'FALTANDO';
+        badgeMap.set(`${def.integration}:${def.fieldName}`, badge);
+
+        metaRow.appendChild(whereBtn);
+        metaRow.appendChild(badge);
+
+        const input = doc.createElement('input');
+        input.id = inputId;
+        input.type = 'password';
+        input.className = 'vault-field-input';
+        input.autocomplete = 'new-password';
+        input.placeholder = 'Somente escrita (nunca exibido)';
+
+        const actions = doc.createElement('div');
+        actions.className = 'vault-field-actions';
+
+        const saveBtn = doc.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'btn btn-primary';
+        saveBtn.textContent = 'Salvar';
+        saveBtn.addEventListener('click', async () => {
+          const secretValue = input.value;
+          input.value = '';
+          if (!secretValue || !secretValue.trim()) {
+            showVaultError(`Informe um valor para ${def.label} (${def.fieldName}) antes de salvar.`);
             return;
           }
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
             const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             await client.upsertVaultSecret(
-              buildVaultWritePayload(integration, fieldName, secretValue),
-              csrfToken,
-              stepUpToken
+              buildVaultWritePayload(def.integration, def.fieldName, secretValue),
+              csrfToken
             );
-            showVaultSuccess('Chave salva/rotacionada com criptografia AEAD. Valor limpo do formulário.');
+            updateBadgeStatus(def.integration, def.fieldName, 'CONFIGURED');
+            showVaultSuccess(`${def.label} (${def.fieldName}) salvo com criptografia AEAD. Campo limpo.`);
           } catch (err) {
             showVaultError(formatFriendlyErrorPtBr(err));
           }
         });
-      }
 
-      if (btnVaultDelete) {
-        btnVaultDelete.addEventListener('click', async () => {
-          const integration = vaultIntegrationEl ? vaultIntegrationEl.value.trim() : '';
-          const fieldName = vaultFieldEl ? vaultFieldEl.value.trim() : '';
-          const stepUpToken = vaultStepUpEl ? vaultStepUpEl.value : '';
-          clearSecretInputs();
-          if (!integration || !fieldName || !stepUpToken) {
-            showVaultError('Informe integração, campo e reautenticação step-up para remover.');
-            return;
-          }
-          try {
-            const client = typeof getClient === 'function' ? getClient() : apiClient;
-            const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            await client.deleteVaultSecret(integration, fieldName, csrfToken, stepUpToken);
-            showVaultSuccess('Campo removido do cofre. Auditoria registrada sem valores secretos.');
-          } catch (err) {
-            showVaultError(formatFriendlyErrorPtBr(err));
-          }
+        const removeBtn = doc.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn';
+        removeBtn.textContent = 'Remover';
+        removeBtn.addEventListener('click', () => {
+          openVaultModal({
+            title: `Remover ${def.label}?`,
+            bodyText: `Esta ação removerá o valor salvo de ${def.integration} · ${def.fieldName}. A auditoria será registrada sem valores secretos.`,
+            destructive: true,
+            actions: [
+              { label: 'Cancelar', className: 'btn', onClick: closeVaultModal },
+              {
+                label: 'Confirmar remoção',
+                className: 'btn btn-danger-outline',
+                onClick: async () => {
+                  closeVaultModal();
+                  input.value = '';
+                  try {
+                    const client = typeof getClient === 'function' ? getClient() : apiClient;
+                    const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    await client.deleteVaultSecret(def.integration, def.fieldName, csrfToken);
+                    updateBadgeStatus(def.integration, def.fieldName, 'MISSING');
+                    showVaultSuccess(`${def.label} (${def.fieldName}) removido do cofre.`);
+                  } catch (err) {
+                    showVaultError(formatFriendlyErrorPtBr(err));
+                  }
+                }
+              }
+            ]
+          });
         });
-      }
+
+        actions.appendChild(saveBtn);
+        actions.appendChild(removeBtn);
+
+        card.appendChild(header);
+        card.appendChild(metaRow);
+        card.appendChild(input);
+        card.appendChild(actions);
+        return card;
+      };
+
+      VAULT_FIXED_FIELDS.forEach((def) => {
+        const container = def.group === 'agora' ? vaultAgoraContainer : vaultDepoisContainer;
+        if (container) {
+          container.appendChild(createVaultFieldCard(def));
+        }
+      });
 
       if (btnVaultTest) {
         btnVaultTest.addEventListener('click', async () => {
-          const integration = vaultIntegrationEl ? vaultIntegrationEl.value.trim() : '';
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
-            await client.testVaultConnectionReadOnly(integration);
-            showVaultSuccess(`Teste somente leitura concluído para ${integration} (zero custo, zero envio).`);
+            await client.testVaultConnectionReadOnly('whatsapp_meta');
+            showVaultSuccess('Teste de presença concluído (não valida no provedor, zero envio, zero cobrança).');
           } catch (err) {
             showVaultError(formatFriendlyErrorPtBr(err));
           }
         });
       }
+
+      refreshVaultStatuses();
     }
   }
 

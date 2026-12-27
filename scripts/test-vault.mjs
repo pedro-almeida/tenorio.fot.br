@@ -88,8 +88,8 @@ global.fetch = async (url, init = {}) => {
 try {
   const client = createDashboardApiClient('http://127.0.0.1:8080');
   await client.listVaultStatus();
-  await client.upsertVaultSecret(payload, 'csrf-syn-1', 'stepup-syn-1');
-  await client.deleteVaultSecret('ai', 'api_key', 'csrf-syn-1', 'stepup-syn-1');
+  await client.upsertVaultSecret(payload, 'csrf-syn-1');
+  await client.deleteVaultSecret('ai', 'api_key', 'csrf-syn-1');
   await client.testVaultConnectionReadOnly('ai');
   await client.listVaultAudit();
 } finally {
@@ -99,17 +99,23 @@ assert.strictEqual(calls.length, 5);
 assert.strictEqual(calls[0].method, 'GET');
 assert.strictEqual(calls[1].method, 'PUT');
 assert.strictEqual(calls[1].headers['X-CSRF-Token'], 'csrf-syn-1');
-assert.strictEqual(calls[1].headers['X-Step-Up-Token'], 'stepup-syn-1');
+assert.strictEqual(calls[1].headers['X-Step-Up-Token'], undefined);
 assert.strictEqual(calls[2].method, 'DELETE');
+assert.strictEqual(calls[2].headers['X-CSRF-Token'], 'csrf-syn-1');
+assert.strictEqual(calls[2].headers['X-Step-Up-Token'], undefined);
 assert.strictEqual(calls[3].method, 'POST');
 assert.ok(String(calls[3].body).includes('"mode":"read_only"'), 'connection test must declare read_only mode');
 assert.strictEqual(calls[4].method, 'GET');
 
-// 6. UI write-only password fields in painel.html
+// 6. UI V4 fixed-field vault (no free-text Campo, no step-up) and Svitlo modal in painel.html
 const painelHtml = fs.readFileSync(path.join(repoRoot, 'painel.html'), 'utf8');
 assert.ok(painelHtml.includes('id="secao-vault"'));
-assert.ok(/id="vault-secret-value"[^>]*type="password"[^>]*autocomplete="new-password"/.test(painelHtml));
-assert.ok(/id="vault-stepup-token"[^>]*type="password"/.test(painelHtml));
+assert.ok(painelHtml.includes('id="vault-group-agora"'));
+assert.ok(painelHtml.includes('id="vault-group-depois"'));
+assert.ok(painelHtml.includes('id="vault-modal"'));
+assert.ok(!painelHtml.includes('id="vault-field-name"'), 'free-text Campo input must not exist in V4 vault');
+assert.ok(!painelHtml.includes('id="vault-stepup-token"'), 'step-up input must not exist in V4 vault');
+assert.ok(painelHtml.includes('Testar presença (não valida no provedor)'));
 
 // 7. SQL migration schema checks (AEAD envelope encryption + secret-free audit table + rollback)
 const migrationSql = fs.readFileSync(path.join(repoRoot, 'backend/migrations/0020_integrations_vault.sql'), 'utf8');
@@ -127,7 +133,8 @@ assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/status'));
 assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/entries'));
 assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/test-read-only'));
 assert.ok(vaultRoutesRs.includes('/api/v1/admin/vault/audit'));
-assert.ok(vaultRoutesRs.includes('require_csrf_and_step_up'));
+assert.ok(vaultRoutesRs.includes('require_csrf'));
+assert.ok(!vaultRoutesRs.includes('require_csrf_and_step_up'));
 assert.ok(vaultRoutesRs.includes('seal_envelope'));
 
 const vaultSecurityRs = fs.readFileSync(path.join(repoRoot, 'backend/src/vault/security.rs'), 'utf8');
@@ -160,7 +167,7 @@ assert.ok(routesRs.includes('.merge(vault_router)'));
 assert.ok(routesRs.includes('require_auth_and_rbac'));
 
 const mainRs = fs.readFileSync(path.join(repoRoot, 'backend/src/main.rs'), 'utf8');
-assert.ok(mainRs.includes('PgVaultStore::new(pool.clone())'));
+assert.ok(/PgVaultStore::new\(\s*pool\.clone\(\)/.test(mainRs));
 assert.ok(mainRs.includes('build_router_with_vault'));
 
 // 8. Documentation & separated backup/recovery check
