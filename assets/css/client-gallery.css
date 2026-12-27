@@ -94,14 +94,20 @@
 }
 
 .state-error {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: #ffffff;
+  border-color: var(--studio-danger, var(--danger));
+  color: var(--studio-danger, var(--danger));
+  background: var(--studio-danger-bg, #fef2f2);
+}
+
+.state-success {
+  border-color: var(--studio-success, var(--success));
+  color: var(--studio-success, var(--success));
+  background: var(--studio-success-bg, #f0fdf4);
 }
 
 .state-loading {
   border-style: dashed;
-  border-color: var(--line-strong);
+  border-color: var(--studio-line-strong, var(--line-strong));
 }
 
 .client-gallery-grid {
