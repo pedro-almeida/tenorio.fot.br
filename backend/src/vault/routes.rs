@@ -15,6 +15,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use zeroize::Zeroize;
 
+use crate::auth::models::AuthenticatedSession;
 use crate::error::ApiError;
 use crate::routes::AppState;
 use crate::vault::models::{
@@ -22,8 +23,8 @@ use crate::vault::models::{
     VaultTestReadOnlyResponse, VaultUpsertRequest,
 };
 use crate::vault::security::{
-    compute_last4, require_csrf, seal_envelope, validate_field_name, validate_integration,
-    VaultKekConfig, STRICT_ADMIN_CSP,
+    compute_last4, derive_csrf_token, seal_envelope, validate_field_name, validate_integration,
+    verify_csrf_token, VaultKekConfig, STRICT_ADMIN_CSP,
 };
 use crate::vault::store::VaultStore;
 
@@ -70,15 +71,21 @@ fn with_strict_csp<T>(status: StatusCode, body: T) -> (StatusCode, HeaderMap, Js
 
 async fn list_vault_status(
     Extension(store): Extension<Option<Arc<dyn VaultStore>>>,
+    auth: Option<Extension<AuthenticatedSession>>,
 ) -> Result<(StatusCode, HeaderMap, Json<VaultStatusResponse>), ApiError> {
     let store = require_store(store)?;
     let entries = store.list_status().await?;
+    let csrf_token = match auth {
+        Some(Extension(session)) => derive_csrf_token(session.session_id).ok(),
+        None => None,
+    };
     Ok(with_strict_csp(
         StatusCode::OK,
         VaultStatusResponse {
             owner_only: true,
             tailnet_only: true,
             gates_off: true,
+            csrf_token,
             entries,
         },
     ))
@@ -86,10 +93,11 @@ async fn list_vault_status(
 
 async fn upsert_vault_entry(
     Extension(store): Extension<Option<Arc<dyn VaultStore>>>,
+    Extension(auth): Extension<AuthenticatedSession>,
     headers: HeaderMap,
     Json(payload): Json<VaultUpsertRequest>,
 ) -> Result<(StatusCode, HeaderMap, Json<VaultMutationResponse>), ApiError> {
-    require_csrf(&headers)?;
+    verify_csrf_token(&headers, auth.session_id)?;
     let store = require_store(store)?;
     let integration = validate_integration(&payload.integration)?;
     let field_name = validate_field_name(&payload.field_name)?;
@@ -137,10 +145,11 @@ async fn upsert_vault_entry(
 
 async fn delete_vault_entry(
     Extension(store): Extension<Option<Arc<dyn VaultStore>>>,
+    Extension(auth): Extension<AuthenticatedSession>,
     headers: HeaderMap,
     Path((integration, field_name)): Path<(String, String)>,
 ) -> Result<(StatusCode, HeaderMap, Json<VaultMutationResponse>), ApiError> {
-    require_csrf(&headers)?;
+    verify_csrf_token(&headers, auth.session_id)?;
     let store = require_store(store)?;
     let integration = validate_integration(&integration)?;
     let field_name = validate_field_name(&field_name)?;

@@ -274,3 +274,92 @@ pub fn require_csrf(headers: &HeaderMap) -> Result<(), ApiError> {
     }
     Ok(())
 }
+
+/// Derives an unpredictable, session-bound CSRF token using HMAC-SHA256 keyed by the vault KEK.
+pub fn derive_csrf_token(session_id: uuid::Uuid) -> Result<String, ApiError> {
+    let kek = VaultKekConfig::from_env();
+    let (_ver, mut kek_bytes) = kek.load_kek()?;
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &kek_bytes);
+    kek_bytes.zeroize();
+    let mut msg = Vec::with_capacity(22 + 16);
+    msg.extend_from_slice(b"tenorio-vault-csrf:v1:");
+    msg.extend_from_slice(session_id.as_bytes());
+    let tag = ring::hmac::sign(&key, &msg);
+    Ok(tag
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>())
+}
+
+/// Validates X-CSRF-Token against the session-bound HMAC token using ring::hmac::verify.
+pub fn verify_csrf_token(headers: &HeaderMap, session_id: uuid::Uuid) -> Result<(), ApiError> {
+    let provided_hex = headers
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| ApiError::Forbidden("missing X-CSRF-Token header".to_string()))?;
+
+    let provided_bytes = hex_decode_32(provided_hex)
+        .ok_or_else(|| ApiError::Forbidden("invalid X-CSRF-Token header".to_string()))?;
+
+    let kek = VaultKekConfig::from_env();
+    let (_ver, mut kek_bytes) = kek.load_kek()?;
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &kek_bytes);
+    kek_bytes.zeroize();
+    let mut msg = Vec::with_capacity(22 + 16);
+    msg.extend_from_slice(b"tenorio-vault-csrf:v1:");
+    msg.extend_from_slice(session_id.as_bytes());
+    ring::hmac::verify(&key, &msg, &provided_bytes)
+        .map_err(|_| ApiError::Forbidden("invalid X-CSRF-Token header".to_string()))
+}
+
+fn hex_decode_32(hex: &str) -> Option<[u8; 32]> {
+    if hex.len() != 64 || !hex.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let pair = &hex[i * 2..i * 2 + 2];
+        *slot = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod csrf_tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn session_bound_csrf_validates_in_constant_time() {
+        std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
+        std::env::set_var(
+            "VAULT_KEK_V1",
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        );
+        let s1 = uuid::Uuid::new_v4();
+        let s2 = uuid::Uuid::new_v4();
+        let t1 = derive_csrf_token(s1).expect("derive token for s1");
+        let t2 = derive_csrf_token(s2).expect("derive token for s2");
+        assert_ne!(t1, t2, "tokens must differ per session");
+
+        let mut ok_headers = HeaderMap::new();
+        ok_headers.insert("x-csrf-token", HeaderValue::from_str(&t1).unwrap());
+        assert!(verify_csrf_token(&ok_headers, s1).is_ok());
+
+        // Missing header => 403
+        assert!(verify_csrf_token(&HeaderMap::new(), s1).is_err());
+
+        // Literal constant 'same-origin' => 403
+        let mut fake = HeaderMap::new();
+        fake.insert("x-csrf-token", HeaderValue::from_static("same-origin"));
+        assert!(verify_csrf_token(&fake, s1).is_err());
+
+        // Cross-session token => 403
+        let mut cross = HeaderMap::new();
+        cross.insert("x-csrf-token", HeaderValue::from_str(&t2).unwrap());
+        assert!(verify_csrf_token(&cross, s1).is_err());
+    }
+}
