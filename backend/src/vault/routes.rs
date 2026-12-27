@@ -1,6 +1,6 @@
 /*
-[PT-BR]: Rotas HTTP do cofre administrativo de integrações (/api/v1/admin/vault/*) com persistência PostgreSQL via VaultStore (fail-closed).
-[EN-GB]: HTTP routes for the owner-only admin integrations vault (/api/v1/admin/vault/*) backed by VaultStore (fail-closed when detached).
+[PT-BR]: Rotas HTTP do cofre administrativo de integrações (/api/v1/admin/vault/) com persistência PostgreSQL via VaultStore (fail-closed).
+[EN-GB]: HTTP routes for the owner-only admin integrations vault (/api/v1/admin/vault/) backed by VaultStore (fail-closed when detached).
 [AI-CTX]:
 @llm-context: Axum router at backend/src/vault/routes.rs for Front 4.
 @llm-invariant: Protected by require_auth_and_rbac; returns only CONFIGURED/MISSING and at most last4; zero outbound sends/charges; all gates OFF.
@@ -94,7 +94,9 @@ async fn upsert_vault_entry(
     let integration = validate_integration(&payload.integration)?;
     let field_name = validate_field_name(&payload.field_name)?;
     if payload.secret_value.trim().is_empty() {
-        return Err(ApiError::BadRequest("secret_value must not be empty".to_string()));
+        return Err(ApiError::BadRequest(
+            "secret_value must not be empty".to_string(),
+        ));
     }
 
     let kek = VaultKekConfig::from_env();
@@ -205,5 +207,8 @@ async fn list_vault_audit(
 ) -> Result<(StatusCode, HeaderMap, Json<VaultAuditResponse>), ApiError> {
     let store = require_store(store)?;
     let entries = store.list_audit(100).await?;
-    Ok(with_strict_csp(StatusCode::OK, VaultAuditResponse { entries }))
+    Ok(with_strict_csp(
+        StatusCode::OK,
+        VaultAuditResponse { entries },
+    ))
 }

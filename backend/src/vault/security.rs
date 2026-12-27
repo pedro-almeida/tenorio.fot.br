@@ -74,7 +74,9 @@ impl VaultKekConfig {
         }
         let mut decoded = hex::decode(trimmed).map_err(|_| {
             raw.zeroize();
-            ApiError::ServiceUnavailable("VAULT_KEK must be 64 hex characters (32 bytes)".to_string())
+            ApiError::ServiceUnavailable(
+                "VAULT_KEK must be 64 hex characters (32 bytes)".to_string(),
+            )
         })?;
         raw.zeroize();
         if decoded.len() != KEY_LEN {
@@ -194,7 +196,9 @@ pub fn open_envelope(
     if opened_dek.len() != KEY_LEN {
         kek_bytes.zeroize();
         wrapped.zeroize();
-        return Err(ApiError::Internal("vault unwrapped DEK length mismatch".to_string()));
+        return Err(ApiError::Internal(
+            "vault unwrapped DEK length mismatch".to_string(),
+        ));
     }
 
     let mut dek = [0u8; KEY_LEN];
@@ -263,7 +267,9 @@ pub fn require_csrf_and_step_up(headers: &HeaderMap) -> Result<(), ApiError> {
         .map(str::trim)
         .filter(|v| !v.is_empty());
     if csrf.is_none() {
-        return Err(ApiError::Forbidden("missing X-CSRF-Token header".to_string()));
+        return Err(ApiError::Forbidden(
+            "missing X-CSRF-Token header".to_string(),
+        ));
     }
 
     let step_up = headers

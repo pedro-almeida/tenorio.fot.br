@@ -48,8 +48,6 @@ use crate::inbound::routes::inbound_routes;
 use crate::inbound::store::InboundStore;
 use crate::jobs::routes::{job_routes, svitanok_isolated_routes};
 use crate::jobs::store::JobStore;
-use crate::vault::routes::vault_routes_with_store;
-use crate::vault::{vault_routes, VaultStore};
 use crate::models::{
     CreatePrintReleaseRequest, CreateSyntheticMediaRequest, DecidePublicationApprovalRequest,
     DownloadFormat, DownloadRecord, EditQueueStatus, GalleryMetadata, PrintReleaseRecord,
@@ -62,6 +60,8 @@ use crate::public_booking::service::PublicBookingService;
 use crate::store::GalleryStore;
 use crate::study::routes::{study_routes, svitlo_isolated_routes};
 use crate::study::store::StudyStore;
+use crate::vault::routes::vault_routes_with_store;
+use crate::vault::{vault_routes, VaultStore};
 use crate::whatsapp::routes::{protected_whatsapp_routes, public_whatsapp_routes, WhatsAppGateway};
 
 #[derive(Clone)]
