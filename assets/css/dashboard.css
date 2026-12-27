@@ -1065,6 +1065,35 @@ body:has(#dashboard-workspace[hidden]) .v4-app-shell {
   padding-bottom: 0;
 }
 
+body:has(#dashboard-workspace[hidden]) .v4-topbar-inner,
+body:has(#dashboard-workspace[hidden]) .dashboard-intro .v4-container,
+body:has(#dashboard-workspace[hidden]) .v4-footer-inner {
+  max-width: 512px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+body:has(#dashboard-workspace[hidden]) .dashboard-intro {
+  padding: 56px 0 32px;
+  border-bottom: 0;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-auth-card,
+body:has(#dashboard-workspace[hidden]) .studio-surface .auth-section {
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-guard-banner {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-footer {
+  margin-top: auto;
+}
+
 /* Social draft caption textarea on 8px grid */
 .studio-surface .panel-write-form textarea {
   width: 100%;
