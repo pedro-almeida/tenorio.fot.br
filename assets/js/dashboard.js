@@ -868,6 +868,14 @@
       listGalleryPublicationApprovals(galleryId) {
         const encoded = encodeURIComponent(String(galleryId || '').trim());
         return requestJson(`/api/v1/galleries/${encoded}/publication-approvals`, { method: 'GET' });
+      },
+      // Front 2: Read-only WhatsApp shadow inbox endpoints (zero outbound send/write calls).
+      listWhatsappConversations(params) {
+        return requestJson(`/api/v1/whatsapp/conversations${buildQueryString(params)}`, { method: 'GET' });
+      },
+      getWhatsappConversation(conversationId) {
+        const encoded = encodeURIComponent(String(conversationId || '').trim());
+        return requestJson(`/api/v1/whatsapp/conversations/${encoded}`, { method: 'GET' });
       }
     };
   }
@@ -2734,6 +2742,54 @@
         }
       });
     }
+
+    // Front 2: Read-only WhatsApp shadow inbox loader (zero outbound sends, human approval mandatory).
+    const btnRefreshWhatsappShadow = doc.getElementById('btn-refresh-whatsapp-shadow');
+    if (btnRefreshWhatsappShadow) {
+      const waStatus = doc.getElementById('whatsapp-shadow-status');
+      const waLoading = doc.getElementById('whatsapp-shadow-loading');
+      const waError = doc.getElementById('whatsapp-shadow-error');
+      const waErrorText = doc.getElementById('whatsapp-shadow-error-text');
+      const waEmpty = doc.getElementById('whatsapp-shadow-empty');
+      const waList = doc.getElementById('whatsapp-shadow-list');
+
+      btnRefreshWhatsappShadow.addEventListener('click', async () => {
+        if (waLoading) waLoading.hidden = false;
+        if (waError) waError.hidden = true;
+        if (waEmpty) waEmpty.hidden = true;
+        if (waList) waList.hidden = true;
+        try {
+          const client = typeof getClient === 'function' ? getClient() : apiClient;
+          const payload = await client.listWhatsappConversations({});
+          const snapshot = normalizeWhatsappShadowInbox(payload);
+          if (waList) {
+            waList.textContent = '';
+            snapshot.conversations.forEach((conv) => {
+              const card = doc.createElement('article');
+              card.className = 'panel-card';
+              const title = doc.createElement('h3');
+              title.textContent = `${conv.displayLabel} (${conv.id})`;
+              const meta = doc.createElement('p');
+              meta.className = 'panel-meta';
+              meta.textContent = `Status: ${conv.status} · Rascunhos pendentes: ${conv.pendingDraftCount} · Aprovação humana obrigatória · Somente leitura`;
+              card.appendChild(title);
+              card.appendChild(meta);
+              waList.appendChild(card);
+            });
+            waList.hidden = snapshot.conversations.length === 0;
+          }
+          if (waEmpty) waEmpty.hidden = snapshot.conversations.length > 0;
+          if (waStatus) {
+            waStatus.textContent = `Modo sombra (somente leitura): ${snapshot.count} conversa(s) recebida(s). Envio WhatsApp desligado.`;
+          }
+        } catch (err) {
+          if (waErrorText) waErrorText.textContent = formatFriendlyErrorPtBr(err);
+          if (waError) waError.hidden = false;
+        } finally {
+          if (waLoading) waLoading.hidden = true;
+        }
+      });
+    }
   }
 
   /*
@@ -2982,11 +3038,58 @@
     };
   }
 
+  function maskWhatsappIdentifier(raw) {
+    const digits = String(raw || '').replace(/\D+/g, '');
+    if (!digits) return 'contato-oculto';
+    if (digits.length <= 4) return '••••';
+    return `••••${digits.slice(-4)}`;
+  }
+
+  function normalizeWhatsappShadowInbox(payload) {
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const rawList = Array.isArray(payload)
+      ? payload
+      : Array.isArray(data.conversations)
+        ? data.conversations
+        : Array.isArray(data.items)
+          ? data.items
+          : [];
+    const conversations = rawList.map((row, idx) => {
+      const item = row && typeof row === 'object' ? row : {};
+      const id = String(item.conversation_id || item.id || `wa-shadow-${idx + 1}`);
+      const rawPhone = item.wa_id || item.phone || item.from || '';
+      const masked = maskWhatsappIdentifier(rawPhone);
+      const pendingDraftCount = Number.isFinite(Number(item.pending_draft_count))
+        ? Number(item.pending_draft_count)
+        : Array.isArray(item.drafts)
+          ? item.drafts.length
+          : 0;
+      return {
+        id,
+        displayLabel: `Conversa ${masked}`,
+        status: String(item.status || 'shadow-read-only'),
+        pendingDraftCount,
+        readOnly: true,
+        outboundSendAllowed: false,
+        humanApprovalRequired: true
+      };
+    });
+    return {
+      source: 'whatsapp-shadow-read-only',
+      readOnly: true,
+      outboundSendAllowed: false,
+      humanApprovalRequired: true,
+      count: conversations.length,
+      conversations
+    };
+  }
+
   return {
     SHADOW_MODE_GATES,
     isOutboundSendAllowed,
     normalizeCatalogSnapshot,
     normalizeGalleryShadowSnapshot,
+    normalizeWhatsappShadowInbox,
     JOB_STATES,
     JOB_STATE_LABELS,
     NEXT_LINEAR_STATE,
