@@ -28,7 +28,7 @@ use tenorio_zorya_backend::public_booking::providers::autentique::AutentiqueAdap
 use tenorio_zorya_backend::public_booking::providers::infinitepay::InfinitePayAdapter;
 use tenorio_zorya_backend::public_booking::redaction::{BookingLogger, StderrBookingLogSink};
 use tenorio_zorya_backend::public_booking::service::PublicBookingService;
-use tenorio_zorya_backend::routes::{build_router, AppState};
+use tenorio_zorya_backend::routes::AppState;
 use tenorio_zorya_backend::store::postgres::PgGalleryStore;
 use tenorio_zorya_backend::study::postgres::PgStudyStore;
 
