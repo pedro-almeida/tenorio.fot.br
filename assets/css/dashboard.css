@@ -1055,6 +1055,33 @@
   }
 }
 
+/* Logged-out cleanup: hide authenticated sidebar / bottom nav when workspace is hidden */
+body:has(#dashboard-workspace[hidden]) .v4-sidebar {
+  display: none;
+}
+
+body:has(#dashboard-workspace[hidden]) .v4-app-shell {
+  grid-template-columns: 1fr;
+  padding-bottom: 0;
+}
+
+/* Social draft caption textarea on 8px grid */
+.studio-surface .panel-write-form textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--studio-line-strong, #161514);
+  background-color: var(--studio-surface, #ffffff);
+  color: var(--studio-ink, #161514);
+  font-size: 0.92rem;
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .v4-nav-link,
   .overview-card,
