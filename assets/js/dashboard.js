@@ -3020,7 +3020,7 @@
           }
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
-            const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const csrfToken = (doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '').trim() || 'same-origin';
             await client.upsertVaultSecret(
               buildVaultWritePayload(def.integration, def.fieldName, secretValue),
               csrfToken
@@ -3051,7 +3051,7 @@
                   input.value = '';
                   try {
                     const client = typeof getClient === 'function' ? getClient() : apiClient;
-                    const csrfToken = doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    const csrfToken = (doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '').trim() || 'same-origin';
                     await client.deleteVaultSecret(def.integration, def.fieldName, csrfToken);
                     updateBadgeStatus(def.integration, def.fieldName, 'MISSING');
                     showVaultSuccess(`${def.label} (${def.fieldName}) removido do cofre.`);
