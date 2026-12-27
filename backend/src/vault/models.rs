@@ -37,6 +37,8 @@ pub struct VaultStatusResponse {
     pub owner_only: bool,
     pub tailnet_only: bool,
     pub gates_off: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub csrf_token: Option<String>,
     pub entries: Vec<VaultStatusEntry>,
 }
 

@@ -2932,10 +2932,15 @@
         badge.classList.toggle('is-missing', !isConfigured);
       };
 
+      let vaultCsrfToken = '';
+
       const refreshVaultStatuses = async () => {
         try {
           const client = typeof getClient === 'function' ? getClient() : apiClient;
           const payload = await client.listVaultStatus();
+          if (payload && typeof payload.csrf_token === 'string' && payload.csrf_token.trim()) {
+            vaultCsrfToken = payload.csrf_token.trim();
+          }
           const entries = Array.isArray(payload?.entries) ? payload.entries : [];
           entries.forEach((raw) => {
             const item = maskVaultStatus(raw);
@@ -2944,6 +2949,14 @@
         } catch (_err) {
           // Honest initial FALTANDO state remains when backend is detached/unauthenticated.
         }
+      };
+
+      const resolveVaultCsrfToken = async () => {
+        const meta = (doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '').trim();
+        if (meta) return meta;
+        if (vaultCsrfToken) return vaultCsrfToken;
+        await refreshVaultStatuses();
+        return vaultCsrfToken;
       };
 
       const createVaultFieldCard = (def) => {
@@ -3020,7 +3033,11 @@
           }
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
-            const csrfToken = (doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '').trim() || 'same-origin';
+            const csrfToken = await resolveVaultCsrfToken();
+            if (!csrfToken) {
+              showVaultError('Não foi possível obter o token CSRF da sessão. Recarregue o painel.');
+              return;
+            }
             await client.upsertVaultSecret(
               buildVaultWritePayload(def.integration, def.fieldName, secretValue),
               csrfToken
@@ -3051,7 +3068,11 @@
                   input.value = '';
                   try {
                     const client = typeof getClient === 'function' ? getClient() : apiClient;
-                    const csrfToken = (doc.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '').trim() || 'same-origin';
+                    const csrfToken = await resolveVaultCsrfToken();
+                    if (!csrfToken) {
+                      showVaultError('Não foi possível obter o token CSRF da sessão. Recarregue o painel.');
+                      return;
+                    }
                     await client.deleteVaultSecret(def.integration, def.fieldName, csrfToken);
                     updateBadgeStatus(def.integration, def.fieldName, 'MISSING');
                     showVaultSuccess(`${def.label} (${def.fieldName}) removido do cofre.`);
