@@ -966,6 +966,12 @@
     border-top: 1px solid var(--studio-line-strong, #161514);
     overflow-x: auto;
     overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .v4-sidebar::-webkit-scrollbar {
+    display: none;
   }
 
   .v4-sidebar-brand,
@@ -982,11 +988,11 @@
   .v4-nav-link {
     flex: 1 0 auto;
     justify-content: center;
-    min-height: 56px;
-    padding: 8px 12px;
+    min-height: 52px;
+    padding: 8px 8px;
     border-left: 0;
     border-top: 3px solid transparent;
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     white-space: nowrap;
   }
 
