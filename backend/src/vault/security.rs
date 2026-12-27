@@ -181,17 +181,18 @@ pub fn open_envelope(
 ) -> Result<Vec<u8>, ApiError> {
     let kek_key = make_key(kek_bytes)?;
     let mut wrapped = envelope.wrapped_dek.clone();
-    let opened_dek = kek_key
-        .open_in_place(
-            Nonce::assume_unique_for_key(envelope.dek_nonce),
-            Aad::from(envelope.aad.as_bytes()),
-            &mut wrapped,
-        )
-        .map_err(|_| {
+    let opened_dek = match kek_key.open_in_place(
+        Nonce::assume_unique_for_key(envelope.dek_nonce),
+        Aad::from(envelope.aad.as_bytes()),
+        &mut wrapped,
+    ) {
+        Ok(opened) => opened,
+        Err(_) => {
             kek_bytes.zeroize();
             wrapped.zeroize();
-            ApiError::Internal("vault DEK unwrap failed".to_string())
-        })?;
+            return Err(ApiError::Internal("vault DEK unwrap failed".to_string()));
+        }
+    };
 
     if opened_dek.len() != KEY_LEN {
         kek_bytes.zeroize();
@@ -210,17 +211,17 @@ pub fn open_envelope(
     dek.zeroize();
 
     let mut buf = envelope.ciphertext.clone();
-    let opened_len = dek_key
-        .open_in_place(
-            Nonce::assume_unique_for_key(envelope.value_nonce),
-            Aad::from(envelope.aad.as_bytes()),
-            &mut buf,
-        )
-        .map_err(|_| {
+    let opened_len = match dek_key.open_in_place(
+        Nonce::assume_unique_for_key(envelope.value_nonce),
+        Aad::from(envelope.aad.as_bytes()),
+        &mut buf,
+    ) {
+        Ok(opened) => opened.len(),
+        Err(_) => {
             buf.zeroize();
-            ApiError::Internal("vault AEAD open failed".to_string())
-        })?
-        .len();
+            return Err(ApiError::Internal("vault AEAD open failed".to_string()));
+        }
+    };
     buf.truncate(opened_len);
     Ok(buf)
 }
