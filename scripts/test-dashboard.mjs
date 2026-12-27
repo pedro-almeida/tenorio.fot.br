@@ -1244,6 +1244,106 @@ assert.ok(dashboardJs.includes('social-draft-form'), 'dashboard.js must wire #so
 assert.ok(dashboardJs.includes('MANUAL_ASSISTED_QUEUE'), 'dashboard.js must enforce MANUAL_ASSISTED_QUEUE');
 assert.ok(!/autoPublish\s*:\s*true/.test(stripJsComments(dashboardJs)), 'dashboard.js must never enable autoPublish');
 
+// 13. Front 1: Read-only shadow mode gates & zero outbound send verification (synthetic fixtures)
+const {
+  SHADOW_MODE_GATES,
+  isOutboundSendAllowed,
+  normalizeCatalogSnapshot,
+  normalizeGalleryShadowSnapshot
+} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+
+assert.strictEqual(SHADOW_MODE_GATES.enabled, true, 'shadow mode must be enabled');
+assert.strictEqual(SHADOW_MODE_GATES.readOnly, true, 'shadow mode must be read-only');
+assert.strictEqual(SHADOW_MODE_GATES.humanApprovalRequired, true, 'human approval must stay mandatory');
+assert.strictEqual(SHADOW_MODE_GATES.outboundSendEnabled, false, 'outboundSendEnabled must stay OFF');
+assert.strictEqual(SHADOW_MODE_GATES.whatsappSendEnabled, false, 'whatsappSendEnabled must stay OFF');
+assert.strictEqual(SHADOW_MODE_GATES.chargeSendEnabled, false, 'chargeSendEnabled must stay OFF');
+assert.strictEqual(SHADOW_MODE_GATES.socialPublishEnabled, false, 'socialPublishEnabled must stay OFF');
+assert.strictEqual(isOutboundSendAllowed(SHADOW_MODE_GATES), false, 'shadow mode must block all outbound sends');
+
+const syntheticCatalog = normalizeCatalogSnapshot({
+  items: [
+    { id: 'pkg-syn-1', title: 'Ensaio Sintético', category: 'ensaio', pix_cents: 50000, card_cents: 55000, active: true }
+  ]
+});
+assert.strictEqual(syntheticCatalog.readOnly, true);
+assert.strictEqual(syntheticCatalog.outboundSendAllowed, false);
+assert.strictEqual(syntheticCatalog.count, 1);
+assert.strictEqual(syntheticCatalog.items[0].id, 'pkg-syn-1');
+
+const syntheticGallery = normalizeGalleryShadowSnapshot({
+  gallery: { gallery_id: 'gal-syn-01', title: 'Galeria Sintética', status: 'review' },
+  media: [{ id: 'm1' }, { id: 'm2' }],
+  downloads: [{ id: 'd1' }],
+  print_releases: [],
+  publication_approvals: [{ id: 'pa1' }]
+});
+assert.strictEqual(syntheticGallery.readOnly, true);
+assert.strictEqual(syntheticGallery.outboundSendAllowed, false);
+assert.strictEqual(syntheticGallery.galleryId, 'gal-syn-01');
+assert.strictEqual(syntheticGallery.mediaCount, 2);
+assert.strictEqual(syntheticGallery.downloadsCount, 1);
+assert.strictEqual(syntheticGallery.printReleasesCount, 0);
+assert.strictEqual(syntheticGallery.publicationApprovalsCount, 1);
+
+for (const shadowId of [
+  'btn-refresh-catalog',
+  'catalog-shadow-status',
+  'catalog-shadow-loading',
+  'catalog-shadow-error',
+  'catalog-shadow-empty',
+  'catalog-shadow-list',
+  'gallery-shadow-id-input',
+  'btn-load-gallery-shadow',
+  'gallery-shadow-loading',
+  'gallery-shadow-error',
+  'gallery-shadow-empty',
+  'gallery-shadow-summary'
+]) {
+  assert.ok(dashboardHtml.includes(`id="${shadowId}"`), `painel.html must define #${shadowId}`);
+}
+
+assert.ok(dashboardJs.includes("getElementById('btn-refresh-catalog')"), 'dashboard.js must wire #btn-refresh-catalog click handler');
+assert.ok(dashboardJs.includes("getElementById('btn-load-gallery-shadow')"), 'dashboard.js must wire #btn-load-gallery-shadow click handler');
+
+// Verify all Front 1 read-only loaders (catalog, galleries, jobs, bookings) are strictly GET and never hit outbound send routes
+const recordedShadowCalls = [];
+const originalFetch = global.fetch;
+global.fetch = async (url, init = {}) => {
+  recordedShadowCalls.push({ url: String(url), method: String(init.method || 'GET').toUpperCase() });
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => 'application/json' },
+    text: async () => '{}'
+  };
+};
+try {
+  const shadowClient = createDashboardApiClient('http://127.0.0.1:8080');
+  await shadowClient.getPublicCatalog();
+  await shadowClient.listCatalogAudit();
+  await shadowClient.getGallery('gal-syn-01');
+  await shadowClient.listGalleryMedia('gal-syn-01');
+  await shadowClient.listGalleryDownloads('gal-syn-01');
+  await shadowClient.listGalleryPrintReleases('gal-syn-01');
+  await shadowClient.listGalleryPublicationApprovals('gal-syn-01');
+  await shadowClient.listJobs({});
+  await shadowClient.listResources();
+  await shadowClient.listReservations({});
+} finally {
+  global.fetch = originalFetch;
+}
+assert.strictEqual(recordedShadowCalls.length, 10, 'expected 10 read-only shadow GET calls');
+for (const call of recordedShadowCalls) {
+  assert.strictEqual(call.method, 'GET', `shadow call must be GET, got ${call.method} for ${call.url}`);
+  assert.ok(!/whatsapp\/outbox\/process|postpone\/draft|payment/i.test(call.url), `shadow mode must never call outbound endpoint: ${call.url}`);
+}
+
+const syntheticDraft = createPostponeFallbackDraft({ account: '@tenorio.fot.br', autoPublish: true });
+assert.strictEqual(syntheticDraft.autoPublish, false, 'social draft must never enable autoPublish');
+assert.strictEqual(syntheticDraft.publishMode, 'MANUAL_ASSISTED_QUEUE', 'social draft must stay in manual assisted queue');
+
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, and friendly error handling verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, friendly error handling, and Front 1 read-only shadow mode (zero outbound sends) verified.'
 );
+

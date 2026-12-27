@@ -841,6 +841,33 @@
       },
       getMonthlyFinanceReport(month) {
         return requestJson(`/api/v1/finance/reports/monthly${buildQueryString({ month })}`, { method: 'GET' });
+      },
+      // Front 1: Read-only shadow endpoints (zero outbound send/write calls).
+      getPublicCatalog() {
+        return requestJson('/api/publico/catalogo', { method: 'GET' });
+      },
+      listCatalogAudit() {
+        return requestJson('/api/v1/catalogo/auditoria', { method: 'GET' });
+      },
+      getGallery(galleryId) {
+        const encoded = encodeURIComponent(String(galleryId || '').trim());
+        return requestJson(`/api/v1/galleries/${encoded}`, { method: 'GET' });
+      },
+      listGalleryMedia(galleryId) {
+        const encoded = encodeURIComponent(String(galleryId || '').trim());
+        return requestJson(`/api/v1/galleries/${encoded}/media`, { method: 'GET' });
+      },
+      listGalleryDownloads(galleryId) {
+        const encoded = encodeURIComponent(String(galleryId || '').trim());
+        return requestJson(`/api/v1/galleries/${encoded}/downloads`, { method: 'GET' });
+      },
+      listGalleryPrintReleases(galleryId) {
+        const encoded = encodeURIComponent(String(galleryId || '').trim());
+        return requestJson(`/api/v1/galleries/${encoded}/print-releases`, { method: 'GET' });
+      },
+      listGalleryPublicationApprovals(galleryId) {
+        const encoded = encodeURIComponent(String(galleryId || '').trim());
+        return requestJson(`/api/v1/galleries/${encoded}/publication-approvals`, { method: 'GET' });
       }
     };
   }
@@ -2578,6 +2605,135 @@
         showSocialStatus('Rascunho adicionado à fila manual assistida (sem envio automático).');
       });
     }
+
+    // Front 1: Read-only shadow loaders for catalog and galleries (zero outbound send/write calls).
+    const btnRefreshCatalog = doc.getElementById('btn-refresh-catalog');
+    if (btnRefreshCatalog) {
+      const catStatus = doc.getElementById('catalog-shadow-status');
+      const catLoading = doc.getElementById('catalog-shadow-loading');
+      const catError = doc.getElementById('catalog-shadow-error');
+      const catErrorText = doc.getElementById('catalog-shadow-error-text');
+      const catEmpty = doc.getElementById('catalog-shadow-empty');
+      const catList = doc.getElementById('catalog-shadow-list');
+
+      btnRefreshCatalog.addEventListener('click', async () => {
+        if (catLoading) catLoading.hidden = false;
+        if (catError) catError.hidden = true;
+        if (catEmpty) catEmpty.hidden = true;
+        if (catList) catList.hidden = true;
+        try {
+          const client = typeof getClient === 'function' ? getClient() : apiClient;
+          const payload = await client.getPublicCatalog();
+          const snapshot = normalizeCatalogSnapshot(payload);
+          if (catList) {
+            catList.textContent = '';
+            snapshot.items.forEach((item) => {
+              const card = doc.createElement('article');
+              card.className = 'panel-card';
+              const title = doc.createElement('h3');
+              title.textContent = item.title;
+              const meta = doc.createElement('p');
+              meta.className = 'panel-meta';
+              meta.textContent = `${item.category} · ${item.active ? 'ativo' : 'inativo'} · somente leitura`;
+              card.appendChild(title);
+              card.appendChild(meta);
+              if (item.pixCents !== null || item.cardCents !== null) {
+                const price = doc.createElement('p');
+                const pixTxt = item.pixCents !== null ? formatCentsBrl(item.pixCents) : '—';
+                const cardTxt = item.cardCents !== null ? formatCentsBrl(item.cardCents) : '—';
+                price.textContent = `Pix: ${pixTxt} · Cartão: ${cardTxt}`;
+                card.appendChild(price);
+              }
+              catList.appendChild(card);
+            });
+            catList.hidden = snapshot.items.length === 0;
+          }
+          if (catEmpty) catEmpty.hidden = snapshot.items.length > 0;
+          if (catStatus) {
+            catStatus.textContent = `Modo sombra (somente leitura): ${snapshot.count} item(ns) carregado(s). Portões de envio desligados.`;
+          }
+        } catch (err) {
+          if (catErrorText) catErrorText.textContent = formatFriendlyErrorPtBr(err);
+          if (catError) catError.hidden = false;
+        } finally {
+          if (catLoading) catLoading.hidden = true;
+        }
+      });
+    }
+
+    const btnLoadGalleryShadow = doc.getElementById('btn-load-gallery-shadow');
+    if (btnLoadGalleryShadow) {
+      const galInput = doc.getElementById('gallery-shadow-id-input');
+      const galStatus = doc.getElementById('gallery-shadow-status');
+      const galLoading = doc.getElementById('gallery-shadow-loading');
+      const galError = doc.getElementById('gallery-shadow-error');
+      const galErrorText = doc.getElementById('gallery-shadow-error-text');
+      const galEmpty = doc.getElementById('gallery-shadow-empty');
+      const galSummary = doc.getElementById('gallery-shadow-summary');
+
+      btnLoadGalleryShadow.addEventListener('click', async () => {
+        const galleryId = galInput ? galInput.value.trim() : '';
+        if (!galleryId) {
+          if (galErrorText) galErrorText.textContent = 'Informe o ID da galeria para consulta em modo sombra.';
+          if (galError) galError.hidden = false;
+          if (galEmpty) galEmpty.hidden = true;
+          if (galSummary) galSummary.hidden = true;
+          return;
+        }
+        if (galLoading) galLoading.hidden = false;
+        if (galError) galError.hidden = true;
+        if (galEmpty) galEmpty.hidden = true;
+        if (galSummary) galSummary.hidden = true;
+        try {
+          const client = typeof getClient === 'function' ? getClient() : apiClient;
+          const [galRes, mediaRes, dlRes, prRes, paRes] = await Promise.allSettled([
+            client.getGallery(galleryId),
+            client.listGalleryMedia(galleryId),
+            client.listGalleryDownloads(galleryId),
+            client.listGalleryPrintReleases(galleryId),
+            client.listGalleryPublicationApprovals(galleryId)
+          ]);
+          if (galRes.status !== 'fulfilled') {
+            throw galRes.reason;
+          }
+          const toList = (res) => {
+            if (res.status !== 'fulfilled' || !res.value) return [];
+            if (Array.isArray(res.value)) return res.value;
+            if (Array.isArray(res.value.items)) return res.value.items;
+            return [];
+          };
+          const snapshot = normalizeGalleryShadowSnapshot({
+            gallery: galRes.value,
+            media: toList(mediaRes),
+            downloads: toList(dlRes),
+            printReleases: toList(prRes),
+            publicationApprovals: toList(paRes)
+          });
+          if (galSummary) {
+            galSummary.textContent = '';
+            const card = doc.createElement('article');
+            card.className = 'panel-card';
+            const title = doc.createElement('h3');
+            title.textContent = `${snapshot.title} (${snapshot.galleryId})`;
+            const counts = doc.createElement('p');
+            counts.className = 'panel-meta';
+            counts.textContent = `Status: ${snapshot.status} · Mídias: ${snapshot.mediaCount} · Downloads: ${snapshot.downloadsCount} · Impressão: ${snapshot.printReleasesCount} · Aprovações: ${snapshot.publicationApprovalsCount}`;
+            card.appendChild(title);
+            card.appendChild(counts);
+            galSummary.appendChild(card);
+            galSummary.hidden = false;
+          }
+          if (galStatus) {
+            galStatus.textContent = `Modo sombra (somente leitura): galeria ${snapshot.galleryId} consultada. Portões de envio desligados.`;
+          }
+        } catch (err) {
+          if (galErrorText) galErrorText.textContent = formatFriendlyErrorPtBr(err);
+          if (galError) galError.hidden = false;
+        } finally {
+          if (galLoading) galLoading.hidden = true;
+        }
+      });
+    }
   }
 
   /*
@@ -2745,7 +2901,92 @@
     return 'Não foi possível concluir a operação agora. Tente novamente em instantes.';
   }
 
+  // Front 1: Read-only shadow mode gates — all outbound sends and writes stay OFF.
+  const SHADOW_MODE_GATES = Object.freeze({
+    enabled: true,
+    readOnly: true,
+    outboundSendEnabled: false,
+    whatsappSendEnabled: false,
+    chargeSendEnabled: false,
+    socialPublishEnabled: false,
+    humanApprovalRequired: true
+  });
+
+  function isOutboundSendAllowed(gates) {
+    const g = gates && typeof gates === 'object' ? gates : SHADOW_MODE_GATES;
+    if (g.readOnly !== false) return false;
+    if (g.humanApprovalRequired !== false) return false;
+    return Boolean(
+      g.outboundSendEnabled === true ||
+      g.whatsappSendEnabled === true ||
+      g.chargeSendEnabled === true ||
+      g.socialPublishEnabled === true
+    );
+  }
+
+  function normalizeCatalogSnapshot(payload) {
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const rawItems = Array.isArray(data.items)
+      ? data.items
+      : Array.isArray(data.itens)
+        ? data.itens
+        : Array.isArray(data.packages)
+          ? data.packages
+          : [];
+    const items = rawItems.map((item, idx) => {
+      const row = item && typeof item === 'object' ? item : {};
+      return {
+        id: String(row.id || row.slug || `item-${idx + 1}`),
+        title: String(row.title || row.titulo || row.name || row.nome || 'Sem título'),
+        category: String(row.category || row.categoria || 'catalogo'),
+        pixCents: Number.isFinite(Number(row.pix_cents)) ? Number(row.pix_cents) : null,
+        cardCents: Number.isFinite(Number(row.card_cents)) ? Number(row.card_cents) : null,
+        active: row.active !== false && row.ativo !== false
+      };
+    });
+    return {
+      source: 'shadow-read-only',
+      readOnly: true,
+      outboundSendAllowed: false,
+      count: items.length,
+      items
+    };
+  }
+
+  function normalizeGalleryShadowSnapshot(payload) {
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const gallery = data.gallery && typeof data.gallery === 'object' ? data.gallery : data;
+    const media = Array.isArray(data.media) ? data.media : [];
+    const downloads = Array.isArray(data.downloads) ? data.downloads : [];
+    const printReleases = Array.isArray(data.printReleases)
+      ? data.printReleases
+      : Array.isArray(data.print_releases)
+        ? data.print_releases
+        : [];
+    const publicationApprovals = Array.isArray(data.publicationApprovals)
+      ? data.publicationApprovals
+      : Array.isArray(data.publication_approvals)
+        ? data.publication_approvals
+        : [];
+    return {
+      source: 'shadow-read-only',
+      readOnly: true,
+      outboundSendAllowed: false,
+      galleryId: String(gallery.gallery_id || gallery.id || ''),
+      title: String(gallery.title || gallery.titulo || 'Galeria sem título'),
+      status: String(gallery.status || 'shadow'),
+      mediaCount: media.length,
+      downloadsCount: downloads.length,
+      printReleasesCount: printReleases.length,
+      publicationApprovalsCount: publicationApprovals.length
+    };
+  }
+
   return {
+    SHADOW_MODE_GATES,
+    isOutboundSendAllowed,
+    normalizeCatalogSnapshot,
+    normalizeGalleryShadowSnapshot,
     JOB_STATES,
     JOB_STATE_LABELS,
     NEXT_LINEAR_STATE,

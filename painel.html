@@ -558,16 +558,27 @@
       <div class="container">
         <div class="panel-toolbar">
           <div>
-            <p class="kicker">Pacotes e valores</p>
+            <p class="kicker">Pacotes e valores · Modo sombra (somente leitura)</p>
             <h2 id="catalogo-titulo">Catálogo e preços</h2>
-            <p class="panel-meta">
-              Consulta pública em <code>/api/publico/catalogo</code>. Alterações de itens, perfil e auditoria são exclusivas do proprietário.
+            <p class="panel-meta" id="catalog-shadow-status">
+              Consulta pública em <code>/api/publico/catalogo</code>. Todos os portões de envio/escrita permanecem desligados.
             </p>
           </div>
           <div class="panel-controls">
+            <button class="btn" id="btn-refresh-catalog" type="button">Atualizar catálogo (sombra)</button>
             <a class="btn" href="index.html#pacotes">Ver pacotes no site</a>
           </div>
         </div>
+        <div class="state-box state-loading" id="catalog-shadow-loading" role="status" aria-live="polite" hidden>
+          <p>Carregando catálogo em modo sombra…</p>
+        </div>
+        <div class="state-box state-error" id="catalog-shadow-error" role="alert" aria-live="assertive" hidden>
+          <p id="catalog-shadow-error-text">Não foi possível consultar o catálogo em modo sombra.</p>
+        </div>
+        <div class="state-box state-empty" id="catalog-shadow-empty" aria-live="polite">
+          <p>Nenhum snapshot de catálogo carregado. Clique em &ldquo;Atualizar catálogo (sombra)&rdquo; para consultar.</p>
+        </div>
+        <div class="panel-card-grid" id="catalog-shadow-list" hidden></div>
       </div>
     </section>
 
@@ -575,16 +586,29 @@
       <div class="container">
         <div class="panel-toolbar">
           <div>
-            <p class="kicker">Seleção de fotos</p>
+            <p class="kicker">Seleção de fotos · Modo sombra (somente leitura)</p>
             <h2 id="galerias-titulo">Galerias</h2>
-            <p class="panel-meta">
-              Acesso do cliente protegido por token individual com validade definida e opção de revogação.
+            <p class="panel-meta" id="gallery-shadow-status">
+              Acesso do cliente protegido por token individual. Consulta somente leitura via <code>/api/v1/galleries/{gallery_id}</code>.
             </p>
           </div>
           <div class="panel-controls">
+            <label for="gallery-shadow-id-input" class="sr-only">ID da galeria</label>
+            <input id="gallery-shadow-id-input" type="text" placeholder="ID da galeria" autocomplete="off">
+            <button class="btn" id="btn-load-gallery-shadow" type="button">Consultar galeria (sombra)</button>
             <a class="btn" href="galeria.html">Abrir galeria de seleção</a>
           </div>
         </div>
+        <div class="state-box state-loading" id="gallery-shadow-loading" role="status" aria-live="polite" hidden>
+          <p>Carregando dados da galeria em modo sombra…</p>
+        </div>
+        <div class="state-box state-error" id="gallery-shadow-error" role="alert" aria-live="assertive" hidden>
+          <p id="gallery-shadow-error-text">Não foi possível consultar a galeria em modo sombra.</p>
+        </div>
+        <div class="state-box state-empty" id="gallery-shadow-empty" aria-live="polite">
+          <p>Informe um ID de galeria para visualizar metadados e contagens em modo sombra (somente leitura).</p>
+        </div>
+        <div class="panel-card-grid" id="gallery-shadow-summary" hidden></div>
       </div>
     </section>
 
