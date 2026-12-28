@@ -7,6 +7,7 @@
 @llm-security: Enforces CSRF header on mutations (owner session / tailnet, no step-up on vault routes), seals secrets with ring AES-256-GCM envelope encryption, zeroizes plaintext, and fails closed with 503 if VaultStore is absent.
 */
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -39,22 +40,28 @@ use crate::vault::store::VaultStore;
 pub const INFINITEPAY_TEST_LINK_ENABLED_ENV: &str = "INFINITEPAY_TEST_LINK_ENABLED";
 pub const INFINITEPAY_TEST_LINK_AMOUNT_CENTS: i64 = 100;
 pub const INFINITEPAY_TEST_LINK_DESCRIPTION: &str = "Teste Tenório Fotografias";
-pub const INFINITEPAY_TEST_LINK_COOLDOWN_SECS: u64 = 10;
+pub const INFINITEPAY_TEST_LINK_COOLDOWN_SECS: u64 = 60;
+const INFINITEPAY_TEST_LINK_COOLDOWN_MAX_ENTRIES: usize = 256;
 
-/// Simple in-memory cooldown guard to prevent duplicate R$1.00 test-link spam.
+/// Simple in-memory per-owner cooldown guard with TTL pruning and cap to prevent unbounded growth.
 #[derive(Clone, Default)]
-pub struct TestLinkCooldown(Arc<Mutex<Option<Instant>>>);
+pub struct TestLinkCooldown(Arc<Mutex<HashMap<Uuid, Instant>>>);
 
 impl TestLinkCooldown {
-    fn check_and_mark(&self) -> bool {
+    fn check_and_mark(&self, actor_id: Uuid) -> bool {
         let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
-        if let Some(last) = *guard {
-            if now.duration_since(last) < Duration::from_secs(INFINITEPAY_TEST_LINK_COOLDOWN_SECS) {
-                return false;
+        let ttl = Duration::from_secs(INFINITEPAY_TEST_LINK_COOLDOWN_SECS);
+        guard.retain(|_, last| now.duration_since(*last) < ttl);
+        if guard.contains_key(&actor_id) {
+            return false;
+        }
+        if guard.len() >= INFINITEPAY_TEST_LINK_COOLDOWN_MAX_ENTRIES {
+            if let Some(oldest_key) = guard.iter().min_by_key(|(_, ts)| *ts).map(|(k, _)| *k) {
+                guard.remove(&oldest_key);
             }
         }
-        *guard = Some(now);
+        guard.insert(actor_id, now);
         true
     }
 }
@@ -334,7 +341,7 @@ pub async fn create_infinitepay_test_link(
         })?;
     }
 
-    if !cooldown.check_and_mark() {
+    if !cooldown.check_and_mark(auth.user.user_id) {
         return Err(ApiError::TooManyRequests(
             "please wait before creating another test link".to_string(),
         ));

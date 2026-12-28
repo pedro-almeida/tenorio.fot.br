@@ -395,3 +395,65 @@ async fn creates_fixed_r1_test_link_with_strict_response_and_cooldown() {
     std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
     std::env::remove_var("VAULT_KEK_V1");
 }
+
+#[tokio::test]
+async fn missing_or_empty_handle_returns_generic_error_without_leak() {
+    let _guard = env_lock().lock().await;
+    let (kek_hex, _env) = sealed_handle_envelope("unused");
+    std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
+    std::env::set_var("VAULT_KEK_V1", &kek_hex);
+    std::env::set_var(INFINITEPAY_TEST_LINK_ENABLED_ENV, "true");
+    std::env::set_var("INFINITEPAY_HANDLE", "   ");
+    std::env::remove_var("INFINITEPAY_API_KEY");
+
+    let empty_vault = Arc::new(MockVaultStore::new(None));
+    let provider: Option<Arc<dyn PaymentProvider>> =
+        Some(Arc::new(MockPaymentProvider::new(false)));
+    let owner = make_session(Role::Owner);
+
+    let err = create_infinitepay_test_link(
+        Extension(Some(empty_vault.clone())),
+        Extension(TestLinkCooldown::default()),
+        Extension(provider.clone()),
+        Extension(owner.clone()),
+        csrf_headers(owner.session_id),
+        Bytes::new(),
+    )
+    .await
+    .unwrap_err();
+
+    match err {
+        ApiError::ServiceUnavailable(msg) => {
+            assert_eq!(msg, "InfinitePay handle is not configured");
+        }
+        other => panic!("expected ServiceUnavailable, got {other:?}"),
+    }
+    assert!(empty_vault.audits.lock().unwrap().is_empty());
+
+    // Empty handle stored in Vault also falls back and fails generically when env is unset
+    let (_k, empty_handle_env) = sealed_handle_envelope(" $ ");
+    let whitespace_vault = Arc::new(MockVaultStore::new(Some(empty_handle_env)));
+    std::env::remove_var("INFINITEPAY_HANDLE");
+    let err = create_infinitepay_test_link(
+        Extension(Some(whitespace_vault.clone())),
+        Extension(TestLinkCooldown::default()),
+        Extension(provider),
+        Extension(owner.clone()),
+        csrf_headers(owner.session_id),
+        Bytes::new(),
+    )
+    .await
+    .unwrap_err();
+
+    match err {
+        ApiError::ServiceUnavailable(msg) => {
+            assert_eq!(msg, "InfinitePay handle is not configured");
+        }
+        other => panic!("expected ServiceUnavailable, got {other:?}"),
+    }
+    assert!(whitespace_vault.audits.lock().unwrap().is_empty());
+
+    std::env::remove_var(INFINITEPAY_TEST_LINK_ENABLED_ENV);
+    std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
+    std::env::remove_var("VAULT_KEK_V1");
+}
