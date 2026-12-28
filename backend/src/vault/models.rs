@@ -102,3 +102,17 @@ pub struct VaultAuditEntry {
 pub struct VaultAuditResponse {
     pub entries: Vec<VaultAuditEntry>,
 }
+
+/// Empty request body for the restricted R$1.00 InfinitePay test-link endpoint.
+/// Rejects any client-supplied fields (amount, description, handle, redirect_url, webhook_url, etc.).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InfinitePayTestLinkRequest {}
+
+/// Minimal success response for the restricted R$1.00 InfinitePay test-link endpoint.
+/// Strictly returns only `url` and `id` (never leaks handle, API key, or internal config).
+#[derive(Debug, Clone, Serialize)]
+pub struct InfinitePayTestLinkResponse {
+    pub url: String,
+    pub id: String,
+}
