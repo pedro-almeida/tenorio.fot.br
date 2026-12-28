@@ -191,6 +191,41 @@ for (const rel of trackedFiles) {
   assert.ok(!secretRe.test(content), `potential secret prefix detected in tracked file: ${rel}`);
 }
 
+// 10. InfinitePay R$ 1,00 test-link button & API client contract
+const testLinkCalls = [];
+const prevFetch = global.fetch;
+global.fetch = async (url, init = {}) => {
+  testLinkCalls.push({ url: String(url), method: String(init.method || 'GET').toUpperCase(), headers: init.headers || {}, body: init.body });
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => 'application/json' },
+    text: async () => '{"url":"https://checkout.infinitepay.io/syn-test","id":"test-r1-syn"}'
+  };
+};
+try {
+  const client = createDashboardApiClient('http://127.0.0.1:8080');
+  const res = await client.createInfinitePayTestLink('csrf-syn-testlink');
+  assert.strictEqual(res.url, 'https://checkout.infinitepay.io/syn-test');
+} finally {
+  global.fetch = prevFetch;
+}
+assert.strictEqual(testLinkCalls.length, 1);
+assert.strictEqual(testLinkCalls[0].method, 'POST');
+assert.ok(testLinkCalls[0].url.endsWith('/api/v1/admin/vault/infinitepay/test-link'));
+assert.strictEqual(testLinkCalls[0].headers['X-CSRF-Token'], 'csrf-syn-testlink');
+assert.strictEqual(testLinkCalls[0].body, undefined, 'test-link request must send no client-supplied body');
+
+const dashboardSrc = fs.readFileSync(path.join(repoRoot, 'assets/js/dashboard.js'), 'utf8');
+assert.ok(dashboardSrc.includes("def.integration === 'infinitepay' && def.fieldName === 'api_key'"));
+assert.ok(dashboardSrc.includes('Gerar link de teste (R$ 1,00)'));
+assert.ok(dashboardSrc.includes('link de pagamento real de R$ 1,00 na conta InfinitePay ativa, sem envio automático ao cliente'));
+assert.ok(dashboardSrc.includes('testLinkBtn.disabled = true'));
+assert.ok(dashboardSrc.includes('Aguarde alguns segundos antes de gerar outro link de teste.'));
+assert.ok(dashboardSrc.includes('Link de teste desativado no servidor (portão desligado) ou sem permissão.'));
+assert.ok(dashboardSrc.includes('Copiar link') && dashboardSrc.includes('Abrir link'));
+assert.ok(!dashboardSrc.includes('result.id'), 'UI must never render test-link id/order_nsu');
+
 console.log(
-  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, and tracked git secret scan verified.'
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, InfinitePay R$ 1,00 test-link button flow, separated backup doc, and tracked git secret scan verified.'
 );

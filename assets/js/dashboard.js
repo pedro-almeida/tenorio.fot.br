@@ -908,6 +908,14 @@
       },
       listVaultAudit() {
         return requestJson('/api/v1/admin/vault/audit', { method: 'GET' });
+      },
+      createInfinitePayTestLink(csrfToken) {
+        return requestJson('/api/v1/admin/vault/infinitepay/test-link', {
+          method: 'POST',
+          headers: {
+            'X-CSRF-Token': String(csrfToken || '')
+          }
+        });
       }
     };
   }
@@ -3122,11 +3130,127 @@
         actions.appendChild(saveBtn);
         actions.appendChild(removeBtn);
 
+        let testLinkBox = null;
+        if (def.integration === 'infinitepay' && def.fieldName === 'api_key') {
+          testLinkBox = doc.createElement('div');
+          testLinkBox.className = 'vault-test-link-result';
+          testLinkBox.hidden = true;
+
+          const testLinkUrl = doc.createElement('p');
+          testLinkUrl.className = 'panel-meta';
+          const testLinkActions = doc.createElement('div');
+          testLinkActions.className = 'vault-field-actions';
+
+          const copyBtn = doc.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn';
+          copyBtn.textContent = 'Copiar link';
+
+          const openLink = doc.createElement('a');
+          openLink.className = 'btn btn-primary';
+          openLink.target = '_blank';
+          openLink.rel = 'noopener noreferrer';
+          openLink.textContent = 'Abrir link';
+
+          let currentUrl = '';
+          copyBtn.addEventListener('click', async () => {
+            if (!currentUrl) return;
+            try {
+              if (navigator && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(currentUrl);
+                showVaultSuccess('Link de teste copiado.');
+              } else {
+                showVaultError('Não foi possível copiar automaticamente. Copie o link exibido no card.');
+              }
+            } catch {
+              showVaultError('Não foi possível copiar automaticamente. Copie o link exibido no card.');
+            }
+          });
+
+          testLinkActions.appendChild(copyBtn);
+          testLinkActions.appendChild(openLink);
+          testLinkBox.appendChild(testLinkUrl);
+          testLinkBox.appendChild(testLinkActions);
+
+          const testLinkBtn = doc.createElement('button');
+          testLinkBtn.type = 'button';
+          testLinkBtn.className = 'btn';
+          testLinkBtn.id = 'btn-vault-infinitepay-test-link';
+          testLinkBtn.textContent = 'Gerar link de teste (R$ 1,00)';
+          let inFlight = false;
+
+          const executeTestLink = async () => {
+            if (inFlight) return;
+            inFlight = true;
+            testLinkBtn.disabled = true;
+            testLinkBtn.textContent = 'Gerando link...';
+            try {
+              const client = typeof getClient === 'function' ? getClient() : apiClient;
+              const csrfToken = await resolveVaultCsrfToken();
+              if (!csrfToken) {
+                showVaultError('Não foi possível obter o token CSRF da sessão. Recarregue o painel.');
+                return;
+              }
+              const result = await client.createInfinitePayTestLink(csrfToken);
+              const safeUrl = typeof result?.url === 'string' && result.url.trim().startsWith('https://')
+                ? result.url.trim()
+                : '';
+              if (!safeUrl) {
+                showVaultError('Resposta inválida ao gerar o link de teste.');
+                return;
+              }
+              currentUrl = safeUrl;
+              testLinkUrl.textContent = safeUrl;
+              openLink.setAttribute('href', safeUrl);
+              testLinkBox.hidden = false;
+              showVaultSuccess('Link de teste de R$ 1,00 gerado (sem envio automático ao cliente).');
+            } catch (err) {
+              const status = err && Number(err.status);
+              if (status === 429) {
+                showVaultError('Aguarde alguns segundos antes de gerar outro link de teste.');
+              } else if (status === 403) {
+                showVaultError('Link de teste desativado no servidor (portão desligado) ou sem permissão.');
+              } else {
+                showVaultError('Não foi possível gerar o link de teste no momento. Verifique a configuração do cofre.');
+              }
+            } finally {
+              inFlight = false;
+              testLinkBtn.disabled = false;
+              testLinkBtn.textContent = 'Gerar link de teste (R$ 1,00)';
+            }
+          };
+
+          testLinkBtn.addEventListener('click', () => {
+            if (inFlight) return;
+            openVaultModal({
+              title: 'Gerar link de teste (R$ 1,00)?',
+              bodyText: 'Esta ação cria um link de pagamento real de R$ 1,00 na conta InfinitePay ativa, sem envio automático ao cliente. Deseja continuar?',
+              destructive: true,
+              actions: [
+                { label: 'Cancelar', className: 'btn', onClick: closeVaultModal },
+                {
+                  label: 'Confirmar geração',
+                  className: 'btn btn-primary',
+                  onClick: async () => {
+                    closeVaultModal();
+                    await executeTestLink();
+                  }
+                }
+              ]
+            });
+          });
+
+          actions.appendChild(testLinkBtn);
+        }
+
         card.appendChild(integrationHeading);
         card.appendChild(header);
         card.appendChild(metaRow);
         card.appendChild(input);
         card.appendChild(actions);
+        if (testLinkBox) {
+          card.appendChild(testLinkBox);
+        }
         return card;
       };
 
