@@ -153,7 +153,11 @@ assert.ok(vaultStoreRs.includes('ON CONFLICT (integration, field_name) DO UPDATE
 assert.ok(vaultStoreRs.includes('DELETE FROM integrations_vault_entries'));
 assert.ok(vaultStoreRs.includes('INSERT INTO integrations_vault_audit'));
 assert.ok(vaultStoreRs.includes('FROM integrations_vault_audit'));
-assert.ok(!/SELECT\s+[^;]*(ciphertext|wrapped_dek|dek_nonce|value_nonce)/i.test(vaultStoreRs), 'list_status must never select ciphertext/DEK columns');
+const listStatusBody = vaultStoreRs.slice(
+  vaultStoreRs.indexOf('async fn list_status'),
+  vaultStoreRs.indexOf('async fn get_envelope')
+);
+assert.ok(!/SELECT\s+[^;]*(ciphertext|wrapped_dek|dek_nonce|value_nonce)/i.test(listStatusBody), 'list_status must never select ciphertext/DEK columns');
 assert.ok(vaultRoutesRs.includes('require_store(store)?'));
 assert.ok(vaultRoutesRs.includes('store.list_status()'));
 assert.ok(vaultRoutesRs.includes('.upsert_entry('));

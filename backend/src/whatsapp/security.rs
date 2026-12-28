@@ -193,3 +193,61 @@ pub fn mask_wa_id(wa_id: &str) -> String {
     let suffix = &trimmed[trimmed.len() - 4..];
     format!("***{suffix}")
 }
+
+/// Resolves a webhook secret with Vault-first precedence, falling back to env only when Vault is unset/empty.
+/// Returns `None` when both are missing/blank so callers fail closed.
+pub fn resolve_secret_vault_first(
+    vault_value: Option<String>,
+    env_value: Option<&str>,
+) -> Option<String> {
+    if let Some(v) = vault_value {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    env_value
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_secret_prefers_vault_then_env_then_none() {
+        assert_eq!(
+            resolve_secret_vault_first(Some("vault-tok".to_string()), Some("env-tok")),
+            Some("vault-tok".to_string())
+        );
+        assert_eq!(
+            resolve_secret_vault_first(Some("   ".to_string()), Some("env-tok")),
+            Some("env-tok".to_string())
+        );
+        assert_eq!(
+            resolve_secret_vault_first(None, Some("env-tok")),
+            Some("env-tok".to_string())
+        );
+        assert_eq!(resolve_secret_vault_first(None, None), None);
+        assert_eq!(
+            resolve_secret_vault_first(Some("".to_string()), Some("  ")),
+            None
+        );
+    }
+
+    #[test]
+    fn verify_hub_signature_accepts_match_and_rejects_mismatch() {
+        let body = br#"{"entry":[]}"#;
+        let sig = compute_hub_signature_256("test-app-secret", body);
+        assert!(verify_hub_signature_256("test-app-secret", body, &sig));
+        assert!(!verify_hub_signature_256("wrong-secret", body, &sig));
+        assert!(!verify_hub_signature_256(
+            "test-app-secret",
+            body,
+            "sha256=deadbeef"
+        ));
+        assert!(!verify_hub_signature_256("test-app-secret", body, ""));
+    }
+}
