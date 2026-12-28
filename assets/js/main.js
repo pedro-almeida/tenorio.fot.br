@@ -28,6 +28,7 @@
   var activePhotos = [];
   var activeLightboxIndex = -1;
   var lastLightboxTrigger = null;
+  var activePortfolioCategory = 'todos';
 
   function i18nText(key, fallback) {
     if (window.TENORIO_I18N && typeof window.TENORIO_I18N.t === 'function') {
@@ -39,6 +40,27 @@
     return Object.keys(values).reduce(function (text, name) {
       return text.replace('{' + name + '}', String(values[name]));
     }, i18nText(key, fallback));
+  }
+  function currentLanguage() {
+    return window.TENORIO_I18N && typeof window.TENORIO_I18N.getCurrentLanguage === 'function'
+      ? window.TENORIO_I18N.getCurrentLanguage()
+      : 'pt-BR';
+  }
+  function portfolioPhoto(item) {
+    var dictionary = window.TENORIO_PORTFOLIO_I18N;
+    var language = currentLanguage();
+    return {
+      language: language,
+      dictionary: dictionary && dictionary[language] ? dictionary[language] : null,
+      photo: dictionary && dictionary[language] && dictionary[language].photos[item.id]
+        ? dictionary[language].photos[item.id]
+        : { title: item.title, alt: item.alt }
+    };
+  }
+  function interpolate(text, values) {
+    return Object.keys(values).reduce(function (result, key) {
+      return result.replace('{' + key + '}', String(values[key]));
+    }, text);
   }
   function buildWhatsAppUrl(message) {
     if (!SITE_CONFIG.whatsappNumber) return '';
@@ -65,8 +87,9 @@
     var statusEl = document.getElementById('portfolio-filter-status');
     var consentModule = window.TENORIO_CONSENT;
     if (!grid || !consentModule || typeof consentModule.filterAuthorizedPortfolio !== 'function') return;
+    if (category) activePortfolioCategory = category;
     var totalAuthorized = consentModule.filterAuthorizedPortfolio(consentModule.items, 'todos').length;
-    activePhotos = consentModule.filterAuthorizedPortfolio(consentModule.items, category || 'todos');
+    activePhotos = consentModule.filterAuthorizedPortfolio(consentModule.items, activePortfolioCategory);
     grid.textContent = '';
     if (!activePhotos.length) {
       if (statusEl) statusEl.textContent = formatText('portfolio.filterCount', '{count} of {total} authorized photos', { count: 0, total: totalAuthorized });
@@ -81,21 +104,25 @@
       var figure = document.createElement('figure');
       figure.className = 'portfolio-card';
       figure.setAttribute('data-orientation', item.width > item.height ? 'landscape' : 'portrait');
+      var localized = portfolioPhoto(item);
       var button = document.createElement('button');
       button.className = 'portfolio-trigger';
       button.type = 'button';
       button.setAttribute('data-lightbox-index', String(index));
-      button.setAttribute('aria-label', 'Ampliar foto ' + (item.instagramCode || item.id) + ': ' + item.title);
-      button.setAttribute('lang', 'pt-BR');
+      button.setAttribute('aria-label', interpolate(
+        localized.dictionary ? localized.dictionary.expand : 'Enlarge photo {code}: {title}',
+        { code: item.instagramCode || item.id, title: localized.photo.title }
+      ));
+      button.setAttribute('lang', localized.language);
       var img = document.createElement('img');
-      img.src = item.src; img.alt = ''; img.setAttribute('data-speech-alt', item.alt); img.width = item.width; img.height = item.height;
+      img.src = item.src; img.alt = ''; img.setAttribute('data-speech-alt', localized.photo.alt); img.width = item.width; img.height = item.height;
       img.loading = 'lazy'; img.decoding = 'async';
       button.appendChild(img);
       var caption = document.createElement('figcaption');
       caption.className = 'portfolio-caption';
-      caption.lang = 'pt-BR';
-      caption.textContent = item.title;
-      figure.lang = 'pt-BR';
+      caption.lang = localized.language;
+      caption.textContent = localized.photo.title;
+      figure.lang = localized.language;
       figure.appendChild(button); figure.appendChild(caption); fragment.appendChild(figure);
     });
     grid.appendChild(fragment);
@@ -112,6 +139,14 @@
     var prevBtn = document.getElementById('lightbox-prev');
     var nextBtn = document.getElementById('lightbox-next');
     renderPortfolio('todos');
+    window.addEventListener('languagechange', function () {
+      var triggerIndex = lastLightboxTrigger && lastLightboxTrigger.getAttribute('data-lightbox-index');
+      renderPortfolio(activePortfolioCategory);
+      if (triggerIndex !== null && triggerIndex !== undefined) {
+        lastLightboxTrigger = grid.querySelector('[data-lightbox-index="' + triggerIndex + '"]');
+      }
+      if (activeLightboxIndex >= 0 && dialog.open) showPhotoAt(activeLightboxIndex);
+    });
     filterButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
@@ -125,14 +160,18 @@
       if (!activePhotos.length) return;
       var safeIndex = (index + activePhotos.length) % activePhotos.length;
       var photo = activePhotos[safeIndex];
+      var localized = portfolioPhoto(photo);
       activeLightboxIndex = safeIndex;
-      dialogImg.src = photo.src; dialogImg.alt = photo.alt; dialogImg.width = photo.width; dialogImg.height = photo.height;
-      dialogImg.lang = 'pt-BR';
-      dialogTitle.textContent = photo.title + ' (foto ' + (safeIndex + 1) + ' de ' + activePhotos.length + ')';
-      dialogTitle.lang = 'pt-BR';
+      dialogImg.src = photo.src; dialogImg.alt = localized.photo.alt; dialogImg.width = photo.width; dialogImg.height = photo.height;
+      dialogImg.lang = localized.language;
+      dialogTitle.textContent = localized.photo.title + ' (' + interpolate(
+        localized.dictionary ? localized.dictionary.position : 'Photo {current} of {total}',
+        { current: safeIndex + 1, total: activePhotos.length }
+      ) + ')';
+      dialogTitle.lang = localized.language;
       if (dialogCaption) {
-        dialogCaption.textContent = photo.alt;
-        dialogCaption.lang = 'pt-BR';
+        dialogCaption.textContent = localized.photo.alt;
+        dialogCaption.lang = localized.language;
       }
       if (prevBtn) prevBtn.disabled = activePhotos.length <= 1;
       if (nextBtn) nextBtn.disabled = activePhotos.length <= 1;
