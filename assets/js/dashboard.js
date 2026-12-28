@@ -2823,7 +2823,7 @@
       });
     }
 
-    // Front 4 (V4): Owner-only integrations vault — 11 fixed fields (AGORA / DEPOIS), write-only, no step-up, Svitlo modal.
+    // Front 4 (V4): Owner-only integrations vault — 12 fixed fields (AGORA / DEPOIS), write-only, no step-up, Svitlo modal.
     const VAULT_FIXED_FIELDS = [
       // AGORA — WhatsApp (2x2 grid)
       { group: 'agora', integration: 'whatsapp_meta', integrationTitle: 'WhatsApp', fieldName: 'verify_token', label: 'Token de verificação', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração → Webhook → Token de verificação.' },
@@ -2832,6 +2832,7 @@
       { group: 'agora', integration: 'whatsapp_meta', integrationTitle: 'WhatsApp', fieldName: 'phone_number_id', label: 'ID do número', whereToGet: 'Meta for Developers → App → WhatsApp → Configuração da API → ID do número de telefone.' },
       // DEPOIS — Demais integrações
       { group: 'depois', integration: 'infinitepay', integrationTitle: 'InfinitePay', fieldName: 'handle', label: 'InfinitePay Handle', whereToGet: 'InfinitePay → App ou painel web → Seu identificador público (handle/InfiniteTag).' },
+      { group: 'depois', integration: 'infinitepay', integrationTitle: 'InfinitePay', fieldName: 'api_key', label: 'Chave da API InfinitePay', whereToGet: 'InfinitePay → Painel web / Conta → Integrações → Chaves de API (X-Api-Key). Somente escrita (nunca exibida após salvar).' },
       { group: 'depois', integration: 'autentique', integrationTitle: 'Autentique', fieldName: 'api_token', label: 'Autentique Token', whereToGet: 'Autentique → Configurações → API → Gerar token de acesso.' },
       { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'client_id', label: 'Calendar ID', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → OAuth 2.0 Client ID.' },
       { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'client_secret', label: 'Calendar Segredo', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → Chave secreta do cliente OAuth.' },
@@ -3034,13 +3035,7 @@
         saveBtn.type = 'button';
         saveBtn.className = 'btn btn-primary';
         saveBtn.textContent = 'Salvar';
-        saveBtn.addEventListener('click', async () => {
-          const secretValue = input.value;
-          input.value = '';
-          if (!secretValue || !secretValue.trim()) {
-            showVaultError(`Informe um valor para ${def.label} (${def.fieldName}) antes de salvar.`);
-            return;
-          }
+        const executeSave = async (secretValue) => {
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
             const csrfToken = await resolveVaultCsrfToken();
@@ -3057,6 +3052,35 @@
           } catch (err) {
             showVaultError(formatFriendlyErrorPtBr(err));
           }
+        };
+
+        saveBtn.addEventListener('click', async () => {
+          const secretValue = input.value;
+          input.value = '';
+          if (!secretValue || !secretValue.trim()) {
+            showVaultError(`Informe um valor para ${def.label} (${def.fieldName}) antes de salvar.`);
+            return;
+          }
+          if (badge.textContent === 'CONFIGURADO') {
+            openVaultModal({
+              title: `Substituir ${def.label}?`,
+              bodyText: `Este campo já está CONFIGURADO. Confirmar a substituição gravará o novo valor criptografado de ${def.integration} · ${def.fieldName} e registrará a auditoria sem valores secretos.`,
+              destructive: true,
+              actions: [
+                { label: 'Cancelar', className: 'btn', onClick: closeVaultModal },
+                {
+                  label: 'Confirmar substituição',
+                  className: 'btn btn-primary',
+                  onClick: async () => {
+                    closeVaultModal();
+                    await executeSave(secretValue);
+                  }
+                }
+              ]
+            });
+            return;
+          }
+          await executeSave(secretValue);
         });
 
         const removeBtn = doc.createElement('button');

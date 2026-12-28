@@ -66,13 +66,11 @@ impl InfinitePayAdapter {
 
         let mut payload = serde_json::Map::new();
         // Per official InfinitePay docs: when `X-Api-Key` is omitted, `handle` is mandatory in payload;
-        // when `X-Api-Key` is present, `handle` is optional (and if sent, must match the key's account).
+        // when `X-Api-Key` is present, omit `handle` from `POST /links` (while keeping `handle` in `POST /payment_check`).
         if self.api_key.is_none() {
             if let Some(ref handle) = self.handle {
                 payload.insert("handle".to_string(), Value::String(handle.clone()));
             }
-        } else if let Some(ref handle) = self.handle {
-            payload.insert("handle".to_string(), Value::String(handle.clone()));
         }
 
         payload.insert(
@@ -97,6 +95,14 @@ impl InfinitePayAdapter {
             "webhook_url".to_string(),
             Value::String(req.webhook_url.clone()),
         );
+
+        if self.api_key.is_none()
+            && (req.pix_discount_bps.is_some() || req.assured_installments > 0)
+        {
+            return Err(ProviderError::Misconfigured(
+                "InfinitePay API key (X-Api-Key) is required for advanced link options (discount, guaranteed installments, single payment, expiration)".to_string(),
+            ));
+        }
 
         if self.api_key.is_some() {
             let mut options = serde_json::Map::new();

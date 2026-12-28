@@ -457,3 +457,138 @@ async fn missing_or_empty_handle_returns_generic_error_without_leak() {
     std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
     std::env::remove_var("VAULT_KEK_V1");
 }
+
+#[tokio::test]
+async fn vault_first_api_key_resolver_prefers_vault_and_rejects_empty() {
+    let _guard = env_lock().lock().await;
+    let mut kek = [0x42u8; 32];
+    let kek_hex = hex::encode(kek);
+    let mut plaintext = b"inchk_syn_vault_key_9988".to_vec();
+    let envelope =
+        seal_envelope(&mut kek, 1, "infinitepay", "api_key", &mut plaintext).expect("seal");
+
+    std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
+    std::env::set_var("VAULT_KEK_V1", &kek_hex);
+
+    struct ApiKeyVault(Mutex<Option<VaultEnvelope>>);
+    #[async_trait]
+    impl VaultStore for ApiKeyVault {
+        async fn list_status(&self) -> Result<Vec<VaultStatusEntry>, ApiError> {
+            Ok(vec![])
+        }
+        async fn get_envelope(
+            &self,
+            integration: &str,
+            field_name: &str,
+        ) -> Result<Option<VaultEnvelope>, ApiError> {
+            if integration == "infinitepay" && field_name == "api_key" {
+                return Ok(self.0.lock().unwrap().as_ref().map(|e| VaultEnvelope {
+                    key_version: e.key_version,
+                    wrapped_dek: e.wrapped_dek.clone(),
+                    dek_nonce: e.dek_nonce,
+                    ciphertext: e.ciphertext.clone(),
+                    value_nonce: e.value_nonce,
+                    aad: e.aad.clone(),
+                }));
+            }
+            Ok(None)
+        }
+        async fn upsert_entry(
+            &self,
+            _i: &str,
+            _f: &str,
+            _e: &VaultEnvelope,
+            _l: Option<&str>,
+            _a: &str,
+        ) -> Result<(), ApiError> {
+            Ok(())
+        }
+        async fn delete_entry(&self, _i: &str, _f: &str, _a: &str) -> Result<bool, ApiError> {
+            Ok(false)
+        }
+        async fn list_audit(&self, _limit: i64) -> Result<Vec<VaultAuditEntry>, ApiError> {
+            Ok(vec![])
+        }
+        async fn append_audit(
+            &self,
+            _i: &str,
+            _f: &str,
+            _act: &str,
+            _actor: &str,
+            _kv: Option<i32>,
+            _s: &str,
+        ) -> Result<(), ApiError> {
+            Ok(())
+        }
+    }
+
+    let store: Arc<dyn VaultStore> = Arc::new(ApiKeyVault(Mutex::new(Some(envelope))));
+    let resolved = tenorio_zorya_backend::vault::routes::resolve_infinitepay_api_key_vault_first(
+        &Some(store),
+        Some("inchk_syn_env_fallback"),
+    )
+    .await;
+    assert_eq!(resolved.as_deref(), Some("inchk_syn_vault_key_9988"));
+
+    let empty_store: Arc<dyn VaultStore> = Arc::new(ApiKeyVault(Mutex::new(None)));
+    let fallback = tenorio_zorya_backend::vault::routes::resolve_infinitepay_api_key_vault_first(
+        &Some(empty_store),
+        Some("inchk_syn_env_fallback"),
+    )
+    .await;
+    assert_eq!(fallback.as_deref(), Some("inchk_syn_env_fallback"));
+
+    std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
+    std::env::remove_var("VAULT_KEK_V1");
+}
+
+#[test]
+fn infinitepay_adapter_rejects_advanced_options_without_api_key() {
+    use tenorio_zorya_backend::public_booking::models::PublicBookingConfig;
+    use tenorio_zorya_backend::public_booking::providers::infinitepay::InfinitePayAdapter;
+
+    let cfg = PublicBookingConfig {
+        infinitepay_handle: Some("pedroluisalmeida".to_string()),
+        infinitepay_api_key: None,
+        ..Default::default()
+    };
+
+    let adapter = InfinitePayAdapter::from_config(&cfg).expect("adapter");
+
+    // Basic handle-only payload still works with pedroluisalmeida
+    let basic_req = CheckoutLinkRequest {
+        booking_id: Uuid::new_v4(),
+        order_nsu: "syn-basic-1".to_string(),
+        deposit_amount_cents: 10000,
+        item_description: "Sinal".to_string(),
+        redirect_url: "https://tenorio.fot.br/ok".to_string(),
+        webhook_url: "https://tenorio.fot.br/hook".to_string(),
+        hold_expires_at: Utc::now() + chrono::Duration::hours(1),
+        pix_discount_bps: None,
+        assured_installments: 0,
+        customer_name: String::new(),
+        customer_email: String::new(),
+        customer_phone: String::new(),
+    };
+    let basic_payload = adapter
+        .build_links_payload(&basic_req)
+        .expect("basic handle-only payload should succeed");
+    assert_eq!(basic_payload["handle"], "pedroluisalmeida");
+    assert!(basic_payload.get("options").is_none());
+
+    // pix_discount_bps without API key MUST be explicitly rejected
+    let mut discount_req = basic_req.clone();
+    discount_req.pix_discount_bps = Some(500);
+    let err = adapter
+        .build_links_payload(&discount_req)
+        .expect_err("pix_discount_bps must be rejected without API key");
+    assert!(matches!(err, ProviderError::Misconfigured(_)));
+
+    // assured_installments > 0 without API key MUST be explicitly rejected
+    let mut installments_req = basic_req;
+    installments_req.assured_installments = 3;
+    let err = adapter
+        .build_links_payload(&installments_req)
+        .expect_err("assured_installments must be rejected without API key");
+    assert!(matches!(err, ProviderError::Misconfigured(_)));
+}

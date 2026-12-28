@@ -153,7 +153,11 @@ async fn upsert_vault_entry(
 
     let kek = VaultKekConfig::from_env();
     let (key_version, mut kek_bytes) = kek.load_kek()?;
-    let last4 = compute_last4(&payload.secret_value);
+    let last4 = if integration == "infinitepay" && field_name == "api_key" {
+        None
+    } else {
+        compute_last4(&payload.secret_value)
+    };
     let mut plaintext = payload.secret_value.into_bytes();
     let envelope = seal_envelope(
         &mut kek_bytes,
@@ -308,6 +312,41 @@ pub async fn resolve_infinitepay_handle_vault_first(
     env_fallback.and_then(normalize_handle)
 }
 
+fn normalize_api_key(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with("REPLACE_WITH_") {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Resolves `infinitepay.api_key` Vault-first (decrypted via KEK), falling back to `INFINITEPAY_API_KEY` env only when unset/empty.
+/// Never logs or returns the resolved API key value in errors or responses.
+pub async fn resolve_infinitepay_api_key_vault_first(
+    vault_store: &Option<Arc<dyn VaultStore>>,
+    env_fallback: Option<&str>,
+) -> Option<String> {
+    if let Some(store) = vault_store {
+        if let Ok(Some(envelope)) = store.get_envelope("infinitepay", "api_key").await {
+            if let Ok((_ver, mut kek_bytes)) = VaultKekConfig::from_env().load_kek() {
+                let opened = open_envelope(&mut kek_bytes, &envelope);
+                kek_bytes.zeroize();
+                if let Ok(mut plaintext) = opened {
+                    let normalized = std::str::from_utf8(&plaintext)
+                        .ok()
+                        .and_then(normalize_api_key);
+                    plaintext.zeroize();
+                    if normalized.is_some() {
+                        return normalized;
+                    }
+                }
+            }
+        }
+    }
+    env_fallback.and_then(normalize_api_key)
+}
+
 /// Owner-only, CSRF-protected, gate-controlled endpoint that creates a standalone fixed R$1.00 InfinitePay test link.
 /// Fixed amount (100 cents) and fixed description ("Teste Tenório Fotografias") are enforced server-side.
 /// Client-supplied body fields are strictly rejected. General payment/send/publish gates stay OFF.
@@ -357,12 +396,15 @@ pub async fn create_infinitepay_test_link(
     let mut cfg = PublicBookingConfig::from_env();
     let handle =
         resolve_infinitepay_handle_vault_first(&store, cfg.infinitepay_handle.as_deref()).await;
-    if handle.is_none() && cfg.infinitepay_api_key.is_none() {
+    let api_key =
+        resolve_infinitepay_api_key_vault_first(&store, cfg.infinitepay_api_key.as_deref()).await;
+    if handle.is_none() && api_key.is_none() {
         return Err(ApiError::ServiceUnavailable(
             "InfinitePay handle is not configured".to_string(),
         ));
     }
     cfg.infinitepay_handle = handle;
+    cfg.infinitepay_api_key = api_key;
     // Enable only the local adapter instance for this owner-authorized test link.
     // Global INFINITEPAY_ENABLED and all other gates remain OFF.
     cfg.infinitepay_enabled = true;
