@@ -29,7 +29,9 @@ use crate::public_booking::store::{
 
 const SLOT_ADVISORY_LOCK_KEY: i64 = 0x5445_4e4f_5249_4f09; // "TENORIO\t"
 
-const SELECT_PUBLIC_BOOKING_COLS: &str = r#"
+macro_rules! select_public_booking_cols {
+    () => {
+        r#"
     booking_id, idempotency_key, order_nsu,
     slot_start_at, slot_end_at, slot_city, service_kind, notes, hold_expires_at,
     package_code, catalog_version, treated_photos,
@@ -46,7 +48,9 @@ const SELECT_PUBLIC_BOOKING_COLS: &str = r#"
     infinitepay_receipt_url, payment_verified_at,
     google_calendar_event_id, calendar_sync_status, calendar_synced_at,
     confirmed_at, expired_at, canceled_at, created_at, updated_at
-"#;
+"#
+    };
+}
 
 #[derive(Clone)]
 pub struct PgPublicBookingStore {
@@ -226,9 +230,12 @@ async fn fetch_booking_by_id_tx(
     tx: &mut Transaction<'_, Postgres>,
     booking_id: Uuid,
 ) -> Result<Option<PublicBookingRecord>, ApiError> {
-    let sql =
-        format!("SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE booking_id = $1");
-    let row = sqlx::query(&sql)
+    let sql = concat!(
+        "SELECT ",
+        select_public_booking_cols!(),
+        " FROM public_bookings WHERE booking_id = $1"
+    );
+    let row = sqlx::query(sql)
         .bind(booking_id)
         .fetch_optional(&mut **tx)
         .await?;
@@ -239,10 +246,12 @@ async fn fetch_booking_for_update_by_id(
     tx: &mut Transaction<'_, Postgres>,
     booking_id: Uuid,
 ) -> Result<Option<PublicBookingRecord>, ApiError> {
-    let sql = format!(
-        "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE booking_id = $1 FOR UPDATE"
+    let sql = concat!(
+        "SELECT ",
+        select_public_booking_cols!(),
+        " FROM public_bookings WHERE booking_id = $1 FOR UPDATE"
     );
-    let row = sqlx::query(&sql)
+    let row = sqlx::query(sql)
         .bind(booking_id)
         .fetch_optional(&mut **tx)
         .await?;
@@ -381,7 +390,7 @@ impl PublicBookingStore for PgPublicBookingStore {
             None => (None, None, None, None, None),
         };
 
-        let insert_sql = format!(
+        let insert_sql = concat!(
             r#"
             INSERT INTO public_bookings (
                 booking_id, idempotency_key, order_nsu,
@@ -409,11 +418,11 @@ impl PublicBookingStore for PgPublicBookingStore {
                 $31, $29,
                 $29, $29
             )
-            RETURNING {SELECT_PUBLIC_BOOKING_COLS}
-            "#
+            RETURNING "#,
+            select_public_booking_cols!(),
         );
 
-        let inserted_row = sqlx::query(&insert_sql)
+        let inserted_row = sqlx::query(insert_sql)
             .bind(booking_id)
             .bind(&validated.idempotency_key)
             .bind(&order_nsu)
@@ -474,10 +483,12 @@ impl PublicBookingStore for PgPublicBookingStore {
     }
 
     async fn get_booking(&self, booking_id: Uuid) -> Result<Option<PublicBookingRecord>, ApiError> {
-        let sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE booking_id = $1"
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            " FROM public_bookings WHERE booking_id = $1"
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sql)
             .bind(booking_id)
             .fetch_optional(&self.pool)
             .await?;
@@ -488,10 +499,12 @@ impl PublicBookingStore for PgPublicBookingStore {
         &self,
         order_nsu: &str,
     ) -> Result<Option<PublicBookingRecord>, ApiError> {
-        let sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE order_nsu = $1"
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            " FROM public_bookings WHERE order_nsu = $1"
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sql)
             .bind(order_nsu)
             .fetch_optional(&self.pool)
             .await?;
@@ -752,10 +765,12 @@ impl PublicBookingStore for PgPublicBookingStore {
             });
         }
 
-        let sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE autentique_document_id = $1 FOR UPDATE"
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            " FROM public_bookings WHERE autentique_document_id = $1 FOR UPDATE"
         );
-        let maybe_row = sqlx::query(&sql)
+        let maybe_row = sqlx::query(sql)
             .bind(document_id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -875,10 +890,12 @@ impl PublicBookingStore for PgPublicBookingStore {
             });
         }
 
-        let sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE order_nsu = $1 FOR UPDATE"
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            " FROM public_bookings WHERE order_nsu = $1 FOR UPDATE"
         );
-        let Some(row) = sqlx::query(&sql)
+        let Some(row) = sqlx::query(sql)
             .bind(order_nsu)
             .fetch_optional(&mut *tx)
             .await?
@@ -974,10 +991,12 @@ impl PublicBookingStore for PgPublicBookingStore {
             });
         }
 
-        let sql = format!(
-            "SELECT {SELECT_PUBLIC_BOOKING_COLS} FROM public_bookings WHERE order_nsu = $1 FOR UPDATE"
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            " FROM public_bookings WHERE order_nsu = $1 FOR UPDATE"
         );
-        let Some(row) = sqlx::query(&sql)
+        let Some(row) = sqlx::query(sql)
             .bind(order_nsu)
             .fetch_optional(&mut *tx)
             .await?
@@ -1045,9 +1064,10 @@ impl PublicBookingStore for PgPublicBookingStore {
         now: DateTime<Utc>,
     ) -> Result<ExpirationSweepReport, ApiError> {
         let mut tx = self.pool.begin().await?;
-        let sql = format!(
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
             r#"
-            SELECT {SELECT_PUBLIC_BOOKING_COLS}
             FROM public_bookings
             WHERE booking_status IN ('draft', 'pending_signature', 'awaiting_deposit')
               AND payment_status <> 'paid'
@@ -1058,7 +1078,7 @@ impl PublicBookingStore for PgPublicBookingStore {
             "#
         );
 
-        let rows = sqlx::query(&sql).bind(now).fetch_all(&mut *tx).await?;
+        let rows = sqlx::query(sql).bind(now).fetch_all(&mut *tx).await?;
         let mut expired_ids = Vec::with_capacity(rows.len());
 
         for row in rows {

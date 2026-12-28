@@ -28,13 +28,17 @@ use crate::jobs::store::{
     JobStore,
 };
 
-const JOB_SELECT_COLUMNS: &str = r#"
+macro_rules! job_select_columns {
+    () => {
+        r#"
     job_id, job_code, title, notes, state, priority, due_at, scheduled_at,
     reservation_id, gallery_id, delivery_channel, delivery_status,
     delivery_reference, delivery_updated_at, warranty_status, warranty_days,
     warranty_expires_at, warranty_notes, photographed_at, selection_sent_at,
     client_chose_at, delivered_at, cancelled_at, created_at, updated_at
-"#;
+"#
+    };
+}
 
 #[derive(Clone)]
 pub struct PgJobStore {
@@ -183,7 +187,7 @@ impl JobStore for PgJobStore {
         let job_id = Uuid::new_v4();
         let now = Utc::now();
 
-        let sql = format!(
+        let sql = concat!(
             r#"
             INSERT INTO photography_jobs (
                 job_id, job_code, title, notes, state, priority, due_at, scheduled_at,
@@ -191,11 +195,11 @@ impl JobStore for PgJobStore {
                 warranty_status, warranty_days, created_at, updated_at
             )
             VALUES ($1, $2, $3, $4, 'scheduled', $5, $6, $7, $8, $9, $10, 'pending', 'none', $11, $12, $12)
-            RETURNING {JOB_SELECT_COLUMNS}
-            "#
+            RETURNING "#,
+            job_select_columns!(),
         );
 
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sql)
             .bind(job_id)
             .bind(&job_code)
             .bind(&title)
@@ -216,8 +220,12 @@ impl JobStore for PgJobStore {
     }
 
     async fn get_job(&self, job_id: Uuid) -> Result<Option<PhotographyJob>, ApiError> {
-        let sql = format!("SELECT {JOB_SELECT_COLUMNS} FROM photography_jobs WHERE job_id = $1");
-        let row = sqlx::query(&sql)
+        let sql = concat!(
+            "SELECT ",
+            job_select_columns!(),
+            " FROM photography_jobs WHERE job_id = $1"
+        );
+        let row = sqlx::query(sql)
             .bind(job_id)
             .fetch_optional(&self.pool)
             .await?;
@@ -242,10 +250,12 @@ impl JobStore for PgJobStore {
         };
 
         let mut tx = self.pool.begin().await?;
-        let lock_sql = format!(
-            "SELECT {JOB_SELECT_COLUMNS} FROM photography_jobs WHERE job_id = $1 FOR UPDATE"
+        let lock_sql = concat!(
+            "SELECT ",
+            job_select_columns!(),
+            " FROM photography_jobs WHERE job_id = $1 FOR UPDATE"
         );
-        let current_row = sqlx::query(&lock_sql)
+        let current_row = sqlx::query(lock_sql)
             .bind(job_id)
             .fetch_optional(&mut *tx)
             .await?
@@ -301,7 +311,7 @@ impl JobStore for PgJobStore {
             }
         }
 
-        let update_sql = format!(
+        let update_sql = concat!(
             r#"
             UPDATE photography_jobs
             SET
@@ -319,11 +329,11 @@ impl JobStore for PgJobStore {
                 warranty_expires_at = $13,
                 updated_at = $14
             WHERE job_id = $1
-            RETURNING {JOB_SELECT_COLUMNS}
-            "#
+            RETURNING "#,
+            job_select_columns!(),
         );
 
-        let updated_row = sqlx::query(&update_sql)
+        let updated_row = sqlx::query(update_sql)
             .bind(job_id)
             .bind(req.target_state.as_str())
             .bind(&gallery_id)
@@ -372,8 +382,10 @@ impl JobStore for PgJobStore {
             let _ = validate_priority(Some(p))?;
         }
         let queue_only = query.queue_only.unwrap_or(false);
-        let mut builder: QueryBuilder<Postgres> = QueryBuilder::new(format!(
-            "SELECT {JOB_SELECT_COLUMNS} FROM photography_jobs WHERE TRUE"
+        let mut builder: QueryBuilder<Postgres> = QueryBuilder::new(concat!(
+            "SELECT ",
+            job_select_columns!(),
+            " FROM photography_jobs WHERE TRUE"
         ));
 
         if queue_only {
@@ -420,8 +432,8 @@ impl JobStore for PgJobStore {
     }
 
     async fn get_job_queue(&self) -> Result<JobQueueResponse, ApiError> {
-        let sql = format!("SELECT {JOB_SELECT_COLUMNS} FROM photography_jobs");
-        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
+        let sql = concat!("SELECT ", job_select_columns!(), " FROM photography_jobs");
+        let rows = sqlx::query(sql).fetch_all(&self.pool).await?;
         let jobs: Vec<PhotographyJob> = rows
             .iter()
             .map(map_job_row)
@@ -441,10 +453,12 @@ impl JobStore for PgJobStore {
         let notes = normalize_optional_text(req.notes, "notes", 240)?;
 
         let mut tx = self.pool.begin().await?;
-        let lock_sql = format!(
-            "SELECT {JOB_SELECT_COLUMNS} FROM photography_jobs WHERE job_id = $1 FOR UPDATE"
+        let lock_sql = concat!(
+            "SELECT ",
+            job_select_columns!(),
+            " FROM photography_jobs WHERE job_id = $1 FOR UPDATE"
         );
-        let current_row = sqlx::query(&lock_sql)
+        let current_row = sqlx::query(lock_sql)
             .bind(job_id)
             .fetch_optional(&mut *tx)
             .await?
@@ -511,7 +525,7 @@ impl JobStore for PgJobStore {
         .await
         .map_err(map_db_error)?;
 
-        let update_sql = format!(
+        let update_sql = concat!(
             r#"
             UPDATE photography_jobs
             SET
@@ -523,10 +537,10 @@ impl JobStore for PgJobStore {
                 warranty_expires_at = $7,
                 updated_at = $5
             WHERE job_id = $1
-            RETURNING {JOB_SELECT_COLUMNS}
-            "#
+            RETURNING "#,
+            job_select_columns!(),
         );
-        let updated_job_row = sqlx::query(&update_sql)
+        let updated_job_row = sqlx::query(update_sql)
             .bind(job_id)
             .bind(channel.as_str())
             .bind(req.status.as_str())
@@ -600,10 +614,12 @@ impl JobStore for PgJobStore {
         actor_id: Option<Uuid>,
     ) -> Result<JobWarrantyMutationResponse, ApiError> {
         let mut tx = self.pool.begin().await?;
-        let lock_sql = format!(
-            "SELECT {JOB_SELECT_COLUMNS} FROM photography_jobs WHERE job_id = $1 FOR UPDATE"
+        let lock_sql = concat!(
+            "SELECT ",
+            job_select_columns!(),
+            " FROM photography_jobs WHERE job_id = $1 FOR UPDATE"
         );
-        let current_row = sqlx::query(&lock_sql)
+        let current_row = sqlx::query(lock_sql)
             .bind(job_id)
             .fetch_optional(&mut *tx)
             .await?
@@ -637,7 +653,7 @@ impl JobStore for PgJobStore {
         .await
         .map_err(map_db_error)?;
 
-        let update_sql = format!(
+        let update_sql = concat!(
             r#"
             UPDATE photography_jobs
             SET
@@ -646,10 +662,10 @@ impl JobStore for PgJobStore {
                 warranty_notes = $4,
                 updated_at = $5
             WHERE job_id = $1
-            RETURNING {JOB_SELECT_COLUMNS}
-            "#
+            RETURNING "#,
+            job_select_columns!(),
         );
-        let updated_job_row = sqlx::query(&update_sql)
+        let updated_job_row = sqlx::query(update_sql)
             .bind(job_id)
             .bind(mutation.next_status.as_str())
             .bind(mutation.next_expires_at)
