@@ -1,0 +1,6 @@
+# Exceções temporárias revisadas em 2026-12-28; revisar até 2027-01-28 ou ao atualizar o sqlx.
+# O backend usa sqlx somente com Postgres. libsqlite3-sys (via sqlx-sqlite) e rsa
+# (via sqlx-mysql) são dependências opcionais do sqlx 0.8 presentes no Cargo.lock,
+# mas não são compiladas com as features atuais. Remover ao migrar para sqlx >= 0.9.
+[advisories]
+ignore = ["RUSTSEC-2026-0459", "RUSTSEC-2023-0071"]
