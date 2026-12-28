@@ -814,8 +814,14 @@ async fn whatsapp_gateway_absent_secret_fails_closed_without_bypass() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let conversations = store.list_conversations().await.expect("list conversations");
-    assert!(conversations.is_empty(), "unsigned webhook must not be processed");
+    let conversations = store
+        .list_conversations()
+        .await
+        .expect("list conversations");
+    assert!(
+        conversations.is_empty(),
+        "unsigned webhook must not be processed"
+    );
 }
 
 #[tokio::test]
