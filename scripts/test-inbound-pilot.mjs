@@ -31,9 +31,24 @@ const doc = fs.readFileSync(docPath, 'utf8');
 
 const inbound = require(jsPath);
 
-const stripHtmlComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
-const stripJsComments = (text) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const stripHtmlComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/<!--[\s\S]*?-->/g, '');
+  } while (next !== prev);
+  return next;
+};
+const stripJsComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  } while (next !== prev);
+  return next;
+};
 
 // 1. Trilingual Mozok headers across all new text files
 const domainTagRegex = /@llm-(?:consent|ethics|security|design|governance|mcp|workflow|ui):/;

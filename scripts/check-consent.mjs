@@ -352,9 +352,24 @@ for (const seoTag of [
   assert.ok(htmlContent.includes(seoTag), `Missing required SEO/OG tag in index.html: ${seoTag}`);
 }
 
-const stripHtmlComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
-const stripJsComments = (text) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const stripHtmlComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/<!--[\s\S]*?-->/g, '');
+  } while (next !== prev);
+  return next;
+};
+const stripJsComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  } while (next !== prev);
+  return next;
+};
 
 const htmlCode = stripHtmlComments(htmlContent);
 const notFoundCode = stripHtmlComments(notFoundContent);
