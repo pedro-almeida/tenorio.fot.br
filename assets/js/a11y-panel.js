@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Painel local de acessibilidade (Svitlo parity) com VLibras carregado apenas sob clique explícito do usuário.
-[EN-GB]: Local accessibility panel (Svitlo parity) with VLibras strictly click-gated lazy loading.
+[PT-BR]: Painel local de acessibilidade (Svitlo parity), leitura por voz sintética do navegador e VLibras carregado somente sob clique.
+[EN-GB]: Local accessibility panel (Svitlo parity), synthetic browser speech, and VLibras loaded only after an explicit click.
 [AI-CTX]:
 @llm-context: Vanilla JS accessibility controller at assets/js/a11y-panel.js loaded with defer in index.html.
-@llm-invariant: Zero inline handlers, zero innerHTML, zero auth/token localStorage sync, zero external CDN for panel UI; VLibras loads only after explicit user click with offline/blocked fallback.
-@llm-security: Persists only non-sensitive UI preferences under tenorio_a11y_prefs; documents CSP implication for vlibras.gov.br.
+@llm-invariant: Zero inline handlers, zero innerHTML, no external speech service, no cross-language voice fallback; VLibras loads only after explicit user click.
+@llm-security: Persists only non-sensitive UI preferences under tenorio_a11y_prefs; speech text stays in the browser.
 */
 (function () {
   'use strict';
@@ -364,6 +364,7 @@
     }
 
     function selectLanguage(code, announce) {
+      currentLang = code;
       var chosen = code;
       if (typeof window !== 'undefined' && window.TENORIO_I18N && typeof window.TENORIO_I18N.setLanguage === 'function') {
         chosen = window.TENORIO_I18N.setLanguage(code);
@@ -513,6 +514,125 @@
     librasGroup.appendChild(librasBtn);
     panel.appendChild(librasGroup);
 
+    var speechGroup = createEl('div', 'a11y-group a11y-speech-group');
+    var speechTitle = createEl('span', 'a11y-group-label', i18nText('a11y.voiceTitle', 'Page voice'));
+    var listenPageBtn = createEl('button', 'a11y-speech-btn', i18nText('a11y.listenPage', 'Listen to this page'));
+    listenPageBtn.type = 'button';
+    var speechControls = createEl('div', 'a11y-speech-controls');
+    var pauseBtn = createEl('button', 'a11y-speech-btn', i18nText('a11y.voicePause', 'Pause'));
+    var resumeBtn = createEl('button', 'a11y-speech-btn', i18nText('a11y.voiceResume', 'Resume'));
+    var stopBtn = createEl('button', 'a11y-speech-btn', i18nText('a11y.voiceStop', 'Stop'));
+    [pauseBtn, resumeBtn, stopBtn].forEach(function (btn) { btn.type = 'button'; speechControls.appendChild(btn); });
+    var rateLabel = createEl('label', 'a11y-group-label', i18nText('a11y.voiceSpeed', 'Speech speed'));
+    rateLabel.setAttribute('for', 'a11y-speech-rate');
+    var rateSelect = createEl('select', 'a11y-select');
+    rateSelect.id = 'a11y-speech-rate';
+    [0.75, 1, 1.25, 1.5].forEach(function (rate) {
+      var option = createEl('option', '', String(rate).replace('.', ',') + '×');
+      option.value = String(rate);
+      if (rate === 1) option.selected = true;
+      rateSelect.appendChild(option);
+    });
+    var voiceLabel = createEl('label', 'a11y-group-label', i18nText('a11y.voiceLabel', 'Browser voice'));
+    voiceLabel.setAttribute('for', 'a11y-speech-voice');
+    var voiceSelect = createEl('select', 'a11y-select');
+    voiceSelect.id = 'a11y-speech-voice';
+    voiceSelect.disabled = true;
+    var voiceSelectGroup = createEl('div', 'a11y-speech-voice-group');
+    voiceSelectGroup.appendChild(voiceLabel);
+    voiceSelectGroup.appendChild(voiceSelect);
+    voiceSelectGroup.hidden = true;
+    var voiceDisclosure = createEl('p', 'a11y-voice-disclosure', i18nText('a11y.voiceSynthetic', 'This is synthetic browser speech, not Pedro’s voice or external AI.'));
+    var transcript = createEl('p', 'a11y-transcript', '');
+    transcript.hidden = true;
+    transcript.setAttribute('lang', currentLang);
+    transcript.setAttribute('role', 'region');
+    transcript.setAttribute('aria-label', i18nText('a11y.voiceTranscript', 'Translated text for reading'));
+    listenPageBtn.addEventListener('click', function () {
+      var reader = window.TENORIO_PAGE_SPEECH_READER;
+      var speech = window.TENORIO_PAGE_SPEECH;
+      if (reader && speech) reader.speak(speech.collectText(document.querySelector('main'), currentLang));
+    });
+    pauseBtn.addEventListener('click', function () {
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.pause();
+    });
+    resumeBtn.addEventListener('click', function () {
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.resume();
+    });
+    stopBtn.addEventListener('click', function () {
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
+    });
+    rateSelect.addEventListener('change', function () {
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.setRate(rateSelect.value);
+    });
+    voiceSelect.addEventListener('change', function () {
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.setVoice(voiceSelect.value);
+    });
+    speechGroup.appendChild(speechTitle);
+    speechGroup.appendChild(listenPageBtn);
+    speechGroup.appendChild(speechControls);
+    speechGroup.appendChild(rateLabel);
+    speechGroup.appendChild(rateSelect);
+    speechGroup.appendChild(voiceSelectGroup);
+    speechGroup.appendChild(voiceDisclosure);
+    speechGroup.appendChild(transcript);
+    panel.appendChild(speechGroup);
+
+    var speechApi = window.TENORIO_PAGE_SPEECH;
+    if (speechApi && typeof speechApi.createController === 'function') {
+      window.TENORIO_PAGE_SPEECH_READER = speechApi.createController({
+        synth: window.speechSynthesis || null,
+        Utterance: window.SpeechSynthesisUtterance || null,
+        getLanguage: function () { return currentLang; },
+        onStatus: function (state) {
+          var stateKeys = {
+            speaking: 'a11y.voicePlaying',
+            paused: 'a11y.voicePaused',
+            resumed: 'a11y.voiceResumed',
+            stopped: 'a11y.voiceStopped',
+            finished: 'a11y.voiceFinished',
+            fallback: 'a11y.voiceUnavailable',
+            empty: 'a11y.voiceEmpty',
+            error: 'a11y.voiceError'
+          };
+          if (stateKeys[state]) statusEl.textContent = i18nText(stateKeys[state], '');
+        },
+        onTranscript: function (text) {
+          transcript.textContent = text;
+          transcript.hidden = !text;
+          transcript.lang = currentLang;
+        },
+        onVoices: function (voices, selectedVoice) {
+          voiceSelect.textContent = '';
+          voiceSelectGroup.hidden = voices.length < 2;
+          voiceSelect.disabled = voices.length < 2;
+          voices.forEach(function (voice) {
+            var option = createEl('option', '', voice.name + ' (' + voice.lang + ')');
+            option.value = voice.voiceURI;
+            option.selected = selectedVoice === voice;
+            voiceSelect.appendChild(option);
+          });
+        }
+      });
+    }
+
+    var sectionListenButtons = [];
+    Array.prototype.slice.call(document.querySelectorAll('main section[id]')).forEach(function (section) {
+      var heading = section.querySelector('h1,h2');
+      if (!heading) return;
+      var sectionBtn = createEl('button', 'a11y-section-listen', i18nText('a11y.listenSection', 'Listen to section'));
+      sectionBtn.type = 'button';
+      sectionBtn.setAttribute('data-speech-section', section.id);
+      sectionBtn.setAttribute('aria-label', i18nText('a11y.listenSection', 'Listen to section') + ': ' + heading.textContent.trim());
+      sectionBtn.addEventListener('click', function () {
+        var reader = window.TENORIO_PAGE_SPEECH_READER;
+        var speech = window.TENORIO_PAGE_SPEECH;
+        if (reader && speech) reader.speak(speech.collectText(section, currentLang));
+      });
+      heading.insertAdjacentElement('afterend', sectionBtn);
+      sectionListenButtons.push(sectionBtn);
+    });
+
     var resetBtn = createEl('button', 'a11y-reset-btn', i18nText('a11y.reset', 'Restaurar padrões'));
     resetBtn.type = 'button';
     resetBtn.addEventListener('click', function () {
@@ -554,6 +674,21 @@
         item.el.textContent = i18nText(item.key, item.fallback);
       });
       librasBtn.textContent = i18nText('a11y.vlibras', 'Ativar VLibras (Libras)');
+      speechTitle.textContent = i18nText('a11y.voiceTitle', 'Page voice');
+      listenPageBtn.textContent = i18nText('a11y.listenPage', 'Listen to this page');
+      pauseBtn.textContent = i18nText('a11y.voicePause', 'Pause');
+      resumeBtn.textContent = i18nText('a11y.voiceResume', 'Resume');
+      stopBtn.textContent = i18nText('a11y.voiceStop', 'Stop');
+      rateLabel.textContent = i18nText('a11y.voiceSpeed', 'Speech speed');
+      voiceLabel.textContent = i18nText('a11y.voiceLabel', 'Browser voice');
+      voiceDisclosure.textContent = i18nText('a11y.voiceSynthetic', 'This is synthetic browser speech, not Pedro’s voice or external AI.');
+      transcript.setAttribute('aria-label', i18nText('a11y.voiceTranscript', 'Translated text for reading'));
+      sectionListenButtons.forEach(function (btn) {
+        btn.textContent = i18nText('a11y.listenSection', 'Listen to section');
+        var target = document.getElementById(btn.getAttribute('data-speech-section'));
+        var targetHeading = target && target.querySelector('h1,h2');
+        if (targetHeading) btn.setAttribute('aria-label', i18nText('a11y.listenSection', 'Listen to section') + ': ' + targetHeading.textContent.trim());
+      });
       resetBtn.textContent = i18nText('a11y.reset', 'Restaurar padrões');
       toggleMeta.forEach(function (item) {
         item.labelSpan.textContent = i18nText(item.labelKey, item.fallbackLabel);
@@ -604,6 +739,7 @@
         backdrop.hidden = !open;
         toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (open) {
+          if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
           if (document.body && savedBodyOverflow === null) {
             savedBodyOverflow = document.body.style.overflow;
             document.body.style.overflow = 'hidden';
