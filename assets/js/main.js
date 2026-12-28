@@ -415,6 +415,9 @@
     if (!root || typeof root.querySelectorAll !== 'function') return;
     root.querySelectorAll('img').forEach(function (img) {
       if (img.dataset.fallbackBound === 'true') return;
+      if (img.id === 'lightbox-img') return;
+      var rawSrc = typeof img.getAttribute === 'function' ? img.getAttribute('src') : img.src;
+      if (!rawSrc || !String(rawSrc).trim()) return;
       img.dataset.fallbackBound = 'true';
       if (img.complete && img.naturalWidth === 0) {
         replaceWithFallback(img);
