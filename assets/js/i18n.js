@@ -14,16 +14,34 @@
 
   function normalizeLang(raw) {
     var val = String(raw || '').trim();
-    return SUPPORTED.indexOf(val) !== -1 ? val : 'pt-BR';
+    var lower = val.toLowerCase();
+    if (SUPPORTED.indexOf(val) !== -1) return val;
+    if (lower === 'en' || lower.indexOf('en-') === 0) return 'en-GB';
+    if (lower === 'uk' || lower === 'ua' || lower.indexOf('uk-') === 0) return 'uk';
+    if (lower === 'it' || lower.indexOf('it-') === 0) return 'it';
+    if (lower === 'es' || lower.indexOf('es-') === 0) return 'es';
+    if (lower === 'pt' || lower.indexOf('pt-') === 0) return 'pt-BR';
+    return 'pt-BR';
+  }
+
+  function getDictionary(langCode, data) {
+    var safeLang = normalizeLang(langCode);
+    var source = data || (typeof window !== 'undefined' ? window.TENORIO_I18N_DATA : null);
+    if (!source || !source.translations) return null;
+    return source.translations[safeLang] || source.translations['pt-BR'] || null;
+  }
+
+  function t(key, langCode, data) {
+    var dict = getDictionary(langCode || readLanguagePreference(), data);
+    if (!dict || !key) return '';
+    return dict[key] || '';
   }
 
   function applyLanguage(langCode, data, doc) {
     var safeLang = normalizeLang(langCode);
     var rootDoc = doc || (typeof document !== 'undefined' ? document : null);
-    var source = data || (typeof window !== 'undefined' ? window.TENORIO_I18N_DATA : null);
-    if (!rootDoc || !source || !source.translations) return safeLang;
-    var dict = source.translations[safeLang] || source.translations['pt-BR'];
-    if (!dict) return safeLang;
+    var dict = getDictionary(safeLang, data);
+    if (!rootDoc || !dict) return safeLang;
 
     if (rootDoc.documentElement) {
       rootDoc.documentElement.lang = safeLang;
@@ -53,6 +71,19 @@
         var key = el.getAttribute('data-i18n-aria-label');
         if (key && dict[key]) el.setAttribute('aria-label', dict[key]);
       });
+      if (dict['packages.extraLabel']) {
+        rootDoc.querySelectorAll('[data-catalog-extra-label]').forEach(function (el) {
+          el.textContent = dict['packages.extraLabel'];
+        });
+      }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('languagechange', { detail: { lang: safeLang } }));
+      } catch (_err) {
+        // Ignore CustomEvent issues in restricted environments.
+      }
     }
     return safeLang;
   }
@@ -80,13 +111,22 @@
     }
   }
 
+  function setLanguage(langCode, data, doc, storage) {
+    var chosen = saveLanguagePreference(langCode, storage);
+    return applyLanguage(chosen, data, doc);
+  }
+
   var api = {
     STORAGE_KEY: STORAGE_KEY,
     SUPPORTED: SUPPORTED,
     normalizeLang: normalizeLang,
+    getDictionary: getDictionary,
+    t: t,
     applyLanguage: applyLanguage,
     saveLanguagePreference: saveLanguagePreference,
-    readLanguagePreference: readLanguagePreference
+    readLanguagePreference: readLanguagePreference,
+    getCurrentLanguage: readLanguagePreference,
+    setLanguage: setLanguage
   };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -101,8 +141,7 @@
       if (select) {
         select.value = current;
         select.addEventListener('change', function () {
-          var chosen = saveLanguagePreference(select.value);
-          applyLanguage(chosen);
+          setLanguage(select.value);
         });
       }
     });

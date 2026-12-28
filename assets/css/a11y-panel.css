@@ -9,8 +9,8 @@
 
 .a11y-fab-group {
   position: fixed;
-  right: 13px;
-  bottom: 13px;
+  right: max(13px, env(safe-area-inset-right));
+  bottom: max(13px, env(safe-area-inset-bottom));
   z-index: 900;
   display: flex;
   flex-direction: column;
@@ -24,14 +24,62 @@
   background: #F7F4EF;
   color: #2C1F14;
   font-family: 'Chakra Petch', sans-serif;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 700;
   line-height: 1;
+  min-height: 44px;
   padding: 8px 13px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  max-width: calc(100vw - 26px);
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .a11y-fab {
+    min-height: 48px;
+    padding: 8px 13px;
+  }
+}
+
+.a11y-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.a11y-fab-label {
+  display: inline-block;
+  line-height: 1;
+}
+
+.a11y-fab-lang {
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
+  padding-left: 8px;
+  border-left: 1px solid currentColor;
+  flex-shrink: 0;
+}
+
+.a11y-fab-flag-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.a11y-fab-flag-slot .a11y-flag {
+  width: 18px;
+  height: 12px;
+}
+
+.a11y-fab-code {
+  font-size: 0.78rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
 }
 
 .a11y-fab:hover,
@@ -209,6 +257,56 @@
   outline-offset: 2px;
 }
 
+.a11y-lang-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  max-width: 100%;
+}
+
+.a11y-lang-btn {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #2C1F14;
+  background: #F7F4EF;
+  color: #2C1F14;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 5px 3px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.a11y-lang-btn[aria-checked='true'] {
+  background: #2C1F14;
+  color: #F7F4EF;
+}
+
+.a11y-lang-btn:focus-visible {
+  outline: 2px solid #2C1F14;
+  outline-offset: 2px;
+}
+
+.a11y-flag {
+  display: block;
+  width: 20px;
+  height: 14px;
+  border: 1px solid rgba(44, 31, 20, 0.25);
+  flex-shrink: 0;
+}
+
+.a11y-lang-code {
+  line-height: 1;
+  letter-spacing: 0.03em;
+}
+
 .a11y-status {
   margin: 8px 0 0;
   font-size: 0.8rem;
@@ -327,9 +425,16 @@ html.a11y-dark .quote-form textarea {
 }
 
 html.a11y-dark .a11y-toggle-btn[aria-pressed='true'],
-html.a11y-dark .a11y-scale-btn[aria-pressed='true'] {
+html.a11y-dark .a11y-scale-btn[aria-pressed='true'],
+html.a11y-dark .a11y-lang-btn[aria-checked='true'] {
   background: #EDE7DD;
   color: #2C1F14;
+}
+
+html.a11y-dark .a11y-lang-btn {
+  background: #2C1F14;
+  color: #EDE7DD;
+  border-color: #EDE7DD;
 }
 
 html.a11y-dyslexia,
