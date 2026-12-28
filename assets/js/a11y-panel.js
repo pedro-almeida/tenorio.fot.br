@@ -27,6 +27,17 @@
       : false;
   }
 
+  function hasSavedDarkPref() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      return Boolean(parsed && typeof parsed.dark === 'boolean');
+    } catch (_err) {
+      return false;
+    }
+  }
+
   function loadPrefs() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -34,8 +45,9 @@
         return Object.assign({}, DEFAULT_PREFS, { dark: systemPrefersDark() });
       }
       var parsed = JSON.parse(raw);
+      var hasDark = parsed && typeof parsed.dark === 'boolean';
       return {
-        dark: Boolean(parsed.dark),
+        dark: hasDark ? parsed.dark : systemPrefersDark(),
         dyslexia: Boolean(parsed.dyslexia),
         fontScale: [100, 112.5, 125, 137.5].indexOf(Number(parsed.fontScale)) >= 0 ? Number(parsed.fontScale) : 100,
         cvd: ['none', 'deuteranopia', 'protanopia', 'tritanopia'].indexOf(parsed.cvd) >= 0 ? parsed.cvd : 'none',
@@ -517,6 +529,11 @@
       cvdSelect.value = 'none';
       statusEl.textContent = i18nText('a11y.resetDone', 'Padrões de acessibilidade restaurados.');
     });
+    var backdrop = createEl('div', 'a11y-backdrop');
+    backdrop.hidden = true;
+    backdrop.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(backdrop);
+
     panel.appendChild(resetBtn);
     panel.appendChild(statusEl);
     document.body.appendChild(panel);
@@ -552,15 +569,55 @@
           syncPanelLabels();
         }
       });
+      window.addEventListener('pageshow', function () {
+        prefs = loadPrefs();
+        applyPrefs(prefs);
+        syncToggle(darkBtn, prefs.dark);
+      });
+      if (typeof window.matchMedia === 'function') {
+        var darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+        var onSystemSchemeChange = function (ev) {
+          if (hasSavedDarkPref()) return;
+          prefs.dark = Boolean(ev && ev.matches);
+          applyPrefs(prefs);
+          syncToggle(darkBtn, prefs.dark);
+        };
+        if (typeof darkMq.addEventListener === 'function') {
+          darkMq.addEventListener('change', onSystemSchemeChange);
+        } else if (typeof darkMq.addListener === 'function') {
+          darkMq.addListener(onSystemSchemeChange);
+        }
+      }
+    }
+
+    var savedBodyOverflow = null;
+    function restoreScroll() {
+      if (savedBodyOverflow !== null && document.body) {
+        document.body.style.overflow = savedBodyOverflow;
+        savedBodyOverflow = null;
+      }
     }
 
     function setOpen(open) {
-      panel.hidden = !open;
-      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) {
-        closeBtn.focus();
-      } else {
-        toggleBtn.focus();
+      try {
+        panel.hidden = !open;
+        backdrop.hidden = !open;
+        toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+          if (document.body && savedBodyOverflow === null) {
+            savedBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+          }
+          closeBtn.focus();
+        } else {
+          restoreScroll();
+          if (typeof toggleBtn.focus === 'function') toggleBtn.focus();
+        }
+      } catch (_err) {
+        panel.hidden = true;
+        backdrop.hidden = true;
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        restoreScroll();
       }
     }
 
@@ -570,9 +627,19 @@
     closeBtn.addEventListener('click', function () {
       setOpen(false);
     });
+    backdrop.addEventListener('click', function () {
+      setOpen(false);
+    });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', function () {
+        if (!panel.hidden) setOpen(false);
+        else restoreScroll();
+      });
+    }
     document.addEventListener('keydown', function (event) {
       if (panel.hidden) return;
       if (event.key === 'Escape') {
+        event.preventDefault();
         setOpen(false);
         return;
       }

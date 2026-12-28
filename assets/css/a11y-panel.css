@@ -90,17 +90,30 @@
   outline-offset: 2px;
 }
 
+.a11y-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 940;
+  background: rgba(20, 14, 9, 0.56);
+}
+
+.a11y-backdrop[hidden] {
+  display: none;
+}
+
 .a11y-panel {
   position: fixed;
-  right: 13px;
-  bottom: 89px;
+  right: max(13px, env(safe-area-inset-right, 0px));
+  bottom: max(76px, calc(env(safe-area-inset-bottom, 0px) + 68px));
   z-index: 950;
-  width: min(340px, calc(100vw - 26px));
-  max-width: calc(100vw - 26px);
-  max-height: calc(100vh - 110px);
+  width: min(340px, calc(100vw - 26px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  max-width: calc(100vw - 26px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-height: calc(100dvh - 100px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   font-size: 16px;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: #F7F4EF;
   color: #2C1F14;
   border: 2px solid #2C1F14;
@@ -133,6 +146,8 @@
 
 .a11y-close-btn {
   max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
   box-sizing: border-box;
   border: 1px solid #2C1F14;
   background: #F7F4EF;
@@ -140,7 +155,7 @@
   font-family: inherit;
   font-size: 0.85rem;
   font-weight: 700;
-  padding: 5px 8px;
+  padding: 8px 13px;
   cursor: pointer;
 }
 
@@ -182,6 +197,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: 44px;
   box-sizing: border-box;
   border: 1px solid #2C1F14;
   background: #F7F4EF;
@@ -216,6 +232,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: 44px;
   box-sizing: border-box;
   border: 1px solid #2C1F14;
   background: #F7F4EF;
@@ -234,6 +251,7 @@
 
 .a11y-scale-btn {
   min-width: 0;
+  min-height: 44px;
   max-width: 100%;
   box-sizing: border-box;
   border: 1px solid #2C1F14;
@@ -242,7 +260,7 @@
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 700;
-  padding: 5px 8px;
+  padding: 8px 8px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -266,6 +284,7 @@
 
 .a11y-lang-btn {
   min-width: 0;
+  min-height: 44px;
   max-width: 100%;
   box-sizing: border-box;
   border: 1px solid #2C1F14;
@@ -389,9 +408,11 @@ html.a11y-dark .btn {
 }
 
 html.a11y-dark .btn:hover,
-html.a11y-dark .btn:focus-visible {
+html.a11y-dark .btn:focus-visible,
+html.a11y-dark .btn:active {
   background: #6B462B;
   color: #F7F4EF;
+  border-color: #EDE7DD;
 }
 
 html.a11y-dark .btn-primary,
@@ -404,16 +425,67 @@ html.a11y-dark .skip-link {
 
 html.a11y-dark .btn-primary:hover,
 html.a11y-dark .btn-primary:focus-visible,
+html.a11y-dark .btn-primary:active,
 html.a11y-dark .nav-cta:hover,
-html.a11y-dark .nav-cta:focus-visible {
-  background: #EDE7DD;
-  color: #2C1F14;
+html.a11y-dark .nav-cta:focus-visible,
+html.a11y-dark .nav-cta:active {
+  background: #F7F4EF;
+  color: #1C140D;
+  border-color: #F7F4EF;
 }
 
 html.a11y-dark .btn-light {
   background: #EDE7DD;
   color: #2C1F14;
   border-color: #EDE7DD;
+}
+
+html.a11y-dark .btn-light:hover,
+html.a11y-dark .btn-light:focus-visible,
+html.a11y-dark .btn-light:active {
+  background: #F7F4EF;
+  color: #1C140D;
+  border-color: #F7F4EF;
+}
+
+html.a11y-dark .filter-btn[aria-pressed='true'],
+html.a11y-dark .filter-btn[aria-pressed='true']:hover,
+html.a11y-dark .filter-btn[aria-pressed='true']:focus-visible {
+  background: #F7F4EF;
+  color: #1C140D;
+  border-color: #F7F4EF;
+}
+
+html.a11y-dark .lightbox,
+html.a11y-dark .info-modal {
+  background: #2C1F14;
+  color: #EDE7DD;
+  border-color: #EDE7DD;
+}
+
+html.a11y-dark .lightbox-btn {
+  background: #2C1F14;
+  color: #EDE7DD;
+  border-color: #EDE7DD;
+}
+
+html.a11y-dark .lightbox-btn:hover,
+html.a11y-dark .lightbox-btn:focus-visible,
+html.a11y-dark .lightbox-btn:active {
+  background: #EDE7DD;
+  color: #1C140D;
+  border-color: #EDE7DD;
+}
+
+html.a11y-dark .btn:disabled,
+html.a11y-dark .filter-btn:disabled,
+html.a11y-dark .lightbox-btn:disabled,
+html.a11y-dark .a11y-toggle-btn:disabled,
+html.a11y-dark .a11y-scale-btn:disabled,
+html.a11y-dark .a11y-reset-btn:disabled,
+html.a11y-dark .a11y-libras-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 html.a11y-dark .quote-form input,

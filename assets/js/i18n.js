@@ -101,14 +101,45 @@
     return safeLang;
   }
 
-  function readLanguagePreference(storage) {
-    var store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!store || typeof store.getItem !== 'function') return 'pt-BR';
-    try {
-      return normalizeLang(store.getItem(STORAGE_KEY));
-    } catch (_err) {
-      return 'pt-BR';
+  function mapLangPrefix(raw) {
+    var val = String(raw || '').trim();
+    if (!val) return '';
+    var lower = val.toLowerCase();
+    if (SUPPORTED.indexOf(val) !== -1) return val;
+    if (lower === 'en' || lower.indexOf('en-') === 0) return 'en-GB';
+    if (lower === 'uk' || lower === 'ua' || lower.indexOf('uk-') === 0 || lower.indexOf('ua-') === 0) return 'uk';
+    if (lower === 'it' || lower.indexOf('it-') === 0) return 'it';
+    if (lower === 'es' || lower.indexOf('es-') === 0) return 'es';
+    if (lower === 'pt' || lower.indexOf('pt-') === 0) return 'pt-BR';
+    return '';
+  }
+
+  function detectBrowserLanguage(nav) {
+    var sourceNav = nav || (typeof navigator !== 'undefined' ? navigator : null);
+    if (!sourceNav) return 'pt-BR';
+    var list = Array.isArray(sourceNav.languages) && sourceNav.languages.length
+      ? sourceNav.languages
+      : (sourceNav.language ? [sourceNav.language] : []);
+    for (var i = 0; i < list.length; i += 1) {
+      var mapped = mapLangPrefix(list[i]);
+      if (mapped) return mapped;
     }
+    return 'pt-BR';
+  }
+
+  function readLanguagePreference(storage, nav) {
+    var store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (store && typeof store.getItem === 'function') {
+      try {
+        var saved = store.getItem(STORAGE_KEY);
+        if (saved && mapLangPrefix(saved)) {
+          return normalizeLang(saved);
+        }
+      } catch (_err) {
+        // Ignore storage errors in private browsing.
+      }
+    }
+    return detectBrowserLanguage(nav);
   }
 
   function setLanguage(langCode, data, doc, storage) {
@@ -120,6 +151,7 @@
     STORAGE_KEY: STORAGE_KEY,
     SUPPORTED: SUPPORTED,
     normalizeLang: normalizeLang,
+    detectBrowserLanguage: detectBrowserLanguage,
     getDictionary: getDictionary,
     t: t,
     applyLanguage: applyLanguage,
