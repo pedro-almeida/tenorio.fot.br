@@ -1,1 +1,41 @@
-{"name":"Auditoria de dependências Rust","on":{"pull_request":{"paths":["backend/Cargo.toml","backend/Cargo.lock",".github/workflows/security-audit.yml"]},"push":{"branches":["main"],"paths":["backend/Cargo.toml","backend/Cargo.lock",".github/workflows/security-audit.yml"]},"schedule":[{"cron":"17 6 * * 1"}],"workflow_dispatch":{}},"permissions":{"contents":"read"},"jobs":{"cargo-audit":{"name":"cargo audit","runs-on":"ubuntu-latest","timeout-minutes":20,"steps":[{"uses":"actions/checkout@v7"},{"uses":"dtolnay/rust-toolchain@stable"},{"name":"Instalar cargo-audit","run":"cargo install cargo-audit --locked"},{"name":"Auditar backend/Cargo.lock","run":"cargo audit --file backend/Cargo.lock"}]}}}
+# [PT-BR]: Pipeline de auditoria semanal e em PR das dependências Rust (backend/Cargo.lock) via cargo-audit.
+# [EN-GB]: Weekly and PR Rust dependency audit workflow (backend/Cargo.lock) using cargo-audit.
+# [AI-CTX]:
+# @llm-context: Dependency security audit workflow at .github/workflows/security-audit.yml (converted from single-line JSON to readable YAML).
+# @llm-invariant: Uses minimal permissions (contents: read) and pins every action by full 40-hex commit SHA.
+# @llm-security: Runs cargo audit against backend/Cargo.lock without secrets or production access.
+
+name: Auditoria de dependências Rust
+
+on:
+  pull_request:
+    paths:
+      - backend/Cargo.toml
+      - backend/Cargo.lock
+      - .github/workflows/security-audit.yml
+  push:
+    branches:
+      - main
+    paths:
+      - backend/Cargo.toml
+      - backend/Cargo.lock
+      - .github/workflows/security-audit.yml
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Instalar cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Auditar backend/Cargo.lock
+        run: cargo audit --file backend/Cargo.lock
