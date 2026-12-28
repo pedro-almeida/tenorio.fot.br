@@ -113,31 +113,69 @@
       dialogImg.src = photo.src; dialogImg.alt = photo.alt; dialogImg.width = photo.width; dialogImg.height = photo.height;
       dialogTitle.textContent = photo.title + ' (' + (safeIndex + 1) + '/' + activePhotos.length + ')';
     }
+    var savedLightboxOverflow = null;
+    function restoreLightboxScroll() {
+      if (savedLightboxOverflow !== null && document.body) {
+        document.body.style.overflow = savedLightboxOverflow;
+        savedLightboxOverflow = null;
+      }
+    }
+    function closeLightbox() {
+      try {
+        if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+        else if (typeof dialog.removeAttribute === 'function') dialog.removeAttribute('open');
+      } finally {
+        restoreLightboxScroll();
+        if (lastLightboxTrigger && typeof lastLightboxTrigger.focus === 'function') lastLightboxTrigger.focus();
+        lastLightboxTrigger = null;
+      }
+    }
     grid.addEventListener('click', function (event) {
       var trigger = event.target.closest('[data-lightbox-index]');
       if (!trigger) return;
       var index = parseInt(trigger.getAttribute('data-lightbox-index'), 10);
       if (Number.isNaN(index)) return;
-      lastLightboxTrigger = trigger; showPhotoAt(index);
-      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
-      if (closeBtn) closeBtn.focus();
+      lastLightboxTrigger = trigger;
+      showPhotoAt(index);
+      try {
+        if (document.body && savedLightboxOverflow === null) {
+          savedLightboxOverflow = document.body.style.overflow;
+          document.body.style.overflow = 'hidden';
+        }
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.setAttribute('open', '');
+        if (closeBtn) closeBtn.focus();
+      } catch (_err) {
+        restoreLightboxScroll();
+      }
     });
     if (prevBtn) prevBtn.addEventListener('click', function () { showPhotoAt(activeLightboxIndex - 1); });
     if (nextBtn) nextBtn.addEventListener('click', function () { showPhotoAt(activeLightboxIndex + 1); });
-    if (closeBtn) closeBtn.addEventListener('click', function () {
-      if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open');
-    });
+    if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
     dialog.addEventListener('click', function (event) {
-      if (event.target === dialog && typeof dialog.close === 'function') dialog.close();
+      if (event.target === dialog) closeLightbox();
     });
     dialog.addEventListener('keydown', function (event) {
       if (event.key === 'ArrowLeft') { event.preventDefault(); showPhotoAt(activeLightboxIndex - 1); }
       else if (event.key === 'ArrowRight') { event.preventDefault(); showPhotoAt(activeLightboxIndex + 1); }
+      else if (event.key === 'Escape') { event.preventDefault(); closeLightbox(); }
+      else if (event.key === 'Tab') {
+        var focusables = Array.prototype.slice.call(dialog.querySelectorAll('button:not([disabled]), a[href], [tabindex="0"]'));
+        if (!focusables.length) return;
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
     });
     dialog.addEventListener('close', function () {
+      restoreLightboxScroll();
       if (lastLightboxTrigger && typeof lastLightboxTrigger.focus === 'function') lastLightboxTrigger.focus();
       lastLightboxTrigger = null;
     });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', restoreLightboxScroll);
+    }
   }
   function initFormPreselection() {
     var packageSelect = document.getElementById('pacote');
