@@ -8,4 +8,6 @@ Disallow: /painel
 Disallow: /painel.html
 Disallow: /galeria
 Disallow: /galeria.html
+Disallow: /admin/
+Disallow: /api/
 Sitemap: https://tenorio.fot.br/sitemap.xml
