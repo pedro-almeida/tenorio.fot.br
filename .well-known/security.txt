@@ -1,0 +1,4 @@
+Contact: https://www.instagram.com/tenorio.fot.br/
+Expires: 2027-12-28T23:59:59.000Z
+Preferred-Languages: pt-BR, en
+Canonical: https://tenorio.fot.br/.well-known/security.txt
