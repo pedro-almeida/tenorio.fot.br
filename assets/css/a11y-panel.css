@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Painel local de acessibilidade (Svitlo parity) e suporte a VLibras sob clique, alinhado ao Modelo B e espaçamento Fibonacci.
-[EN-GB]: Local accessibility panel styles (Svitlo parity) and click-gated VLibras trigger styles following Modelo B and Fibonacci spacing.
+[PT-BR]: Painel de acessibilidade e controles de leitura por voz, com VLibras sob clique, alinhados ao Modelo B e espaçamento Fibonacci.
+[EN-GB]: Accessibility-panel and speech-control styles, with click-gated VLibras following Modelo B and Fibonacci spacing.
 [AI-CTX]:
 @llm-context: Standalone stylesheet assets/css/a11y-panel.css loaded by index.html.
-@llm-invariant: Pure black/white Modelo B defaults, Fibonacci spacing (3/5/8/13/21/34px), WCAG 2.1 AA contrast, zero external CDN dependencies.
-@llm-design: Supports dark mode, dyslexia-friendly typography, font scaling, color-vision SVG filters, reduced motion, and reading focus aid.
+@llm-invariant: High-contrast light/dark controls, Fibonacci spacing (3/5/8/13/21/34px), WCAG 2.1 AA focus, and no speech-service dependency.
+@llm-design: Supports browser speech controls, dark mode, dyslexia-friendly type, font scaling, colour-vision filters, reduced motion, and reading focus.
 */
 
 .a11y-fab-group {
@@ -228,6 +228,58 @@
   outline-offset: 2px;
 }
 
+.a11y-toggle-btn[aria-pressed='true']:focus-visible,
+.a11y-scale-btn[aria-pressed='true']:focus-visible,
+.a11y-lang-btn[aria-checked='true']:focus-visible {
+  outline: 3px solid #111111;
+  outline-offset: 3px;
+}
+
+.a11y-speech-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.a11y-speech-btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px;
+  border: 1px solid #2C1F14;
+  background: #F7F4EF;
+  color: #2C1F14;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.a11y-speech-btn:focus-visible,
+.a11y-section-listen:focus-visible {
+  outline: 3px solid #111111;
+  outline-offset: 3px;
+}
+
+.a11y-voice-disclosure,
+.a11y-transcript {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.a11y-voice-disclosure {
+  color: #594A3E;
+}
+
+.a11y-transcript {
+  padding: 8px;
+  border: 1px solid #2C1F14;
+  background: #EDE7DD;
+  color: #2C1F14;
+  overflow-wrap: anywhere;
+}
+
 .a11y-select {
   width: 100%;
   max-width: 100%;
@@ -353,6 +405,12 @@ html.a11y-dark {
 }
 
 html.a11y-dark :focus-visible {
+  outline-color: #F7F4EF;
+}
+
+html.a11y-dark .a11y-toggle-btn[aria-pressed='true']:focus-visible,
+html.a11y-dark .a11y-scale-btn[aria-pressed='true']:focus-visible,
+html.a11y-dark .a11y-lang-btn[aria-checked='true']:focus-visible {
   outline-color: #F7F4EF;
 }
 
@@ -506,6 +564,22 @@ html.a11y-dark .a11y-lang-btn[aria-checked='true'] {
 html.a11y-dark .a11y-lang-btn {
   background: #2C1F14;
   color: #EDE7DD;
+  border-color: #EDE7DD;
+}
+
+html.a11y-dark .a11y-speech-btn {
+  background: #2C1F14;
+  color: #EDE7DD;
+  border-color: #EDE7DD;
+}
+
+html.a11y-dark .a11y-voice-disclosure {
+  color: #EDE7DD;
+}
+
+html.a11y-dark .a11y-transcript {
+  background: #EDE7DD;
+  color: #2C1F14;
   border-color: #EDE7DD;
 }
 

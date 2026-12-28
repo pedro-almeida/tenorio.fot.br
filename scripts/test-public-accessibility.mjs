@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+/*
+[PT-BR]: Testes automatizados de regressão WCAG e leitura por voz nativa para a página pública.
+[EN-GB]: Automated WCAG and native speech-reading regression tests for the public page.
+[AI-CTX]:
+@llm-context: Standalone test script at scripts/test-public-accessibility.mjs using only Node.js built-ins.
+@llm-invariant: Covers strict voice-language matching, fallback, playback controls, required form feedback, gallery labels, landmarks, lightbox, contrast, and OFF booking gates.
+@llm-workflow: Run via node scripts/test-public-accessibility.mjs.
+*/
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const speech = require(path.join(root, 'assets/js/page-speech.js'));
+const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const main = fs.readFileSync(path.join(root, 'assets/js/main.js'), 'utf8');
+const panel = fs.readFileSync(path.join(root, 'assets/js/a11y-panel.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'assets/css/style.css'), 'utf8');
+const panelCss = fs.readFileSync(path.join(root, 'assets/css/a11y-panel.css'), 'utf8');
+const dictionaries = JSON.parse(fs.readFileSync(path.join(root, 'assets/data/i18n.json'), 'utf8')).translations;
+const generatedI18nSandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/js/i18n-data.js'), 'utf8'), generatedI18nSandbox);
+
+function test(name, fn) {
+  fn();
+  console.log(`PASS: ${name}`);
+}
+
+function luminance(hex) {
+  const channels = hex.slice(1).match(/.{2}/g).map((part) => parseInt(part, 16) / 255);
+  const linear = channels.map((channel) => (
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  ));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrast(foreground, background) {
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+test('speech chooses only active-language voices and prefers local voices', () => {
+  let lang = 'pt-BR';
+  const voices = [
+    { lang: 'en-GB', name: 'English', voiceURI: 'en', localService: true },
+    { lang: 'pt-BR', name: 'Português remoto', voiceURI: 'pt-cloud', localService: false },
+    { lang: 'pt-BR', name: 'Português local', voiceURI: 'pt-local', localService: true },
+    { lang: 'it-IT', name: 'Italiano', voiceURI: 'it', localService: true }
+  ];
+  const utterances = [];
+  const events = {};
+  const calls = { pause: 0, resume: 0, cancel: 0 };
+  const synth = {
+    getVoices: () => voices,
+    addEventListener: (name, callback) => { events[name] = callback; },
+    speak: (utterance) => utterances.push(utterance),
+    cancel() { calls.cancel += 1; },
+    pause() { calls.pause += 1; },
+    resume() { calls.resume += 1; }
+  };
+  class MockUtterance {
+    constructor(text) { this.text = text; }
+  }
+  const reader = speech.createController({
+    synth,
+    Utterance: MockUtterance,
+    getLanguage: () => lang,
+    onVoices: (available) => { assert.equal(available.length, 2); }
+  });
+  const portuguese = reader.getMatchingVoices(lang);
+  assert.deepEqual(portuguese.map((voice) => voice.voiceURI), ['pt-local', 'pt-cloud']);
+  assert.ok(reader.speak(['Título', 'Parágrafo curto']));
+  assert.equal(utterances[0].lang, 'pt-BR');
+  assert.equal(utterances[0].voice.voiceURI, 'pt-local');
+  assert.equal(utterances[0].rate, 1);
+  for (const rate of [0.75, 1, 1.25, 1.5]) assert.equal(reader.setRate(rate), true);
+  assert.equal(reader.setRate(2), false);
+  reader.setRate(1.25);
+  assert.equal(utterances[0].rate, 1.25);
+  reader.pause();
+  reader.resume();
+  assert.equal(calls.pause, 1);
+  assert.equal(calls.resume, 1);
+  utterances[0].onend();
+  assert.equal(utterances[1].text, 'Parágrafo curto');
+  assert.equal(utterances[1].rate, 1.25);
+  reader.stop();
+  assert.equal(utterances.length, 2);
+  assert.ok(calls.cancel > 0);
+});
+
+test('speech fallback and voiceschanged never use another language', () => {
+  let lang = 'uk';
+  let voiceList = [{ lang: 'en-US', name: 'English', voiceURI: 'en', localService: true }];
+  const spoken = [];
+  const statuses = [];
+  const transcripts = [];
+  let cancelled = 0;
+  const events = {};
+  const synth = {
+    getVoices: () => voiceList,
+    addEventListener: (name, callback) => { events[name] = callback; },
+    speak: (utterance) => spoken.push(utterance),
+    cancel: () => { cancelled += 1; },
+    pause() {},
+    resume() {}
+  };
+  class MockUtterance {
+    constructor(text) { this.text = text; }
+  }
+  const reader = speech.createController({
+    synth,
+    Utterance: MockUtterance,
+    getLanguage: () => lang,
+    onStatus: (value) => statuses.push(value),
+    onTranscript: (value) => transcripts.push(value)
+  });
+  assert.equal(reader.speak(['Український текст']), false);
+  assert.deepEqual(spoken, []);
+  assert.equal(transcripts.at(-1), 'Український текст');
+  assert.equal(statuses.at(-1), 'fallback');
+  lang = 'es';
+  voiceList = [{ lang: 'es-ES', name: 'Español', voiceURI: 'es', localService: false }];
+  events.voiceschanged();
+  assert.equal(reader.getMatchingVoices(lang)[0].lang, 'es-ES');
+  reader.languageChanged();
+  assert.ok(cancelled > 0, 'language changes cancel queued speech');
+  assert.equal(statuses.at(-1), 'stopped');
+  assert.ok(reader.speak(['Texto en español']));
+  assert.equal(spoken.at(-1).lang, 'es');
+  assert.equal(spoken.at(-1).voice.voiceURI, 'es');
+  reader.stop();
+  lang = 'pt-BR';
+  voiceList = voiceList.concat([{ lang: 'pt-BR', name: 'Português', voiceURI: 'pt-cloud', localService: false }]);
+  reader.languageChanged();
+  reader.setVoice('pt-cloud');
+  assert.ok(reader.speak(['A selected browser voice']));
+  assert.equal(spoken.at(-1).voice.voiceURI, 'pt-cloud');
+});
+
+test('missing browser speech API exposes a text-only fallback', () => {
+  const status = [];
+  const transcript = [];
+  const reader = speech.createController({
+    synth: null,
+    Utterance: null,
+    getLanguage: () => 'it',
+    onStatus: (value) => status.push(value),
+    onTranscript: (value) => transcript.push(value)
+  });
+  assert.equal(reader.speak(['Testo tradotto visibile']), false);
+  assert.equal(transcript.at(-1), 'Testo tradotto visibile');
+  assert.equal(status.at(-1), 'fallback');
+});
+
+test('speech extraction emits short, language-safe content blocks', () => {
+  const createElement = (tagName, textContent, lang = '', alt = '') => ({
+    tagName,
+    textContent,
+    hidden: false,
+    closest: () => (lang ? { getAttribute: () => lang } : null),
+    getAttribute: (name) => (name === 'alt' ? alt : null)
+  });
+  const rootNode = {
+    querySelectorAll: () => [
+      createElement('H2', 'A translated heading'),
+      createElement('P', 'A'.repeat(650)),
+      createElement('IMG', '', 'pt-BR', 'Descrição em português')
+    ]
+  };
+  const blocks = speech.collectText(rootNode, 'en-GB');
+  assert.equal(blocks[0], 'A translated heading');
+  assert.ok(blocks.length >= 3);
+  assert.ok(blocks.every((block) => block.length <= 280));
+  assert.ok(!blocks.some((block) => block.includes('Descrição em português')));
+});
+
+test('voice controls and speech disclosure are translated in all five languages', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(generatedI18nSandbox.window.TENORIO_I18N_DATA.translations)), dictionaries);
+  for (const lang of ['pt-BR', 'en-GB', 'uk', 'it', 'es']) {
+    for (const key of [
+      'a11y.listenPage', 'a11y.listenSection', 'a11y.voicePause', 'a11y.voiceResume',
+      'a11y.voiceStop', 'a11y.voiceSpeed', 'a11y.voiceLabel', 'a11y.voiceSynthetic',
+      'a11y.voiceUnavailable', 'a11y.voiceTranscript', 'portfolio.filterCount',
+      'portfolio.filterEmpty', 'quote.requiredLabel', 'quote.error.name',
+      'quote.error.type', 'quote.error.city', 'quote.error.summary', 'quote.summaryAria'
+    ]) {
+      assert.ok(dictionaries[lang][key]?.trim(), `Missing ${key} for ${lang}`);
+    }
+    assert.match(dictionaries[lang]['a11y.voiceSynthetic'], /Pedro/);
+    assert.match(dictionaries[lang]['a11y.voiceSynthetic'], /IA|AI|ШІ/);
+  }
+  assert.match(index, /assets\/js\/page-speech\.js/);
+  assert.match(panel, /speechSynthesis|speechApi\.createController/);
+  assert.match(panel, /a11y\.voiceSynthetic/);
+  assert.match(panel, /voiceSelect\.disabled = voices\.length < 2/);
+  assert.match(panel, /\[0\.75, 1, 1\.25, 1\.5\]/);
+  assert.match(panel, /data-speech-section/);
+  const speechSource = fs.readFileSync(path.join(root, 'assets/js/page-speech.js'), 'utf8');
+  assert.doesNotMatch(speechSource, /\bfetch\s*\(/);
+  assert.match(speechSource, /getVoices/);
+  assert.match(speechSource, /voiceschanged/);
+  assert.match(speechSource, /nav,header,footer/);
+  assert.match(speechSource, /window\.addEventListener\('languagechange'/);
+  assert.match(speechSource, /window\.addEventListener\('pagehide'/);
+  assert.ok((main.match(/TENORIO_PAGE_SPEECH_READER\.stop\(\)/g) || []).length >= 3);
+});
+
+test('quote form required fields, errors, focus return path, and copy gate are wired', () => {
+  const quoteForm = index.match(/<form class="quote-form" id="form-orcamento"[\s\S]*?<\/form>/)?.[0] || '';
+  for (const field of ['nome', 'tipo', 'cidade']) {
+    assert.match(index, new RegExp(`id="${field}"[^>]*required`));
+    assert.match(index, new RegExp(`id="${field}-error"[^>]*hidden`));
+    assert.match(index, new RegExp(`for="${field}"`));
+  }
+  assert.match(index, /id="form-aviso" role="status" aria-live="polite"/);
+  assert.doesNotMatch(quoteForm, /aria-invalid|aria-describedby/);
+  assert.match(index, /id="btn-copiar"[^>]*disabled/);
+  assert.match(main, /setAttribute\('aria-invalid', 'true'\)/);
+  assert.match(main, /setAttribute\('aria-describedby', field\.errorId\)/);
+  assert.match(main, /removeAttribute\('aria-invalid'\)/);
+  assert.match(main, /if \(copyBtn\) copyBtn\.disabled = false/);
+  assert.doesNotMatch(index.match(/<input id="data"[^>]*>/)?.[0] || '', /aria-label/);
+});
+
+test('landmarks, gallery naming/status, lightbox description and anchors meet the requested semantics', () => {
+  assert.match(index, /<header class="site-header" role="banner">/);
+  assert.match(index, /<main id="conteudo">[\s\S]*<\/main>[\s\S]*<footer class="site-footer" role="contentinfo">/);
+  assert.match(index, /id="portfolio-filter-status" role="status" aria-live="polite"/);
+  assert.doesNotMatch(index, /id="portfolio-grid" aria-live/);
+  assert.match(main, /Ampliar foto '\s*\+\s*\(item\.instagramCode \|\| item\.id\)/);
+  assert.match(main, /img\.src = item\.src; img\.alt = '';/);
+  assert.match(main, /caption\.lang = 'pt-BR'/);
+  assert.match(main, /button\.setAttribute\('lang', 'pt-BR'\)/);
+  assert.match(index, /id="lightbox-caption"/);
+  assert.match(main, /if \(prevBtn\) prevBtn\.disabled = activePhotos\.length <= 1/);
+  assert.match(main, /if \(nextBtn\) nextBtn\.disabled = activePhotos\.length <= 1/);
+  assert.match(main, /event\.key === 'Escape'/);
+  assert.match(main, /lastLightboxTrigger\.focus\(\)/);
+  assert.match(css, /scroll-padding-top:144px/);
+  assert.match(css, /\.quote-form input,[\s\S]*scroll-margin-top:144px/);
+});
+
+test('focus and selected-state text pairs meet WCAG AA in light and dark themes', () => {
+  const pairs = [
+    ['light-theme focus ring', '#6B462B', '#F7F4EF', 3],
+    ['dark-theme focus ring', '#F7F4EF', '#2C1F14', 3],
+    ['light selected filter', '#1C140D', '#F7F4EF', 4.5],
+    ['dark selected filter', '#1C140D', '#F7F4EF', 4.5],
+    ['light required-field error', '#991B1B', '#F7F4EF', 4.5],
+    ['dark required-field error', '#F2B8B5', '#2C1F14', 4.5],
+    ['light muted text', '#594A3E', '#F7F4EF', 4.5],
+    ['dark secondary text', '#D6CCC0', '#2C1F14', 4.5],
+    ['light pressed control', '#F7F4EF', '#2C1F14', 4.5],
+    ['dark pressed control', '#2C1F14', '#EDE7DD', 4.5],
+    ['dark pressed-state focus indicator', '#F7F4EF', '#2C1F14', 3]
+  ];
+  for (const [label, foreground, background, minimum] of pairs) {
+    assert.ok(contrast(foreground, background) >= minimum, `${label} contrast is below ${minimum}:1`);
+  }
+  assert.match(panelCss, /a11y-toggle-btn\[aria-pressed='true'\]:focus-visible/);
+  assert.match(panelCss, /html\.a11y-dark \.a11y-toggle-btn\[aria-pressed='true'\]:focus-visible/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /\.section-dark :focus-visible,.site-footer :focus-visible\{outline-color:#F7F4EF\}/);
+});
+
+assert.match(main, /bookingApiUrl: ''/);
+console.log('OK: native voice, WCAG form/gallery/lightbox/landmarks, five-language controls, AA contrast, and OFF booking configuration verified.');

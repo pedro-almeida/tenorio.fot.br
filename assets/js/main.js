@@ -29,6 +29,17 @@
   var activeLightboxIndex = -1;
   var lastLightboxTrigger = null;
 
+  function i18nText(key, fallback) {
+    if (window.TENORIO_I18N && typeof window.TENORIO_I18N.t === 'function') {
+      return window.TENORIO_I18N.t(key) || fallback;
+    }
+    return fallback;
+  }
+  function formatText(key, fallback, values) {
+    return Object.keys(values).reduce(function (text, name) {
+      return text.replace('{' + name + '}', String(values[name]));
+    }, i18nText(key, fallback));
+  }
   function buildWhatsAppUrl(message) {
     if (!SITE_CONFIG.whatsappNumber) return '';
     return 'https://wa.me/' + SITE_CONFIG.whatsappNumber + '?text=' + encodeURIComponent(message);
@@ -51,17 +62,17 @@
   }
   function renderPortfolio(category) {
     var grid = document.getElementById('portfolio-grid');
-    var statusEl = document.getElementById('portfolio-consent-status');
+    var statusEl = document.getElementById('portfolio-filter-status');
     var consentModule = window.TENORIO_CONSENT;
     if (!grid || !consentModule || typeof consentModule.filterAuthorizedPortfolio !== 'function') return;
     var totalAuthorized = consentModule.filterAuthorizedPortfolio(consentModule.items, 'todos').length;
     activePhotos = consentModule.filterAuthorizedPortfolio(consentModule.items, category || 'todos');
     grid.textContent = '';
     if (!activePhotos.length) {
-      if (statusEl) statusEl.textContent = '0 de ' + totalAuthorized + ' fotos com aceite de marketing em contrato.';
+      if (statusEl) statusEl.textContent = formatText('portfolio.filterCount', '{count} of {total} authorized photos', { count: 0, total: totalAuthorized });
       var emptyMsg = document.createElement('p');
       emptyMsg.className = 'portfolio-empty';
-      emptyMsg.textContent = 'Nenhuma fotografia autorizada nesta categoria no momento.';
+      emptyMsg.textContent = i18nText('portfolio.filterEmpty', 'No authorized photographs in this category.');
       grid.appendChild(emptyMsg);
       return;
     }
@@ -74,18 +85,21 @@
       button.className = 'portfolio-trigger';
       button.type = 'button';
       button.setAttribute('data-lightbox-index', String(index));
-      button.setAttribute('aria-label', 'Ampliar foto: ' + item.title);
+      button.setAttribute('aria-label', 'Ampliar foto ' + (item.instagramCode || item.id) + ': ' + item.title);
+      button.setAttribute('lang', 'pt-BR');
       var img = document.createElement('img');
-      img.src = item.src; img.alt = item.alt; img.width = item.width; img.height = item.height;
+      img.src = item.src; img.alt = ''; img.setAttribute('data-speech-alt', item.alt); img.width = item.width; img.height = item.height;
       img.loading = 'lazy'; img.decoding = 'async';
       button.appendChild(img);
       var caption = document.createElement('figcaption');
       caption.className = 'portfolio-caption';
+      caption.lang = 'pt-BR';
       caption.textContent = item.title;
+      figure.lang = 'pt-BR';
       figure.appendChild(button); figure.appendChild(caption); fragment.appendChild(figure);
     });
     grid.appendChild(fragment);
-    if (statusEl) statusEl.textContent = activePhotos.length + ' de ' + totalAuthorized + ' fotos com aceite de marketing em contrato.';
+    if (statusEl) statusEl.textContent = formatText('portfolio.filterCount', '{count} of {total} authorized photos', { count: activePhotos.length, total: totalAuthorized });
   }
   function initPortfolio() {
     var filterButtons = document.querySelectorAll('[data-filter]');
@@ -93,12 +107,14 @@
     var dialog = document.getElementById('lightbox');
     var dialogImg = document.getElementById('lightbox-img');
     var dialogTitle = document.getElementById('lightbox-titulo');
+    var dialogCaption = document.getElementById('lightbox-caption');
     var closeBtn = document.getElementById('lightbox-close');
     var prevBtn = document.getElementById('lightbox-prev');
     var nextBtn = document.getElementById('lightbox-next');
     renderPortfolio('todos');
     filterButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
+        if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
         var chosen = btn.getAttribute('data-filter') || 'todos';
         filterButtons.forEach(function (other) { other.setAttribute('aria-pressed', other === btn ? 'true' : 'false'); });
         renderPortfolio(chosen);
@@ -111,7 +127,15 @@
       var photo = activePhotos[safeIndex];
       activeLightboxIndex = safeIndex;
       dialogImg.src = photo.src; dialogImg.alt = photo.alt; dialogImg.width = photo.width; dialogImg.height = photo.height;
-      dialogTitle.textContent = photo.title + ' (' + (safeIndex + 1) + '/' + activePhotos.length + ')';
+      dialogImg.lang = 'pt-BR';
+      dialogTitle.textContent = photo.title + ' (foto ' + (safeIndex + 1) + ' de ' + activePhotos.length + ')';
+      dialogTitle.lang = 'pt-BR';
+      if (dialogCaption) {
+        dialogCaption.textContent = photo.alt;
+        dialogCaption.lang = 'pt-BR';
+      }
+      if (prevBtn) prevBtn.disabled = activePhotos.length <= 1;
+      if (nextBtn) nextBtn.disabled = activePhotos.length <= 1;
     }
     var savedLightboxOverflow = null;
     function restoreLightboxScroll() {
@@ -135,6 +159,7 @@
       if (!trigger) return;
       var index = parseInt(trigger.getAttribute('data-lightbox-index'), 10);
       if (Number.isNaN(index)) return;
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
       lastLightboxTrigger = trigger;
       showPhotoAt(index);
       try {
@@ -204,6 +229,12 @@
     var feedbackEl = document.getElementById('form-aviso');
     var copyBtn = document.getElementById('btn-copiar');
     if (!form) return;
+    var validationAttempted = false;
+    var requiredFields = [
+      { id: 'nome', errorId: 'nome-error', errorKey: 'quote.error.name' },
+      { id: 'tipo', errorId: 'tipo-error', errorKey: 'quote.error.type' },
+      { id: 'cidade', errorId: 'cidade-error', errorKey: 'quote.error.city' }
+    ];
     function setFeedback(text, kind) {
       if (!feedbackEl) return;
       feedbackEl.textContent = text;
@@ -222,15 +253,27 @@
     }
     function collectAndValidate() {
       var firstInvalid = null;
-      ['nome', 'tipo', 'cidade'].forEach(function (id) {
-        var el = document.getElementById(id);
+      requiredFields.forEach(function (field) {
+        var el = document.getElementById(field.id);
+        var errorEl = document.getElementById(field.errorId);
         if (!el) return;
         var isEmpty = !String(el.value || '').trim();
-        el.setAttribute('aria-invalid', isEmpty ? 'true' : 'false');
+        if (validationAttempted && isEmpty) {
+          el.setAttribute('aria-invalid', 'true');
+          el.setAttribute('aria-describedby', field.errorId);
+          if (errorEl) {
+            errorEl.textContent = i18nText(field.errorKey, 'This field is required.');
+            errorEl.hidden = false;
+          }
+        } else {
+          el.removeAttribute('aria-invalid');
+          el.removeAttribute('aria-describedby');
+          if (errorEl) errorEl.hidden = true;
+        }
         if (isEmpty && !firstInvalid) firstInvalid = el;
       });
       if (firstInvalid) {
-        setFeedback('Preenche teu nome, o tipo de ensaio e a cidade para montar o orçamento.', 'error');
+        setFeedback(i18nText('quote.error.summary', 'Complete the required fields to prepare your quote.'), 'error');
         firstInvalid.focus(); return null;
       }
       var raw = Object.fromEntries(new FormData(form).entries());
@@ -248,7 +291,8 @@
         summaryEl.id = 'form-resumo-texto';
         summaryEl.className = 'form-summary-output';
         summaryEl.setAttribute('tabindex', '0');
-        summaryEl.setAttribute('aria-label', 'Resumo do orçamento gerado');
+        summaryEl.setAttribute('aria-label', i18nText('quote.summaryAria', 'Generated quote summary'));
+        summaryEl.setAttribute('data-i18n-aria-label', 'quote.summaryAria');
         if (feedbackEl && feedbackEl.parentNode) {
           feedbackEl.parentNode.insertBefore(summaryEl, feedbackEl.nextSibling);
         } else {
@@ -256,11 +300,14 @@
         }
       }
       summaryEl.textContent = message;
+      if (copyBtn) copyBtn.disabled = false;
     }
     form.addEventListener('submit', function (event) {
       event.preventDefault();
+      validationAttempted = true;
       var data = collectAndValidate(); if (!data) return;
       var message = buildQuoteMessage(data);
+      showFormattedSummary(message);
       var waUrl = buildWhatsAppUrl(message);
       if (waUrl) {
         var popup = window.open(waUrl, '_blank');
@@ -280,7 +327,28 @@
         setFeedback('Resumo montado abaixo. Use o botão Copiar mensagem e envie pelo Instagram @tenorio.fot.br.', 'success');
       }
     });
+    requiredFields.forEach(function (field) {
+      var el = document.getElementById(field.id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        if (!validationAttempted) return;
+        if (String(el.value || '').trim()) {
+          el.removeAttribute('aria-invalid');
+          el.removeAttribute('aria-describedby');
+          var errorEl = document.getElementById(field.errorId);
+          if (errorEl) errorEl.hidden = true;
+        }
+      });
+      el.addEventListener('change', function () {
+        if (!validationAttempted || !String(el.value || '').trim()) return;
+        el.removeAttribute('aria-invalid');
+        el.removeAttribute('aria-describedby');
+        var errorEl = document.getElementById(field.errorId);
+        if (errorEl) errorEl.hidden = true;
+      });
+    });
     if (copyBtn) copyBtn.addEventListener('click', function () {
+      validationAttempted = true;
       var data = collectAndValidate(); if (!data) return;
       var message = buildQuoteMessage(data);
       showFormattedSummary(message);
@@ -298,6 +366,7 @@
     var lastTrigger = null;
     if (!dialog) return;
     function openDialog(triggerEl) {
+      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
       lastTrigger = triggerEl || document.activeElement;
       if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
       if (closeInitialBtn) closeInitialBtn.focus();

@@ -51,8 +51,8 @@
     ]
   }
   </script>
-  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261228-5">
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261228-5">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261228-6">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261228-6">
   <script>
     (function () {
       try {
@@ -73,12 +73,12 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261228-5">
-  <link rel="stylesheet" href="assets/css/a11y-panel.css?v=20261228-5">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261228-6">
+  <link rel="stylesheet" href="assets/css/a11y-panel.css?v=20261228-6">
 </head>
 <body>
   <a class="skip-link" href="#conteudo" data-i18n="skip.link">Pular para o conteúdo</a>
-  <header class="site-header">
+  <header class="site-header" role="banner">
     <div class="container header-inner">
       <a class="brand" href="#inicio" aria-label="Tenório Fotografias — Voltar ao início" data-i18n-aria-label="nav.brandLabel">
         <img class="brand-logo" src="assets/img/logo-tenorio-fotografias.svg" alt="Tenório Fotografias" width="1032" height="328" decoding="async">
@@ -186,7 +186,8 @@
             <button class="inline-disclosure-btn" type="button" data-open-ai-modal data-i18n="portfolio.aiDisclosure">Transparência sobre IA e consentimento</button>
           </div>
         </div>
-        <div class="portfolio-grid" id="portfolio-grid" aria-live="polite"></div>
+        <p class="portfolio-filter-status" id="portfolio-filter-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <div class="portfolio-grid" id="portfolio-grid"></div>
         <noscript><p class="portfolio-empty">Ative o JavaScript para carregar a galeria filtrada por registro de consentimento.</p></noscript>
       </div>
     </section>
@@ -279,7 +280,7 @@
       </div>
     </section>
 
-    <section class="section section-dark cta-band" aria-labelledby="cta-titulo">
+    <section class="section section-dark cta-band" id="chamada" aria-labelledby="cta-titulo">
       <div class="container">
         <h2 id="cta-titulo" data-i18n="cta.title">Vamos guardar sua história pela luz?</h2>
         <p data-i18n="cta.body">Me conta a data e o tipo de ensaio. Eu respondo com disponibilidade e o pacote certo, sem pressão.</p>
@@ -295,18 +296,18 @@
           <p class="section-lead" data-i18n="quote.lead">Preenche os campos para montar a mensagem. Se preferir, chama direto pelo catálogo no WhatsApp ou pelo Instagram.</p>
         </div>
         <form class="quote-form" id="form-orcamento" novalidate>
-          <div class="form-field"><label for="nome" data-i18n="quote.nameLabel">Teu nome</label><input id="nome" name="nome" type="text" autocomplete="name" placeholder="Nome completo" data-i18n-placeholder="quote.namePlaceholder" required></div>
+          <div class="form-field"><label for="nome"><span data-i18n="quote.nameLabel">Teu nome</span> <span class="field-required" data-i18n="quote.requiredLabel">(obrigatório)</span></label><input id="nome" name="nome" type="text" autocomplete="name" placeholder="Nome completo" data-i18n-placeholder="quote.namePlaceholder" aria-required="true" required><p class="form-field-error" id="nome-error" data-i18n="quote.error.name" hidden></p></div>
           <div class="form-field"><label for="contato"><span data-i18n="quote.phoneLabel">WhatsApp para retorno</span> <span class="field-hint" data-i18n="quote.optional">(opcional)</span></label><input id="contato" name="contato" type="tel" autocomplete="tel" inputmode="tel" placeholder="DDD e número" data-i18n-placeholder="quote.phonePlaceholder"></div>
-          <div class="form-field"><label for="tipo" data-i18n="quote.typeLabel">Tipo de ensaio</label><select id="tipo" name="tipo" required><option value="" data-i18n="quote.typePlaceholder">Escolhe uma opção</option><option value="Retrato profissional" data-i18n="service.retrato.title">Retrato profissional</option><option value="Formatura" data-i18n="service.formatura.title">Formatura</option><option value="Gestante e família" data-i18n="service.gestante.title">Gestante e família</option><option value="Pré-wedding e casal" data-i18n="quote.typePrewedding">Pré-wedding e casal</option><option value="Outro" data-i18n="quote.typeOther">Outro</option></select></div>
+          <div class="form-field"><label for="tipo"><span data-i18n="quote.typeLabel">Tipo de ensaio</span> <span class="field-required" data-i18n="quote.requiredLabel">(obrigatório)</span></label><select id="tipo" name="tipo" aria-required="true" required><option value="" data-i18n="quote.typePlaceholder">Escolhe uma opção</option><option value="Retrato profissional" data-i18n="service.retrato.title">Retrato profissional</option><option value="Formatura" data-i18n="service.formatura.title">Formatura</option><option value="Gestante e família" data-i18n="service.gestante.title">Gestante e família</option><option value="Pré-wedding e casal" data-i18n="quote.typePrewedding">Pré-wedding e casal</option><option value="Outro" data-i18n="quote.typeOther">Outro</option></select><p class="form-field-error" id="tipo-error" data-i18n="quote.error.type" hidden></p></div>
           <div class="form-field"><label for="pacote" data-i18n="quote.packageLabel">Pacote</label><select id="pacote" name="pacote"><option value="" data-i18n="quote.packagePlaceholder">Ainda não sei</option><option value="Essencial" data-catalog-option="pacote-essencial">Essencial — R$ 299,90 Pix / R$ 329,90 cartão</option><option value="Completo" data-catalog-option="pacote-completo">Completo — R$ 449,90 Pix / R$ 499,90 cartão</option><option value="Premium" data-catalog-option="pacote-premium">Premium — R$ 599,90 Pix / R$ 659,90 cartão</option></select></div>
-          <div class="form-field"><label for="cidade" data-i18n="quote.cityLabel">Cidade</label><select id="cidade" name="cidade" required><option value="" data-i18n="quote.cityPlaceholder">Escolhe a cidade</option><option value="Juazeiro do Norte">Juazeiro do Norte</option><option value="Crato">Crato</option><option value="Barbalha">Barbalha</option><option value="Outra cidade do Cariri" data-i18n="quote.cityOther">Outra cidade do Cariri</option></select></div>
+          <div class="form-field"><label for="cidade"><span data-i18n="quote.cityLabel">Cidade</span> <span class="field-required" data-i18n="quote.requiredLabel">(obrigatório)</span></label><select id="cidade" name="cidade" aria-required="true" required><option value="" data-i18n="quote.cityPlaceholder">Escolhe a cidade</option><option value="Juazeiro do Norte">Juazeiro do Norte</option><option value="Crato">Crato</option><option value="Barbalha">Barbalha</option><option value="Outra cidade do Cariri" data-i18n="quote.cityOther">Outra cidade do Cariri</option></select><p class="form-field-error" id="cidade-error" data-i18n="quote.error.city" hidden></p></div>
           <div class="form-field"><label for="data"><span data-i18n="quote.dateLabel">Data pretendida</span> <span class="field-hint" data-i18n="quote.optional">(opcional)</span></label><input id="data" name="data" type="date"></div>
           <div class="form-field form-field-full"><label for="mensagem"><span data-i18n="quote.detailsLabel">Detalhes</span> <span class="field-hint" data-i18n="quote.optional">(opcional)</span></label><textarea id="mensagem" name="mensagem" rows="4" placeholder="Ex.: formatura em janeiro, fotos na colação e com a família em Juazeiro do Norte." data-i18n-placeholder="quote.detailsPlaceholder"></textarea></div>
           <p class="form-privacy" data-i18n="quote.privacy">Ao enviar, montamos o resumo da tua mensagem no próprio navegador para copiar ou enviar pelos canais oficiais. Nada fica salvo neste site.</p>
           <p class="form-feedback" id="form-aviso" role="status" aria-live="polite"></p>
           <div class="form-actions">
             <button class="btn btn-primary" id="btn-enviar" type="submit" data-i18n="quote.submit">Montar resumo do orçamento</button>
-            <button class="btn" id="btn-copiar" type="button" data-i18n="quote.copy">Copiar mensagem</button>
+            <button class="btn" id="btn-copiar" type="button" data-i18n="quote.copy" disabled>Copiar mensagem</button>
             <a class="btn" data-link="whatsapp-catalog" href="#pacotes" data-i18n="quote.viewPackages">Ver pacotes e valores</a>
           </div>
         </form>
@@ -443,7 +444,7 @@
     </section>
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer" role="contentinfo">
     <div class="container footer-inner">
       <div class="footer-top">
         <a class="brand" href="#inicio" aria-label="Tenório Fotografias — Voltar ao topo" data-i18n-aria-label="footer.brandLabel">
@@ -468,14 +469,14 @@
   <dialog class="lightbox" id="lightbox" aria-labelledby="lightbox-titulo">
     <div class="lightbox-inner">
       <div class="lightbox-bar">
-        <p class="lightbox-title" id="lightbox-titulo"></p>
+        <p class="lightbox-title" id="lightbox-titulo" role="status" aria-live="polite" aria-atomic="true"></p>
         <div class="lightbox-controls">
           <button class="lightbox-btn" id="lightbox-prev" type="button" aria-label="Foto anterior" data-i18n-aria-label="lightbox.prev">&larr;</button>
           <button class="lightbox-btn" id="lightbox-next" type="button" aria-label="Próxima foto" data-i18n-aria-label="lightbox.next">&rarr;</button>
           <button class="lightbox-btn" id="lightbox-close" type="button" aria-label="Fechar ampliação" data-i18n-aria-label="lightbox.closeLabel" data-i18n="a11y.close">Fechar</button>
         </div>
       </div>
-      <figure class="lightbox-figure"><img class="lightbox-img" id="lightbox-img" src="" alt=""></figure>
+      <figure class="lightbox-figure"><img class="lightbox-img" id="lightbox-img" src="" alt=""><figcaption class="lightbox-caption" id="lightbox-caption"></figcaption></figure>
     </div>
   </dialog>
 
@@ -499,12 +500,13 @@
     </div>
   </dialog>
 
-  <script src="assets/js/consent-registry.js?v=20261228-5" defer></script>
-  <script src="assets/js/main.js?v=20261228-5" defer></script>
-  <script src="assets/js/testimonials.js?v=20261228-5" defer></script>
-  <script src="assets/js/i18n-data.js?v=20261228-5" defer></script>
-  <script src="assets/js/i18n.js?v=20261228-5" defer></script>
-  <script src="assets/js/public-booking.js?v=20261228-5" defer></script>
-  <script src="assets/js/a11y-panel.js?v=20261228-5" defer></script>
+  <script src="assets/js/consent-registry.js?v=20261228-6" defer></script>
+  <script src="assets/js/main.js?v=20261228-6" defer></script>
+  <script src="assets/js/testimonials.js?v=20261228-6" defer></script>
+  <script src="assets/js/i18n-data.js?v=20261228-6" defer></script>
+  <script src="assets/js/i18n.js?v=20261228-6" defer></script>
+  <script src="assets/js/page-speech.js?v=20261228-6" defer></script>
+  <script src="assets/js/public-booking.js?v=20261228-6" defer></script>
+  <script src="assets/js/a11y-panel.js?v=20261228-6" defer></script>
 </body>
 </html>
