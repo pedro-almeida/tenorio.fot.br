@@ -34,7 +34,10 @@ for (const match of indexHtml.matchAll(attrRe)) {
 }
 const a11yCallRe = /i18nText\('([^']+)'/g;
 for (const match of a11yJs.matchAll(a11yCallRe)) {
-  usedKeys.add(match[1]);
+  if (!match[1].endsWith('.')) usedKeys.add(match[1]);
+}
+for (const lang of LANGUAGES) {
+  usedKeys.add(`a11y.fabAria.${lang}`);
 }
 const a11yKeyPropRe = /(?:nameKey|labelKey):\s*'([^']+)'/g;
 for (const match of a11yJs.matchAll(a11yKeyPropRe)) {
@@ -78,4 +81,25 @@ for (const match of indexHtml.matchAll(imgRe)) {
 }
 assert.ok(imgCount >= 6, `Expected at least 6 local images in index.html, found ${imgCount}`);
 
-console.log(`OK: ${usedKeys.size} i18n keys verified across ${LANGUAGES.length} languages, 0 broken image paths (${imgCount} local imgs checked), #site-lang removed from header.`);
+// 5. Accessibility regression assertions for redesigned FAB, dialog semantics, landmarks, skip link, and heading hierarchy.
+assert.ok(a11yJs.includes('createA11yIconSvg'), 'a11y-panel.js must include universal accessibility icon SVG helper');
+assert.ok(a11yJs.includes('a11y-fab-flag-slot'), 'a11y-panel.js must render active language flag micro-badge on FAB');
+assert.ok(a11yJs.includes('a11y-fab-code'), 'a11y-panel.js must render visible language code on FAB');
+assert.ok(a11yJs.includes("setAttribute('aria-haspopup', 'dialog')"), 'FAB must expose aria-haspopup="dialog"');
+assert.ok(a11yJs.includes("setAttribute('aria-modal', 'true')"), 'Accessibility dialog must expose aria-modal="true"');
+assert.ok(a11yJs.includes("setAttribute('aria-labelledby', 'a11y-panel-title')"), 'Accessibility dialog must expose aria-labelledby');
+assert.ok(a11yJs.includes("event.key === 'Tab'"), 'Accessibility dialog must trap Tab focus while open');
+assert.ok(a11yJs.includes("event.key === 'Escape'"), 'Accessibility dialog must close on Escape');
+
+for (const tag of ['<header', '<nav', '<main', '<footer']) {
+  assert.ok(indexHtml.includes(tag), `index.html missing landmark ${tag}`);
+}
+assert.ok(indexHtml.includes('class="skip-link" href="#conteudo"'), 'index.html must include functional skip link to #conteudo');
+
+const headings = [...indexHtml.matchAll(/<h([1-6])\b/gi)].map((m) => Number(m[1]));
+assert.equal(headings.filter((h) => h === 1).length, 1, 'index.html must contain exactly one <h1>');
+for (let i = 1; i < headings.length; i += 1) {
+  assert.ok(headings[i] <= headings[i - 1] + 1, `Invalid heading jump from h${headings[i - 1]} to h${headings[i]}`);
+}
+
+console.log(`OK: ${usedKeys.size} i18n keys verified across ${LANGUAGES.length} languages, 0 broken image paths (${imgCount} local imgs checked), #site-lang removed from header, FAB icon+flag+code/aria/focus-trap/landmarks/headings verified.`);

@@ -219,6 +219,41 @@
     return svg;
   }
 
+  function createA11yIconSvg() {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('class', 'a11y-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+
+    var ring = document.createElementNS(svgNs, 'circle');
+    ring.setAttribute('cx', '12');
+    ring.setAttribute('cy', '12');
+    ring.setAttribute('r', '10');
+    svg.appendChild(ring);
+
+    var head = document.createElementNS(svgNs, 'circle');
+    head.setAttribute('cx', '12');
+    head.setAttribute('cy', '7.2');
+    head.setAttribute('r', '1.4');
+    head.setAttribute('fill', 'currentColor');
+    head.setAttribute('stroke', 'none');
+    svg.appendChild(head);
+
+    var arms = document.createElementNS(svgNs, 'path');
+    arms.setAttribute('d', 'M7.5 10.5 L16.5 10.5 M12 10.5 L12 14.2 M12 14.2 L9.5 18 M12 14.2 L14.5 18');
+    svg.appendChild(arms);
+    return svg;
+  }
+
   function i18nText(key, fallback) {
     if (typeof window !== 'undefined' && window.TENORIO_I18N && typeof window.TENORIO_I18N.t === 'function') {
       var translated = window.TENORIO_I18N.t(key);
@@ -227,6 +262,14 @@
     return fallback;
   }
 
+  var LANG_SHORT_MAP = {
+    'pt-BR': 'PT',
+    'en-GB': 'EN',
+    'uk': 'UK',
+    'it': 'IT',
+    'es': 'ES'
+  };
+
   function init() {
     if (!document.body || document.getElementById('a11y-panel-toggle')) return;
 
@@ -234,24 +277,43 @@
     injectCvdFilters();
     applyPrefs(prefs);
 
+    var currentLang = typeof window !== 'undefined' && window.TENORIO_I18N && typeof window.TENORIO_I18N.getCurrentLanguage === 'function'
+      ? window.TENORIO_I18N.getCurrentLanguage()
+      : 'pt-BR';
+
     var fabGroup = createEl('div', 'a11y-fab-group');
-    var toggleBtn = createEl('button', 'a11y-fab', i18nText('a11y.toggle', 'Acessibilidade'));
+    var toggleBtn = createEl('button', 'a11y-fab');
     toggleBtn.type = 'button';
     toggleBtn.id = 'a11y-panel-toggle';
+    toggleBtn.setAttribute('aria-haspopup', 'dialog');
     toggleBtn.setAttribute('aria-expanded', 'false');
     toggleBtn.setAttribute('aria-controls', 'a11y-panel');
-    toggleBtn.setAttribute('aria-label', i18nText('a11y.openLabel', 'Abrir painel de acessibilidade'));
+    var fabIcon = createA11yIconSvg();
+    var fabLabel = createEl('span', 'a11y-fab-label', i18nText('a11y.toggle', 'Acessibilidade'));
+    var fabBadge = createEl('span', 'a11y-fab-lang');
+    fabBadge.setAttribute('aria-hidden', 'true');
+    var fabFlagSlot = createEl('span', 'a11y-fab-flag-slot');
+    fabFlagSlot.appendChild(createFlagSvg(currentLang));
+    var fabCode = createEl('span', 'a11y-fab-code', LANG_SHORT_MAP[currentLang] || 'PT');
+    fabBadge.appendChild(fabFlagSlot);
+    fabBadge.appendChild(fabCode);
+    toggleBtn.appendChild(fabIcon);
+    toggleBtn.appendChild(fabLabel);
+    toggleBtn.appendChild(fabBadge);
+    toggleBtn.setAttribute('aria-label', i18nText('a11y.fabAria.' + currentLang, 'Acessibilidade e idioma, português selecionado'));
     fabGroup.appendChild(toggleBtn);
     document.body.appendChild(fabGroup);
 
     var panel = createEl('aside', 'a11y-panel');
     panel.id = 'a11y-panel';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', i18nText('a11y.dialogLabel', 'Configurações de acessibilidade'));
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'a11y-panel-title');
     panel.hidden = true;
 
     var header = createEl('div', 'a11y-panel-header');
     var title = createEl('h2', 'a11y-panel-title', i18nText('a11y.toggle', 'Acessibilidade'));
+    title.id = 'a11y-panel-title';
     var closeBtn = createEl('button', 'a11y-close-btn', i18nText('a11y.close', 'Fechar'));
     closeBtn.type = 'button';
     closeBtn.setAttribute('aria-label', i18nText('a11y.closeLabel', 'Fechar painel de acessibilidade'));
@@ -278,9 +340,6 @@
     langGrid.setAttribute('role', 'radiogroup');
     langGrid.setAttribute('aria-labelledby', 'a11y-lang-label');
 
-    var currentLang = typeof window !== 'undefined' && window.TENORIO_I18N && typeof window.TENORIO_I18N.getCurrentLanguage === 'function'
-      ? window.TENORIO_I18N.getCurrentLanguage()
-      : 'pt-BR';
     var langButtons = [];
 
     function syncLangRadios(activeLang) {
@@ -463,9 +522,11 @@
     document.body.appendChild(panel);
 
     function syncPanelLabels() {
-      toggleBtn.textContent = i18nText('a11y.toggle', 'Acessibilidade');
-      toggleBtn.setAttribute('aria-label', i18nText('a11y.openLabel', 'Abrir painel de acessibilidade'));
-      panel.setAttribute('aria-label', i18nText('a11y.dialogLabel', 'Configurações de acessibilidade'));
+      fabLabel.textContent = i18nText('a11y.toggle', 'Acessibilidade');
+      fabFlagSlot.textContent = '';
+      fabFlagSlot.appendChild(createFlagSvg(currentLang));
+      fabCode.textContent = LANG_SHORT_MAP[currentLang] || 'PT';
+      toggleBtn.setAttribute('aria-label', i18nText('a11y.fabAria.' + currentLang, 'Acessibilidade e idioma, português selecionado'));
       title.textContent = i18nText('a11y.toggle', 'Acessibilidade');
       closeBtn.textContent = i18nText('a11y.close', 'Fechar');
       closeBtn.setAttribute('aria-label', i18nText('a11y.closeLabel', 'Fechar painel de acessibilidade'));
@@ -510,8 +571,25 @@
       setOpen(false);
     });
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !panel.hidden) {
+      if (panel.hidden) return;
+      if (event.key === 'Escape') {
         setOpen(false);
+        return;
+      }
+      if (event.key === 'Tab') {
+        var focusable = Array.prototype.slice.call(
+          panel.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]')
+        );
+        if (focusable.length === 0) return;
+        var first = focusable[0];
+        var last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     });
   }

@@ -213,7 +213,12 @@ window.TENORIO_I18N_DATA = {
       "a11y.lang.en": "English (United Kingdom)",
       "a11y.lang.uk": "Українська (Україна)",
       "a11y.lang.it": "Italiano (Italia)",
-      "a11y.lang.es": "Español (España)"
+      "a11y.lang.es": "Español (España)",
+      "a11y.fabAria.pt-BR": "Acessibilidade e idioma, português selecionado",
+      "a11y.fabAria.en-GB": "Acessibilidade e idioma, inglês selecionado",
+      "a11y.fabAria.uk": "Acessibilidade e idioma, ucraniano selecionado",
+      "a11y.fabAria.it": "Acessibilidade e idioma, italiano selecionado",
+      "a11y.fabAria.es": "Acessibilidade e idioma, espanhol selecionado"
     },
     "en-GB": {
       "meta.title": "Tenório Fotografias — Portraits with character and clarity in Cariri",
@@ -403,7 +408,12 @@ window.TENORIO_I18N_DATA = {
       "a11y.lang.en": "English (United Kingdom)",
       "a11y.lang.uk": "Українська (Україна)",
       "a11y.lang.it": "Italiano (Italia)",
-      "a11y.lang.es": "Español (España)"
+      "a11y.lang.es": "Español (España)",
+      "a11y.fabAria.pt-BR": "Accessibility and language, Portuguese selected",
+      "a11y.fabAria.en-GB": "Accessibility and language, English selected",
+      "a11y.fabAria.uk": "Accessibility and language, Ukrainian selected",
+      "a11y.fabAria.it": "Accessibility and language, Italian selected",
+      "a11y.fabAria.es": "Accessibility and language, Spanish selected"
     },
     "uk": {
       "meta.title": "Tenório Fotografias — Портрети з індивідуальністю та чіткістю в регіоні Карірі",
@@ -593,7 +603,12 @@ window.TENORIO_I18N_DATA = {
       "a11y.lang.en": "English (United Kingdom)",
       "a11y.lang.uk": "Українська (Україна)",
       "a11y.lang.it": "Italiano (Italia)",
-      "a11y.lang.es": "Español (España)"
+      "a11y.lang.es": "Español (España)",
+      "a11y.fabAria.pt-BR": "Доступність і мова, вибрано португальську",
+      "a11y.fabAria.en-GB": "Доступність і мова, вибрано англійську",
+      "a11y.fabAria.uk": "Доступність і мова, вибрано українську",
+      "a11y.fabAria.it": "Доступність і мова, вибрано італійську",
+      "a11y.fabAria.es": "Доступність і мова, вибрано іспанську"
     },
     "it": {
       "meta.title": "Tenório Fotografias — Ritratti ricchi di personalità e nitidezza nel Cariri",
@@ -783,7 +798,12 @@ window.TENORIO_I18N_DATA = {
       "a11y.lang.en": "English (United Kingdom)",
       "a11y.lang.uk": "Українська (Україна)",
       "a11y.lang.it": "Italiano (Italia)",
-      "a11y.lang.es": "Español (España)"
+      "a11y.lang.es": "Español (España)",
+      "a11y.fabAria.pt-BR": "Accessibilità e lingua, portoghese selezionato",
+      "a11y.fabAria.en-GB": "Accessibilità e lingua, inglese selezionato",
+      "a11y.fabAria.uk": "Accessibilità e lingua, ucraino selezionato",
+      "a11y.fabAria.it": "Accessibilità e lingua, italiano selezionato",
+      "a11y.fabAria.es": "Accessibilità e lingua, spagnolo selezionato"
     },
     "es": {
       "meta.title": "Tenório Fotografías — Retratos con identidad y nitidez en Cariri",
@@ -973,7 +993,12 @@ window.TENORIO_I18N_DATA = {
       "a11y.lang.en": "English (United Kingdom)",
       "a11y.lang.uk": "Українська (Україна)",
       "a11y.lang.it": "Italiano (Italia)",
-      "a11y.lang.es": "Español (España)"
+      "a11y.lang.es": "Español (España)",
+      "a11y.fabAria.pt-BR": "Accesibilidad e idioma, portugués seleccionado",
+      "a11y.fabAria.en-GB": "Accesibilidad e idioma, inglés seleccionado",
+      "a11y.fabAria.uk": "Accesibilidad e idioma, ucraniano seleccionado",
+      "a11y.fabAria.it": "Accesibilidad e idioma, italiano seleccionado",
+      "a11y.fabAria.es": "Accesibilidad e idioma, español seleccionado"
     }
   }
 };
