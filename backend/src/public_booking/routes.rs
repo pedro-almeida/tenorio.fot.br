@@ -153,6 +153,12 @@ async fn infinitepay_webhook(
 }
 
 fn parse_optional_action_body(body: &[u8]) -> Result<ActionIdempotencyRequest, ApiError> {
+    const MAX_ACTION_BODY_BYTES: usize = 4096;
+    if body.len() > MAX_ACTION_BODY_BYTES {
+        return Err(ApiError::BadRequest(
+            "JSON action body exceeds maximum allowed size".to_string(),
+        ));
+    }
     if body.iter().all(|b| b.is_ascii_whitespace()) {
         return Ok(ActionIdempotencyRequest::default());
     }

@@ -1,0 +1,341 @@
+/*
+[PT-BR]: Testes unitários e de contrato para o middleware global CSRF/Origin, cabeçalhos de segurança e limites de corpo.
+[EN-GB]: Unit and contract tests for global CSRF/Origin middleware, security headers, and body size limits.
+[AI-CTX]:
+@llm-context: Security middleware test suite at backend/tests/csrf_origin_headers.rs.
+@llm-invariant: Verifies 403 deny-by-default for invalid/missing Origin/Referer/Sec-Fetch-Site, exact origin matching, webhook exceptions, and required HTTP security headers.
+@llm-security: Covers login/logout Origin enforcement, prefix bypass, null Origin, http downgrade, cross-site Sec-Fetch-Site, and body size guards.
+*/
+
+use std::collections::HashSet;
+
+use axum::body::Body;
+use axum::http::{header, HeaderMap, HeaderValue, Method, Request, StatusCode};
+use axum::middleware;
+use axum::routing::{get, post};
+use axum::Router;
+use tower::ServiceExt;
+
+use tenorio_zorya_backend::public_booking::providers::autentique::parse_autentique_webhook_json;
+use tenorio_zorya_backend::public_booking::providers::infinitepay::parse_infinitepay_webhook_json;
+use tenorio_zorya_backend::security::{
+    apply_security_headers_for_path, csrf_origin_guard, extract_origin_from_referer,
+    normalize_exact_origin, validate_mutation_origin_and_csrf, DEFAULT_ALLOWED_ORIGIN,
+    PERMISSIONS_POLICY_VALUE,
+};
+use tenorio_zorya_backend::whatsapp::models::parse_cloud_api_webhook;
+
+fn default_allowed() -> HashSet<String> {
+    let mut s = HashSet::new();
+    s.insert(DEFAULT_ALLOWED_ORIGIN.to_string());
+    s
+}
+
+#[test]
+fn normalize_exact_origin_rejects_wildcards_null_and_paths() {
+    assert_eq!(
+        normalize_exact_origin("https://tenorio.fot.br").as_deref(),
+        Some("https://tenorio.fot.br")
+    );
+    assert_eq!(normalize_exact_origin("null"), None);
+    assert_eq!(normalize_exact_origin("*"), None);
+    assert_eq!(normalize_exact_origin("https://*.tenorio.fot.br"), None);
+    assert_eq!(
+        normalize_exact_origin("https://tenorio.fot.br/painel"),
+        None
+    );
+    assert_eq!(
+        normalize_exact_origin("https://tenorio.fot.br?foo=bar"),
+        None
+    );
+}
+
+#[test]
+fn extract_origin_from_referer_parses_exact_scheme_host_port() {
+    assert_eq!(
+        extract_origin_from_referer("https://tenorio.fot.br/painel/login").as_deref(),
+        Some("https://tenorio.fot.br")
+    );
+    assert_eq!(
+        extract_origin_from_referer("https://tenorio.fot.br.evil.example/login").as_deref(),
+        Some("https://tenorio.fot.br.evil.example")
+    );
+    assert_eq!(extract_origin_from_referer("null"), None);
+}
+
+#[test]
+fn validate_mutation_blocks_all_csrf_bypass_vectors() {
+    let allowed = default_allowed();
+
+    // 1. Missing Origin and Referer => 403
+    let empty = HeaderMap::new();
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/login",
+        &empty,
+        &allowed
+    )
+    .is_err());
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/logout",
+        &empty,
+        &allowed
+    )
+    .is_err());
+
+    // 2. External Origin => 403
+    let mut external = HeaderMap::new();
+    external.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("https://evil.example"),
+    );
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/login",
+        &external,
+        &allowed
+    )
+    .is_err());
+
+    // 3. Prefix bypass => 403
+    let mut prefix = HeaderMap::new();
+    prefix.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("https://tenorio.fot.br.evil.example"),
+    );
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/galleries",
+        &prefix,
+        &allowed
+    )
+    .is_err());
+
+    // 4. Origin: null => 403
+    let mut null_origin = HeaderMap::new();
+    null_origin.insert(header::ORIGIN, HeaderValue::from_static("null"));
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/login",
+        &null_origin,
+        &allowed
+    )
+    .is_err());
+
+    // 5. HTTP downgrade => 403
+    let mut downgrade = HeaderMap::new();
+    downgrade.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("http://tenorio.fot.br"),
+    );
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/login",
+        &downgrade,
+        &allowed
+    )
+    .is_err());
+
+    // 6. Sec-Fetch-Site: cross-site even with valid Origin => 403
+    let mut cross_site = HeaderMap::new();
+    cross_site.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("https://tenorio.fot.br"),
+    );
+    cross_site.insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/login",
+        &cross_site,
+        &allowed
+    )
+    .is_err());
+
+    // 7. Sec-Fetch-Site: same-site even with valid Origin => 403
+    let mut same_site = HeaderMap::new();
+    same_site.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("https://tenorio.fot.br"),
+    );
+    same_site.insert("sec-fetch-site", HeaderValue::from_static("same-site"));
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/login",
+        &same_site,
+        &allowed
+    )
+    .is_err());
+
+    // 8. External Referer when Origin is absent => 403
+    let mut ext_ref = HeaderMap::new();
+    ext_ref.insert(
+        header::REFERER,
+        HeaderValue::from_static("https://evil.example/form"),
+    );
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/logout",
+        &ext_ref,
+        &allowed
+    )
+    .is_err());
+
+    // 9. Positive: authorized Origin + same-origin + application/json
+    let mut ok = HeaderMap::new();
+    ok.insert(
+        header::ORIGIN,
+        HeaderValue::from_static("https://tenorio.fot.br"),
+    );
+    ok.insert("sec-fetch-site", HeaderValue::from_static("same-origin"));
+    ok.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    assert!(
+        validate_mutation_origin_and_csrf(&Method::POST, "/api/v1/auth/login", &ok, &allowed)
+            .is_ok()
+    );
+
+    // 10. Positive: authorized Referer when Origin absent
+    let mut ok_ref = HeaderMap::new();
+    ok_ref.insert(
+        header::REFERER,
+        HeaderValue::from_static("https://tenorio.fot.br/painel"),
+    );
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/auth/logout",
+        &ok_ref,
+        &allowed
+    )
+    .is_ok());
+
+    // 11. Closed webhook exceptions pass CSRF guard (handled by gate + HMAC in handler)
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/booking/webhooks/autentique",
+        &empty,
+        &allowed
+    )
+    .is_ok());
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/booking/webhooks/infinitepay",
+        &empty,
+        &allowed
+    )
+    .is_ok());
+    assert!(validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/v1/whatsapp/webhook",
+        &empty,
+        &allowed
+    )
+    .is_ok());
+}
+
+#[tokio::test]
+async fn middleware_enforces_origin_and_allows_get() {
+    let app = Router::new()
+        .route("/api/v1/auth/login", post(|| async { StatusCode::OK }))
+        .route("/api/v1/auth/me", get(|| async { StatusCode::OK }))
+        .layer(middleware::from_fn(csrf_origin_guard));
+
+    // GET normal passes
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/auth/me")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    // POST without Origin/Referer => 403
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/login")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+    // POST with authorized Origin + same-origin + JSON => 200
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/login")
+                .header(header::ORIGIN, "https://tenorio.fot.br")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[test]
+fn security_headers_applied_on_api_and_panel() {
+    let mut headers = HeaderMap::new();
+    apply_security_headers_for_path("/api/v1/vault/items", &mut headers);
+
+    assert_eq!(
+        headers
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
+    assert_eq!(
+        headers
+            .get("permissions-policy")
+            .and_then(|v| v.to_str().ok()),
+        Some(PERMISSIONS_POLICY_VALUE)
+    );
+    assert_eq!(
+        headers
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    assert_eq!(
+        headers
+            .get(header::REFERRER_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-referrer")
+    );
+    assert_eq!(
+        headers
+            .get(header::X_FRAME_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("DENY")
+    );
+    assert_eq!(
+        headers.get("x-robots-tag").and_then(|v| v.to_str().ok()),
+        Some("noindex, nofollow")
+    );
+}
+
+#[test]
+fn webhook_parsers_reject_oversized_bodies() {
+    let oversized_ip = vec![b' '; 64 * 1024 + 1];
+    assert!(parse_infinitepay_webhook_json(&oversized_ip).is_err());
+
+    let oversized_au = vec![b' '; 256 * 1024 + 1];
+    assert!(parse_autentique_webhook_json(&oversized_au).is_err());
+
+    let oversized_wa = vec![b' '; 512 * 1024 + 1];
+    assert!(parse_cloud_api_webhook(&oversized_wa).is_err());
+}

@@ -249,6 +249,12 @@ impl SignatureProvider for AutentiqueAdapter {
 pub fn parse_autentique_webhook_json(
     raw_body: &[u8],
 ) -> Result<ParsedSignatureWebhook, ProviderError> {
+    const MAX_AUTENTIQUE_WEBHOOK_BYTES: usize = 256 * 1024;
+    if raw_body.len() > MAX_AUTENTIQUE_WEBHOOK_BYTES {
+        return Err(ProviderError::MalformedWebhook(
+            "webhook payload exceeds maximum allowed size".to_string(),
+        ));
+    }
     let payload: Value = serde_json::from_slice(raw_body)
         .map_err(|_| ProviderError::MalformedWebhook("invalid JSON body".to_string()))?;
 
