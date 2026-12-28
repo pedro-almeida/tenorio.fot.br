@@ -7,8 +7,8 @@
 @llm-security: Never stores plaintext passwords or raw tokens; enforces minimum password length of 12 characters.
 */
 
-use argon2::password_hash::rand_core::OsRng;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
@@ -53,10 +53,9 @@ pub fn validate_password(password: &str) -> Result<(), ApiError> {
 }
 
 pub fn hash_password(password: &str) -> Result<String, ApiError> {
-    let salt = SaltString::generate(&mut OsRng);
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::default());
     argon2
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map(|h| h.to_string())
         .map_err(|_| ApiError::Internal("failed to hash password".to_string()))
 }
@@ -119,6 +118,15 @@ mod tests {
         assert!(hash.starts_with("$argon2id$"));
         assert!(verify_password(password, &hash));
         assert!(!verify_password("WrongPassword!2026", &hash));
+    }
+
+    #[test]
+    fn verify_password_accepts_argon2_0_5_3_phc_fixture() {
+        // Generated with argon2 0.5.3 using Algorithm::Argon2id, Version::V0x13, Params::default() (m=19456,t=2,p=1)
+        const LEGACY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$Me1SfG3e+aIIW6ovHsDI5w$qrzmQHhsbD4EteosrqpaP/mTb1/zPdNyLPqw1vYxljY";
+        assert!(validate_argon2id_hash(LEGACY_HASH).is_ok());
+        assert!(verify_password("SyntheticPassword!2026", LEGACY_HASH));
+        assert!(!verify_password("WrongPassword!2026", LEGACY_HASH));
     }
 
     #[test]
