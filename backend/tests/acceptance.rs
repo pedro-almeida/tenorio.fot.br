@@ -84,7 +84,9 @@ async fn send_json(
         .method(method)
         .uri(uri)
         .header("cookie", format!("tenorio_session={TEST_SESSION_TOKEN}"))
-        .header("x-requested-with", "tenorio-test");
+        .header("x-requested-with", "tenorio-test")
+        .header("origin", "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let request = match payload {
         Some(body) => builder
             .header("content-type", "application/json")
@@ -317,7 +319,7 @@ async fn cors_allows_localhost_preflight_and_headers() {
     let req = Request::builder()
         .method("OPTIONS")
         .uri("/api/v1/galleries/syn-gallery-001")
-        .header("origin", "http://127.0.0.1:8000")
+        .header("origin", "https://tenorio.fot.br")
         .body(Body::empty())
         .expect("preflight request");
     let response = app.oneshot(req).await.expect("router oneshot");
@@ -327,7 +329,7 @@ async fn cors_allows_localhost_preflight_and_headers() {
             .headers()
             .get("access-control-allow-origin")
             .and_then(|v| v.to_str().ok()),
-        Some("http://127.0.0.1:8000")
+        Some("https://tenorio.fot.br")
     );
 }
 

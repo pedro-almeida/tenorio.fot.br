@@ -332,6 +332,13 @@ pub async fn create_infinitepay_test_link(
         ));
     }
 
+    const MAX_TEST_LINK_BODY_BYTES: usize = 1024;
+    if raw_body.len() > MAX_TEST_LINK_BODY_BYTES {
+        return Err(ApiError::BadRequest(
+            "request body exceeds maximum allowed size".to_string(),
+        ));
+    }
+
     if !raw_body.iter().all(|b| b.is_ascii_whitespace()) {
         let _: InfinitePayTestLinkRequest = serde_json::from_slice(&raw_body).map_err(|_| {
             ApiError::BadRequest(

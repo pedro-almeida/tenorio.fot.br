@@ -298,6 +298,12 @@ impl PaymentProvider for InfinitePayAdapter {
 pub fn parse_infinitepay_webhook_json(
     raw_body: &[u8],
 ) -> Result<ParsedPaymentWebhook, ProviderError> {
+    const MAX_INFINITEPAY_WEBHOOK_BYTES: usize = 64 * 1024;
+    if raw_body.len() > MAX_INFINITEPAY_WEBHOOK_BYTES {
+        return Err(ProviderError::MalformedWebhook(
+            "webhook payload exceeds maximum allowed size".to_string(),
+        ));
+    }
     let payload: Value = serde_json::from_slice(raw_body)
         .map_err(|_| ProviderError::MalformedWebhook("invalid JSON body".to_string()))?;
 

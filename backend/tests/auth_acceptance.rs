@@ -76,6 +76,10 @@ async fn send_req(
     }
     if let Some(o) = origin {
         builder = builder.header(header::ORIGIN, o);
+    } else {
+        builder = builder
+            .header(header::ORIGIN, "https://tenorio.fot.br")
+            .header("sec-fetch-site", "same-origin");
     }
     let request = match payload {
         Some(body) => builder
@@ -243,7 +247,7 @@ async fn bootstrap_once_login_logout_csrf_cors_and_rbac_flow() {
         "/api/v1/auth/login",
         None,
         false,
-        Some("http://127.0.0.1:8000"),
+        Some("https://tenorio.fot.br"),
         Some(json!({ "username": "syn-owner", "password": SYN_OWNER_PASS })),
     )
     .await;
@@ -262,7 +266,7 @@ async fn bootstrap_once_login_logout_csrf_cors_and_rbac_flow() {
         headers
             .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
             .and_then(|v| v.to_str().ok()),
-        Some("http://127.0.0.1:8000")
+        Some("https://tenorio.fot.br")
     );
     let owner_cookie = cookie_pair_from_headers(&headers);
 

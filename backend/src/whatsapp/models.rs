@@ -378,6 +378,12 @@ fn parse_unix_timestamp(raw: Option<&str>) -> DateTime<Utc> {
 
 /// Parses a raw WhatsApp Cloud API webhook JSON payload without panicking.
 pub fn parse_cloud_api_webhook(raw_body: &[u8]) -> Result<ParsedWebhookBatch, ApiError> {
+    const MAX_WHATSAPP_WEBHOOK_BYTES: usize = 512 * 1024;
+    if raw_body.len() > MAX_WHATSAPP_WEBHOOK_BYTES {
+        return Err(ApiError::BadRequest(
+            "webhook payload exceeds maximum allowed size".to_string(),
+        ));
+    }
     let root: Value = serde_json::from_slice(raw_body)
         .map_err(|_| ApiError::BadRequest("malformed webhook JSON payload".to_string()))?;
 

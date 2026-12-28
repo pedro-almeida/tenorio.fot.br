@@ -113,6 +113,9 @@ async fn send_req(
     if with_csrf {
         builder = builder.header("x-requested-with", "tenorio-inbound-test");
     }
+    builder = builder
+        .header("origin", "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let req = match payload {
         Some(body) => builder
             .header("content-type", "application/json")

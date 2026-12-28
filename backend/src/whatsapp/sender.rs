@@ -209,9 +209,24 @@ impl WhatsAppSender for CloudApiWhatsAppClient {
             });
         };
 
+        let endpoint = self.messages_endpoint();
+        #[cfg(not(test))]
+        let scheme_ok = endpoint.starts_with("https://");
+        #[cfg(test)]
+        let scheme_ok = endpoint.starts_with("https://")
+            || endpoint.starts_with("http://127.0.0.1")
+            || endpoint.starts_with("http://localhost");
+        if !scheme_ok {
+            return Err(SendFailure {
+                code: "INSECURE_ENDPOINT".to_string(),
+                class: MetaErrorClass::AuthError,
+                message: "WhatsApp Cloud API endpoint must use https://".to_string(),
+            });
+        }
+
         let resp = self
             .http
-            .post(self.messages_endpoint())
+            .post(endpoint)
             .bearer_auth(token)
             .json(payload)
             .send()

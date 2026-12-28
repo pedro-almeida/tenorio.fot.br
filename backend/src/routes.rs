@@ -191,6 +191,7 @@ fn build_router_inner(state: AppState, vault_store: Option<Arc<dyn VaultStore>>)
         .merge(hedla_preview_routes())
         .merge(svitanok_isolated_routes())
         .merge(svitlo_isolated_routes())
+        .layer(middleware::from_fn(crate::security::csrf_origin_guard))
         .layer(middleware::from_fn(cors_layer))
 }
 
@@ -201,19 +202,7 @@ fn is_public_catalog_path(path: &str) -> bool {
 }
 
 fn is_allowed_origin(origin: &str) -> bool {
-    if origin == "*" {
-        return false;
-    }
-    if let Ok(configured) = std::env::var("CORS_ALLOW_ORIGIN") {
-        let trimmed = configured.trim();
-        if !trimmed.is_empty() && trimmed != "*" && origin == trimmed {
-            return true;
-        }
-    }
-    origin.starts_with("http://127.0.0.1:")
-        || origin == "http://127.0.0.1"
-        || origin.starts_with("http://localhost:")
-        || origin == "http://localhost"
+    crate::security::is_origin_allowed(origin)
 }
 
 fn apply_cors_headers(headers: &mut axum::http::HeaderMap, origin_value: &HeaderValue) {
@@ -246,30 +235,19 @@ fn apply_public_catalog_cors_headers(headers: &mut axum::http::HeaderMap) {
     );
 }
 
-fn apply_security_headers(headers: &mut axum::http::HeaderMap) {
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
-    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-}
-
 async fn cors_layer(req: Request, next: Next) -> Response {
-    let is_public_catalog = is_public_catalog_path(req.uri().path());
+    let path = req.uri().path().to_string();
+    let is_public_catalog = is_public_catalog_path(&path);
     if is_public_catalog {
         if req.method() == Method::OPTIONS {
             let mut response = StatusCode::NO_CONTENT.into_response();
             apply_public_catalog_cors_headers(response.headers_mut());
-            apply_security_headers(response.headers_mut());
+            crate::security::apply_security_headers_for_path(&path, response.headers_mut());
             return response;
         }
         let mut response = next.run(req).await;
         apply_public_catalog_cors_headers(response.headers_mut());
-        apply_security_headers(response.headers_mut());
+        crate::security::apply_security_headers_for_path(&path, response.headers_mut());
         return response;
     }
 
@@ -284,7 +262,7 @@ async fn cors_layer(req: Request, next: Next) -> Response {
         if let Some(origin_value) = allowed_origin {
             apply_cors_headers(response.headers_mut(), &origin_value);
         }
-        apply_security_headers(response.headers_mut());
+        crate::security::apply_security_headers_for_path(&path, response.headers_mut());
         return response;
     }
 
@@ -292,7 +270,7 @@ async fn cors_layer(req: Request, next: Next) -> Response {
     if let Some(origin_value) = allowed_origin {
         apply_cors_headers(response.headers_mut(), &origin_value);
     }
-    apply_security_headers(response.headers_mut());
+    crate::security::apply_security_headers_for_path(&path, response.headers_mut());
     response
 }
 
