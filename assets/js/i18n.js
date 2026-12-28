@@ -71,6 +71,11 @@
         var key = el.getAttribute('data-i18n-aria-label');
         if (key && dict[key]) el.setAttribute('aria-label', dict[key]);
       });
+      if (dict['packages.extraLabel']) {
+        rootDoc.querySelectorAll('[data-catalog-extra-label]').forEach(function (el) {
+          el.textContent = dict['packages.extraLabel'];
+        });
+      }
     }
 
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
