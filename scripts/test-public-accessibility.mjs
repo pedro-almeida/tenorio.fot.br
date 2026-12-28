@@ -25,6 +25,8 @@ const panelCss = fs.readFileSync(path.join(root, 'assets/css/a11y-panel.css'), '
 const dictionaries = JSON.parse(fs.readFileSync(path.join(root, 'assets/data/i18n.json'), 'utf8')).translations;
 const generatedI18nSandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/js/i18n-data.js'), 'utf8'), generatedI18nSandbox);
+const portfolioI18nSandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/js/portfolio-i18n.js'), 'utf8'), portfolioI18nSandbox);
 
 function test(name, fn) {
   fn();
@@ -55,6 +57,7 @@ test('speech chooses only active-language voices and prefers local voices', () =
   const utterances = [];
   const events = {};
   const calls = { pause: 0, resume: 0, cancel: 0 };
+  const statuses = [];
   const synth = {
     getVoices: () => voices,
     addEventListener: (name, callback) => { events[name] = callback; },
@@ -70,7 +73,8 @@ test('speech chooses only active-language voices and prefers local voices', () =
     synth,
     Utterance: MockUtterance,
     getLanguage: () => lang,
-    onVoices: (available) => { assert.equal(available.length, 2); }
+    onVoices: (available) => { assert.equal(available.length, 2); },
+    onStatus: (value) => statuses.push(value)
   });
   const portuguese = reader.getMatchingVoices(lang);
   assert.deepEqual(portuguese.map((voice) => voice.voiceURI), ['pt-local', 'pt-cloud']);
@@ -89,9 +93,42 @@ test('speech chooses only active-language voices and prefers local voices', () =
   utterances[0].onend();
   assert.equal(utterances[1].text, 'Parágrafo curto');
   assert.equal(utterances[1].rate, 1.25);
+  reader.pause();
+  assert.equal(statuses.at(-1), 'paused');
+  utterances[1].onerror({ error: 'interrupted' });
+  assert.equal(statuses.at(-1), 'paused', 'pause interruption must not replace the paused state with an error');
   reader.stop();
+  utterances[1].onerror({ error: 'interrupted' });
   assert.equal(utterances.length, 2);
   assert.ok(calls.cancel > 0);
+  assert.equal(statuses.at(-1), 'stopped');
+  assert.ok(!statuses.includes('error'), 'intentional pause-then-stop cancellation must not become an error');
+});
+
+test('speech synthesis failures still announce an error', () => {
+  const statuses = [];
+  const utterances = [];
+  const synth = {
+    getVoices: () => [{ lang: 'en-GB', name: 'English', voiceURI: 'en', localService: true }],
+    speak: (utterance) => utterances.push(utterance),
+    cancel() {}
+  };
+  class MockUtterance {
+    constructor(text) { this.text = text; }
+  }
+  const reader = speech.createController({
+    synth,
+    Utterance: MockUtterance,
+    getLanguage: () => 'en-GB',
+    onStatus: (value) => statuses.push(value)
+  });
+  assert.equal(reader.speak(['A real synthesis failure']), true);
+  reader.pause();
+  reader.resume();
+  utterances[0].onerror({ error: 'interrupted' });
+  assert.ok(!statuses.includes('error'), 'late pause interruption after resume must not become an error');
+  utterances[0].onerror({ error: 'synthesis-failed' });
+  assert.equal(statuses.at(-1), 'error');
 });
 
 test('speech fallback and voiceschanged never use another language', () => {
@@ -134,7 +171,12 @@ test('speech fallback and voiceschanged never use another language', () => {
   assert.ok(reader.speak(['Texto en español']));
   assert.equal(spoken.at(-1).lang, 'es');
   assert.equal(spoken.at(-1).voice.voiceURI, 'es');
-  reader.stop();
+  const spanishUtterance = spoken.at(-1);
+  lang = 'pt-BR';
+  reader.languageChanged();
+  spanishUtterance.onerror({ error: 'canceled' });
+  assert.equal(statuses.at(-1), 'stopped');
+  assert.ok(!statuses.includes('error'), 'language-change cancellation must not become an error');
   lang = 'pt-BR';
   voiceList = voiceList.concat([{ lang: 'pt-BR', name: 'Português', voiceURI: 'pt-cloud', localService: false }]);
   reader.languageChanged();
@@ -211,6 +253,29 @@ test('voice controls and speech disclosure are translated in all five languages'
   assert.ok((main.match(/TENORIO_PAGE_SPEECH_READER\.stop\(\)/g) || []).length >= 3);
 });
 
+test('all authorised gallery titles and informative alt text are translated in five languages', () => {
+  const translations = portfolioI18nSandbox.window.TENORIO_PORTFOLIO_I18N;
+  const expectedIds = ['a01', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12', 'formatura-arthur'];
+  for (const lang of ['pt-BR', 'en-GB', 'uk', 'it', 'es']) {
+    assert.ok(translations[lang].expand.includes('{code}') && translations[lang].expand.includes('{title}'));
+    assert.ok(translations[lang].position.includes('{current}') && translations[lang].position.includes('{total}'));
+    assert.deepEqual(Object.keys(translations[lang].photos).sort(), [...expectedIds].sort());
+    for (const id of expectedIds) {
+      const photo = translations[lang].photos[id];
+      assert.ok(photo.title.trim(), `Missing ${lang} title for ${id}`);
+      assert.ok(photo.alt.trim(), `Missing ${lang} alt for ${id}`);
+    }
+    const accessibleNames = expectedIds.map((id) => translations[lang].expand
+      .replace('{code}', id).replace('{title}', translations[lang].photos[id].title));
+    assert.equal(new Set(accessibleNames).size, expectedIds.length, `Photo accessible names must be unique in ${lang}`);
+  }
+  assert.match(index, /assets\/js\/portfolio-i18n\.js/);
+  assert.match(main, /window\.addEventListener\('languagechange'/);
+  assert.match(main, /localized\.photo\.title/);
+  assert.match(main, /localized\.photo\.alt/);
+  assert.match(main, /activePortfolioCategory/);
+});
+
 test('quote form required fields, errors, focus return path, and copy gate are wired', () => {
   const quoteForm = index.match(/<form class="quote-form" id="form-orcamento"[\s\S]*?<\/form>/)?.[0] || '';
   for (const field of ['nome', 'tipo', 'cidade']) {
@@ -231,12 +296,19 @@ test('quote form required fields, errors, focus return path, and copy gate are w
 test('landmarks, gallery naming/status, lightbox description and anchors meet the requested semantics', () => {
   assert.match(index, /<header class="site-header" role="banner">/);
   assert.match(index, /<main id="conteudo">[\s\S]*<\/main>[\s\S]*<footer class="site-footer" role="contentinfo">/);
+  for (const page of ['404.html', 'galeria.html', 'linktree.html', 'piloto-inbound.html', 'privacidade.html', 'svitanok.html', 'svitlo.html', 'termos.html']) {
+    const html = fs.readFileSync(path.join(root, page), 'utf8');
+    assert.match(html, /<header\b[^>]*role="banner"/, `${page} must expose a banner landmark`);
+    assert.match(html, /<footer\b[^>]*role="contentinfo"/, `${page} must expose a contentinfo landmark`);
+    assert.ok(html.indexOf('<header') < html.indexOf('<main') && html.indexOf('<main') < html.indexOf('<footer'), `${page} landmarks must surround main content`);
+  }
   assert.match(index, /id="portfolio-filter-status" role="status" aria-live="polite"/);
   assert.doesNotMatch(index, /id="portfolio-grid" aria-live/);
-  assert.match(main, /Ampliar foto '\s*\+\s*\(item\.instagramCode \|\| item\.id\)/);
+  assert.match(main, /localized\.dictionary \? localized\.dictionary\.expand/);
+  assert.match(main, /code: item\.instagramCode \|\| item\.id/);
   assert.match(main, /img\.src = item\.src; img\.alt = '';/);
-  assert.match(main, /caption\.lang = 'pt-BR'/);
-  assert.match(main, /button\.setAttribute\('lang', 'pt-BR'\)/);
+  assert.match(main, /caption\.lang = localized\.language/);
+  assert.match(main, /button\.setAttribute\('lang', localized\.language\)/);
   assert.match(index, /id="lightbox-caption"/);
   assert.match(main, /if \(prevBtn\) prevBtn\.disabled = activePhotos\.length <= 1/);
   assert.match(main, /if \(nextBtn\) nextBtn\.disabled = activePhotos\.length <= 1/);
@@ -244,6 +316,11 @@ test('landmarks, gallery naming/status, lightbox description and anchors meet th
   assert.match(main, /lastLightboxTrigger\.focus\(\)/);
   assert.match(css, /scroll-padding-top:144px/);
   assert.match(css, /\.quote-form input,[\s\S]*scroll-margin-top:144px/);
+  for (const id of ['data', 'reserva-inicio', 'reserva-nascimento']) {
+    const input = index.match(new RegExp(`<input id="${id}"[^>]*>`))?.[0] || '';
+    assert.match(input, /type="(?:date|datetime-local)"/);
+    assert.doesNotMatch(input, /aria-label/);
+  }
 });
 
 test('focus and selected-state text pairs meet WCAG AA in light and dark themes', () => {

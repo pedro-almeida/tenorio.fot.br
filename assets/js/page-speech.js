@@ -108,7 +108,9 @@
       utterance.rate = rate;
       current = utterance;
       utterance.onend = advance;
-      utterance.onerror = function () {
+      utterance.onerror = function (event) {
+        var interruption = event && (event.error === 'canceled' || event.error === 'interrupted');
+        if (utterance._tenorioIntentionalCancel || utterance._tenorioPaused || current !== utterance || interruption) return;
         stopped = true;
         current = null;
         if (synth && typeof synth.cancel === 'function') synth.cancel();
@@ -150,6 +152,7 @@
     }
 
     function stop(announce) {
+      if (current) current._tenorioIntentionalCancel = true;
       if (synth && typeof synth.cancel === 'function') synth.cancel();
       queue = [];
       current = null;
@@ -174,6 +177,7 @@
 
     function pause() {
       if (!stopped && current && synth && typeof synth.pause === 'function') {
+        current._tenorioPaused = true;
         synth.pause();
         onStatus('paused');
       }
@@ -181,6 +185,7 @@
 
     function resume() {
       if (!stopped && current && synth && typeof synth.resume === 'function') {
+        current._tenorioPaused = false;
         synth.resume();
         onStatus('resumed');
       }
