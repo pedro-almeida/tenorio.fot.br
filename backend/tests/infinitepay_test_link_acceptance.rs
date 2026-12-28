@@ -32,9 +32,9 @@ use tenorio_zorya_backend::vault::routes::{
 use tenorio_zorya_backend::vault::security::{derive_csrf_token, seal_envelope, VaultEnvelope};
 use tenorio_zorya_backend::vault::VaultStore;
 
-fn env_lock() -> &'static Mutex<()> {
-    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| Mutex::new(()))
+fn env_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
 struct MockVaultStore {
@@ -204,7 +204,7 @@ fn sealed_handle_envelope(handle: &str) -> (String, VaultEnvelope) {
 
 #[tokio::test]
 async fn vault_first_handle_resolver_prefers_vault_and_falls_back_to_env() {
-    let _guard = env_lock().lock().unwrap();
+    let _guard = env_lock().lock().await;
     let (kek_hex, envelope) = sealed_handle_envelope("$vault_tag_syn");
     std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
     std::env::set_var("VAULT_KEK_V1", &kek_hex);
@@ -225,7 +225,7 @@ async fn vault_first_handle_resolver_prefers_vault_and_falls_back_to_env() {
 
 #[tokio::test]
 async fn rejects_non_owner_missing_csrf_gate_off_and_client_fields() {
-    let _guard = env_lock().lock().unwrap();
+    let _guard = env_lock().lock().await;
     let (kek_hex, _env) = sealed_handle_envelope("unused");
     std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
     std::env::set_var("VAULT_KEK_V1", &kek_hex);
@@ -310,7 +310,7 @@ async fn rejects_non_owner_missing_csrf_gate_off_and_client_fields() {
 
 #[tokio::test]
 async fn creates_fixed_r1_test_link_with_strict_response_and_cooldown() {
-    let _guard = env_lock().lock().unwrap();
+    let _guard = env_lock().lock().await;
     let (kek_hex, envelope) = sealed_handle_envelope("secret_syn_handle");
     std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
     std::env::set_var("VAULT_KEK_V1", &kek_hex);
