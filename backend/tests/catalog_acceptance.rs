@@ -122,6 +122,10 @@ async fn send_request(
     }
     if let Some(orig) = origin {
         builder = builder.header(header::ORIGIN, orig);
+    } else {
+        builder = builder
+            .header(header::ORIGIN, "https://tenorio.fot.br")
+            .header("sec-fetch-site", "same-origin");
     }
     let req = match raw_body {
         Some(body) => builder

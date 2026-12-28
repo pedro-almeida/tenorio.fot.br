@@ -158,6 +158,9 @@ async fn send_admin_json(
     if with_csrf {
         builder = builder.header(CSRF_HEADER_NAME, "1");
     }
+    builder = builder
+        .header(header::ORIGIN, "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let body = if let Some(val) = payload {
         builder = builder.header(header::CONTENT_TYPE, "application/json");
         Body::from(val.to_string())

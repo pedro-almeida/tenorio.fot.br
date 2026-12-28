@@ -84,7 +84,9 @@ async fn send_json(
         .method(method)
         .uri(uri)
         .header("cookie", format!("tenorio_session={TEST_SESSION_TOKEN}"))
-        .header("x-requested-with", "tenorio-test");
+        .header("x-requested-with", "tenorio-test")
+        .header("origin", "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let request = match payload {
         Some(body) => builder
             .header("content-type", "application/json")

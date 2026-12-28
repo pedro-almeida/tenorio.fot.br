@@ -166,7 +166,11 @@ async fn send_req(
     headers: &[(&str, &str)],
     raw_body: Option<String>,
 ) -> (StatusCode, Value) {
-    let mut builder = Request::builder().method(method).uri(uri);
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("origin", "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     for (k, v) in headers {
         builder = builder.header(*k, *v);
     }

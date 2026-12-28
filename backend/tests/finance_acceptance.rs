@@ -128,6 +128,9 @@ async fn send_raw(
     if let Some(tok) = gallery_token {
         builder = builder.header("x-gallery-token", tok);
     }
+    builder = builder
+        .header(header::ORIGIN, "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let request = match raw_body {
         Some(body) => builder
             .header(header::CONTENT_TYPE, "application/json")

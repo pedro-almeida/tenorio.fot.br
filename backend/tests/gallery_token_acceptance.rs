@@ -76,6 +76,9 @@ async fn send_req(
     if csrf {
         builder = builder.header("x-requested-with", "tenorio-test");
     }
+    builder = builder
+        .header(header::ORIGIN, "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let request = match payload {
         Some(body) => builder
             .header(header::CONTENT_TYPE, "application/json")
@@ -455,7 +458,7 @@ async fn expired_and_malformed_gallery_tokens_return_401_and_cors_allows_header(
     let preflight = Request::builder()
         .method("OPTIONS")
         .uri("/api/v1/galleries/syn-g-alpha")
-        .header(header::ORIGIN, "http://127.0.0.1:8000")
+        .header(header::ORIGIN, "https://tenorio.fot.br")
         .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
         .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "x-gallery-token")
         .body(Body::empty())

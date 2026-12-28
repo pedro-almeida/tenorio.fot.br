@@ -86,6 +86,9 @@ async fn send_json(
     if let Some(tok) = gallery_token {
         builder = builder.header("x-gallery-token", tok);
     }
+    builder = builder
+        .header(header::ORIGIN, "https://tenorio.fot.br")
+        .header("sec-fetch-site", "same-origin");
     let req = if let Some(json_body) = body {
         builder
             .header(header::CONTENT_TYPE, "application/json")
