@@ -7,26 +7,57 @@
 @llm-security: Enforces CSRF header on mutations (owner session / tailnet, no step-up on vault routes), seals secrets with ring AES-256-GCM envelope encryption, zeroizes plaintext, and fails closed with 503 if VaultStore is absent.
 */
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use axum::body::Bytes;
 use axum::extract::{Extension, Path};
 use axum::http::{header::HeaderName, HeaderMap, HeaderValue, StatusCode};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use chrono::Utc;
+use uuid::Uuid;
 use zeroize::Zeroize;
 
-use crate::auth::models::AuthenticatedSession;
+use crate::auth::models::{AuthenticatedSession, Role};
 use crate::error::ApiError;
+use crate::public_booking::models::PublicBookingConfig;
+use crate::public_booking::providers::infinitepay::InfinitePayAdapter;
+use crate::public_booking::providers::{CheckoutLinkRequest, PaymentProvider};
 use crate::routes::AppState;
 use crate::vault::models::{
-    VaultAuditResponse, VaultMutationResponse, VaultStatusResponse, VaultTestReadOnlyRequest,
+    InfinitePayTestLinkRequest, InfinitePayTestLinkResponse, VaultAuditResponse,
+    VaultMutationResponse, VaultStatusResponse, VaultTestReadOnlyRequest,
     VaultTestReadOnlyResponse, VaultUpsertRequest,
 };
 use crate::vault::security::{
-    compute_last4, derive_csrf_token, seal_envelope, validate_field_name, validate_integration,
-    verify_csrf_token, VaultKekConfig, STRICT_ADMIN_CSP,
+    compute_last4, derive_csrf_token, open_envelope, seal_envelope, validate_field_name,
+    validate_integration, verify_csrf_token, VaultKekConfig, STRICT_ADMIN_CSP,
 };
 use crate::vault::store::VaultStore;
+
+pub const INFINITEPAY_TEST_LINK_ENABLED_ENV: &str = "INFINITEPAY_TEST_LINK_ENABLED";
+pub const INFINITEPAY_TEST_LINK_AMOUNT_CENTS: i64 = 100;
+pub const INFINITEPAY_TEST_LINK_DESCRIPTION: &str = "Teste Tenório Fotografias";
+pub const INFINITEPAY_TEST_LINK_COOLDOWN_SECS: u64 = 10;
+
+/// Simple in-memory cooldown guard to prevent duplicate R$1.00 test-link spam.
+#[derive(Clone, Default)]
+pub struct TestLinkCooldown(Arc<Mutex<Option<Instant>>>);
+
+impl TestLinkCooldown {
+    fn check_and_mark(&self) -> bool {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        if let Some(last) = *guard {
+            if now.duration_since(last) < Duration::from_secs(INFINITEPAY_TEST_LINK_COOLDOWN_SECS) {
+                return false;
+            }
+        }
+        *guard = Some(now);
+        true
+    }
+}
 
 pub fn vault_routes() -> Router<AppState> {
     vault_router(None)
@@ -48,8 +79,14 @@ fn vault_router(store: Option<Arc<dyn VaultStore>>) -> Router<AppState> {
             "/api/v1/admin/vault/test-read-only",
             post(test_vault_connection_read_only),
         )
+        .route(
+            "/api/v1/admin/vault/infinitepay/test-link",
+            post(create_infinitepay_test_link),
+        )
         .route("/api/v1/admin/vault/audit", get(list_vault_audit))
         .layer(Extension(store))
+        .layer(Extension(TestLinkCooldown::default()))
+        .layer(Extension(None::<Arc<dyn PaymentProvider>>))
 }
 
 fn require_store(store: Option<Arc<dyn VaultStore>>) -> Result<Arc<dyn VaultStore>, ApiError> {
@@ -219,5 +256,149 @@ async fn list_vault_audit(
     Ok(with_strict_csp(
         StatusCode::OK,
         VaultAuditResponse { entries },
+    ))
+}
+
+fn is_infinitepay_test_link_enabled() -> bool {
+    std::env::var(INFINITEPAY_TEST_LINK_ENABLED_ENV)
+        .ok()
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
+}
+
+fn normalize_handle(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_start_matches('$').trim();
+    if trimmed.is_empty() || trimmed.starts_with("REPLACE_WITH_") {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Resolves `infinitepay.handle` Vault-first (decrypted via KEK), falling back to `INFINITEPAY_HANDLE` env only when unset/empty.
+/// Never logs or returns the resolved handle value in errors.
+pub async fn resolve_infinitepay_handle_vault_first(
+    vault_store: &Option<Arc<dyn VaultStore>>,
+    env_fallback: Option<&str>,
+) -> Option<String> {
+    if let Some(store) = vault_store {
+        if let Ok(Some(envelope)) = store.get_envelope("infinitepay", "handle").await {
+            if let Ok((_ver, mut kek_bytes)) = VaultKekConfig::from_env().load_kek() {
+                let opened = open_envelope(&mut kek_bytes, &envelope);
+                kek_bytes.zeroize();
+                if let Ok(mut plaintext) = opened {
+                    let normalized = std::str::from_utf8(&plaintext)
+                        .ok()
+                        .and_then(normalize_handle);
+                    plaintext.zeroize();
+                    if normalized.is_some() {
+                        return normalized;
+                    }
+                }
+            }
+        }
+    }
+    env_fallback.and_then(normalize_handle)
+}
+
+/// Owner-only, CSRF-protected, gate-controlled endpoint that creates a standalone fixed R$1.00 InfinitePay test link.
+/// Fixed amount (100 cents) and fixed description ("Teste Tenório Fotografias") are enforced server-side.
+/// Client-supplied body fields are strictly rejected. General payment/send/publish gates stay OFF.
+pub async fn create_infinitepay_test_link(
+    Extension(store): Extension<Option<Arc<dyn VaultStore>>>,
+    Extension(cooldown): Extension<TestLinkCooldown>,
+    Extension(provider_override): Extension<Option<Arc<dyn PaymentProvider>>>,
+    Extension(auth): Extension<AuthenticatedSession>,
+    headers: HeaderMap,
+    raw_body: Bytes,
+) -> Result<(StatusCode, HeaderMap, Json<InfinitePayTestLinkResponse>), ApiError> {
+    if auth.user.role != Role::Owner {
+        return Err(ApiError::Forbidden(
+            "owner role required for infinitepay test-link".to_string(),
+        ));
+    }
+    verify_csrf_token(&headers, auth.session_id)?;
+
+    if !is_infinitepay_test_link_enabled() {
+        return Err(ApiError::Forbidden(
+            "infinitepay test-link endpoint is disabled".to_string(),
+        ));
+    }
+
+    if !raw_body.iter().all(|b| b.is_ascii_whitespace()) {
+        let _: InfinitePayTestLinkRequest = serde_json::from_slice(&raw_body).map_err(|_| {
+            ApiError::BadRequest(
+                "request body must be empty; client-supplied parameters are not allowed"
+                    .to_string(),
+            )
+        })?;
+    }
+
+    if !cooldown.check_and_mark() {
+        return Err(ApiError::TooManyRequests(
+            "please wait before creating another test link".to_string(),
+        ));
+    }
+
+    let mut cfg = PublicBookingConfig::from_env();
+    let handle =
+        resolve_infinitepay_handle_vault_first(&store, cfg.infinitepay_handle.as_deref()).await;
+    if handle.is_none() && cfg.infinitepay_api_key.is_none() {
+        return Err(ApiError::ServiceUnavailable(
+            "InfinitePay handle is not configured".to_string(),
+        ));
+    }
+    cfg.infinitepay_handle = handle;
+    // Enable only the local adapter instance for this owner-authorized test link.
+    // Global INFINITEPAY_ENABLED and all other gates remain OFF.
+    cfg.infinitepay_enabled = true;
+
+    let provider: Arc<dyn PaymentProvider> = match provider_override {
+        Some(mock) => mock,
+        None => Arc::new(InfinitePayAdapter::from_config(&cfg).map_err(|_| {
+            ApiError::ServiceUnavailable("failed to initialize InfinitePay adapter".to_string())
+        })?),
+    };
+
+    let base_url = cfg.public_base_url.trim_end_matches('/');
+    let order_nsu = format!("test-r1-{}", Uuid::new_v4());
+    let req = CheckoutLinkRequest {
+        booking_id: Uuid::new_v4(),
+        order_nsu: order_nsu.clone(),
+        deposit_amount_cents: INFINITEPAY_TEST_LINK_AMOUNT_CENTS,
+        item_description: INFINITEPAY_TEST_LINK_DESCRIPTION.to_string(),
+        redirect_url: format!("{base_url}/admin/vault"),
+        webhook_url: format!("{base_url}/api/booking/webhooks/infinitepay"),
+        hold_expires_at: Utc::now() + chrono::Duration::hours(1),
+        pix_discount_bps: None,
+        assured_installments: 0,
+        customer_name: String::new(),
+        customer_email: String::new(),
+        customer_phone: String::new(),
+    };
+
+    let output = provider.create_deposit_checkout(req).await.map_err(|_| {
+        ApiError::ServiceUnavailable("failed to create InfinitePay test link".to_string())
+    })?;
+
+    if let Some(ref vault_store) = store {
+        let _ = vault_store
+            .append_audit(
+                "infinitepay",
+                "handle",
+                "test_link_created",
+                "owner",
+                None,
+                "OK",
+            )
+            .await;
+    }
+
+    Ok(with_strict_csp(
+        StatusCode::OK,
+        InfinitePayTestLinkResponse {
+            url: output.checkout_url,
+            id: output.slug.unwrap_or(order_nsu),
+        },
     ))
 }
