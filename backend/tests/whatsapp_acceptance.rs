@@ -789,6 +789,36 @@ async fn whatsapp_gateway_unsigned_mock_bypass_requires_explicit_flag() {
 }
 
 #[tokio::test]
+async fn whatsapp_gateway_absent_secret_fails_closed_without_bypass() {
+    let store = Arc::new(InMemoryWhatsAppStore::new());
+    let sender = Arc::new(MockWhatsAppSender::new());
+    let mut cfg = synthetic_config(false);
+    cfg.app_secret = None;
+    let app = build_test_app(cfg, store.clone(), sender).await;
+
+    let now_ts = Utc::now().timestamp();
+    let wh = make_message_webhook(vec![json!({
+        "from": SYNTHETIC_WA_ID_A,
+        "id": "wamid.SYN_FAIL_CLOSED_001",
+        "timestamp": now_ts.to_string(),
+        "type": "text",
+        "text": { "body": "Unsigned webhook must fail closed" }
+    })]);
+    let raw = serde_json::to_vec(&wh).expect("serialize");
+    let (status, _) = send_raw(
+        &app,
+        "POST",
+        WHATSAPP_WEBHOOK_PATH,
+        vec![("content-type", "application/json")],
+        raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let conversations = store.list_conversations().await.expect("list conversations");
+    assert!(conversations.is_empty(), "unsigned webhook must not be processed");
+}
+
+#[tokio::test]
 async fn whatsapp_gateway_postgres_when_database_url_set() {
     let Ok(database_url) = std::env::var("DATABASE_URL") else {
         eprintln!("SKIP: whatsapp_gateway_postgres_when_database_url_set (DATABASE_URL not set)");
