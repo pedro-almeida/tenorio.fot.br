@@ -321,30 +321,95 @@ fn normalize_api_key(raw: &str) -> Option<String> {
     }
 }
 
-/// Resolves `infinitepay.api_key` Vault-first (decrypted via KEK), falling back to `INFINITEPAY_API_KEY` env only when unset/empty.
-/// Never logs or returns the resolved API key value in errors or responses.
+/// Resolves `infinitepay.api_key` Vault-first (decrypted via KEK), falling back to `INFINITEPAY_API_KEY` env ONLY when no entry exists in the vault.
+/// If a vault entry exists but fails to decrypt/decode, fails closed with an error and secret-free audit event (never falls back to env).
 pub async fn resolve_infinitepay_api_key_vault_first(
     vault_store: &Option<Arc<dyn VaultStore>>,
     env_fallback: Option<&str>,
-) -> Option<String> {
+) -> Result<Option<String>, ApiError> {
     if let Some(store) = vault_store {
-        if let Ok(Some(envelope)) = store.get_envelope("infinitepay", "api_key").await {
-            if let Ok((_ver, mut kek_bytes)) = VaultKekConfig::from_env().load_kek() {
+        match store.get_envelope("infinitepay", "api_key").await {
+            Ok(Some(envelope)) => {
+                let (_ver, mut kek_bytes) = match VaultKekConfig::from_env().load_kek() {
+                    Ok(v) => v,
+                    Err(_) => {
+                        let _ = store
+                            .append_audit(
+                                "infinitepay",
+                                "api_key",
+                                "decrypt_failed",
+                                "system",
+                                Some(envelope.key_version),
+                                "KEK_UNAVAILABLE",
+                            )
+                            .await;
+                        return Err(ApiError::ServiceUnavailable(
+                            "failed to decrypt vault API key".to_string(),
+                        ));
+                    }
+                };
                 let opened = open_envelope(&mut kek_bytes, &envelope);
                 kek_bytes.zeroize();
-                if let Ok(mut plaintext) = opened {
-                    let normalized = std::str::from_utf8(&plaintext)
-                        .ok()
-                        .and_then(normalize_api_key);
-                    plaintext.zeroize();
-                    if normalized.is_some() {
-                        return normalized;
+                let mut plaintext = match opened {
+                    Ok(bytes) => bytes,
+                    Err(_) => {
+                        let _ = store
+                            .append_audit(
+                                "infinitepay",
+                                "api_key",
+                                "decrypt_failed",
+                                "system",
+                                Some(envelope.key_version),
+                                "DECRYPT_ERROR",
+                            )
+                            .await;
+                        return Err(ApiError::ServiceUnavailable(
+                            "failed to decrypt vault API key".to_string(),
+                        ));
                     }
-                }
+                };
+                let normalized = std::str::from_utf8(&plaintext)
+                    .ok()
+                    .and_then(normalize_api_key);
+                plaintext.zeroize();
+                return match normalized {
+                    Some(key) => Ok(Some(key)),
+                    None => {
+                        let _ = store
+                            .append_audit(
+                                "infinitepay",
+                                "api_key",
+                                "decrypt_failed",
+                                "system",
+                                Some(envelope.key_version),
+                                "INVALID_PAYLOAD",
+                            )
+                            .await;
+                        Err(ApiError::ServiceUnavailable(
+                            "invalid vault API key payload".to_string(),
+                        ))
+                    }
+                };
+            }
+            Ok(None) => {}
+            Err(_) => {
+                let _ = store
+                    .append_audit(
+                        "infinitepay",
+                        "api_key",
+                        "decrypt_failed",
+                        "system",
+                        None,
+                        "VAULT_READ_ERROR",
+                    )
+                    .await;
+                return Err(ApiError::ServiceUnavailable(
+                    "failed to read vault API key".to_string(),
+                ));
             }
         }
     }
-    env_fallback.and_then(normalize_api_key)
+    Ok(env_fallback.and_then(normalize_api_key))
 }
 
 /// Owner-only, CSRF-protected, gate-controlled endpoint that creates a standalone fixed R$1.00 InfinitePay test link.
@@ -397,12 +462,14 @@ pub async fn create_infinitepay_test_link(
     let handle =
         resolve_infinitepay_handle_vault_first(&store, cfg.infinitepay_handle.as_deref()).await;
     let api_key =
-        resolve_infinitepay_api_key_vault_first(&store, cfg.infinitepay_api_key.as_deref()).await;
-    if handle.is_none() && api_key.is_none() {
+        resolve_infinitepay_api_key_vault_first(&store, cfg.infinitepay_api_key.as_deref()).await?;
+    if handle.is_none() {
         return Err(ApiError::ServiceUnavailable(
             "InfinitePay handle is not configured".to_string(),
         ));
     }
+    let api_key_used = api_key.is_some();
+    let handle_sent = !api_key_used;
     cfg.infinitepay_handle = handle;
     cfg.infinitepay_api_key = api_key;
     // Enable only the local adapter instance for this owner-authorized test link.
@@ -438,14 +505,16 @@ pub async fn create_infinitepay_test_link(
     })?;
 
     if let Some(ref vault_store) = store {
+        let audit_field = if api_key_used { "api_key" } else { "handle" };
+        let audit_status = format!("OK;handle_sent={handle_sent};api_key_used={api_key_used}");
         let _ = vault_store
             .append_audit(
                 "infinitepay",
-                "handle",
+                audit_field,
                 "test_link_created",
                 "owner",
                 None,
-                "OK",
+                &audit_status,
             )
             .await;
     }

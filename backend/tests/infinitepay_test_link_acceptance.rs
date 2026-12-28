@@ -357,6 +357,10 @@ async fn creates_fixed_r1_test_link_with_strict_response_and_cooldown() {
         .ends_with("/api/booking/webhooks/infinitepay"));
     assert_eq!(captured.assured_installments, 0);
     assert!(captured.pix_discount_bps.is_none());
+    assert_eq!(
+        mock_vault.audits.lock().unwrap().as_slice(),
+        &["test_link_created:OK;handle_sent=true;api_key_used=false".to_string()]
+    );
 
     // Cooldown rejects immediate duplicate call
     let err = create_infinitepay_test_link(
@@ -470,7 +474,10 @@ async fn vault_first_api_key_resolver_prefers_vault_and_rejects_empty() {
     std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
     std::env::set_var("VAULT_KEK_V1", &kek_hex);
 
-    struct ApiKeyVault(Mutex<Option<VaultEnvelope>>);
+    struct ApiKeyVault {
+        env: Mutex<Option<VaultEnvelope>>,
+        audits: Mutex<Vec<String>>,
+    }
     #[async_trait]
     impl VaultStore for ApiKeyVault {
         async fn list_status(&self) -> Result<Vec<VaultStatusEntry>, ApiError> {
@@ -482,7 +489,7 @@ async fn vault_first_api_key_resolver_prefers_vault_and_rejects_empty() {
             field_name: &str,
         ) -> Result<Option<VaultEnvelope>, ApiError> {
             if integration == "infinitepay" && field_name == "api_key" {
-                return Ok(self.0.lock().unwrap().as_ref().map(|e| VaultEnvelope {
+                return Ok(self.env.lock().unwrap().as_ref().map(|e| VaultEnvelope {
                     key_version: e.key_version,
                     wrapped_dek: e.wrapped_dek.clone(),
                     dek_nonce: e.dek_nonce,
@@ -513,30 +520,63 @@ async fn vault_first_api_key_resolver_prefers_vault_and_rejects_empty() {
             &self,
             _i: &str,
             _f: &str,
-            _act: &str,
+            act: &str,
             _actor: &str,
             _kv: Option<i32>,
-            _s: &str,
+            s: &str,
         ) -> Result<(), ApiError> {
+            self.audits.lock().unwrap().push(format!("{act}:{s}"));
             Ok(())
         }
     }
 
-    let store: Arc<dyn VaultStore> = Arc::new(ApiKeyVault(Mutex::new(Some(envelope))));
+    let store: Arc<dyn VaultStore> = Arc::new(ApiKeyVault {
+        env: Mutex::new(Some(envelope)),
+        audits: Mutex::new(vec![]),
+    });
     let resolved = tenorio_zorya_backend::vault::routes::resolve_infinitepay_api_key_vault_first(
         &Some(store),
         Some("inchk_syn_env_fallback"),
     )
-    .await;
+    .await
+    .expect("valid vault key should succeed");
     assert_eq!(resolved.as_deref(), Some("inchk_syn_vault_key_9988"));
 
-    let empty_store: Arc<dyn VaultStore> = Arc::new(ApiKeyVault(Mutex::new(None)));
+    let empty_store: Arc<dyn VaultStore> = Arc::new(ApiKeyVault {
+        env: Mutex::new(None),
+        audits: Mutex::new(vec![]),
+    });
     let fallback = tenorio_zorya_backend::vault::routes::resolve_infinitepay_api_key_vault_first(
         &Some(empty_store),
         Some("inchk_syn_env_fallback"),
     )
-    .await;
+    .await
+    .expect("missing vault entry may fall back to env");
     assert_eq!(fallback.as_deref(), Some("inchk_syn_env_fallback"));
+
+    // Decrypt failure (wrong KEK) MUST fail closed with audit and NEVER fall back to env.
+    let mut bad_kek = [0x42u8; 32];
+    let mut bad_plain = b"inchk_syn_corrupt".to_vec();
+    let corrupt_env =
+        seal_envelope(&mut bad_kek, 1, "infinitepay", "api_key", &mut bad_plain).expect("seal");
+    let wrong_kek_hex = hex::encode([0x99u8; 32]);
+    std::env::set_var("VAULT_KEK_V1", &wrong_kek_hex);
+    let corrupt_vault = Arc::new(ApiKeyVault {
+        env: Mutex::new(Some(corrupt_env)),
+        audits: Mutex::new(vec![]),
+    });
+    let corrupt_store: Arc<dyn VaultStore> = corrupt_vault.clone();
+    let err = tenorio_zorya_backend::vault::routes::resolve_infinitepay_api_key_vault_first(
+        &Some(corrupt_store),
+        Some("inchk_syn_env_should_not_be_used"),
+    )
+    .await
+    .expect_err("decrypt error must fail closed");
+    assert!(matches!(err, ApiError::ServiceUnavailable(_)));
+    assert_eq!(
+        corrupt_vault.audits.lock().unwrap().as_slice(),
+        &["decrypt_failed:DECRYPT_ERROR".to_string()]
+    );
 
     std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
     std::env::remove_var("VAULT_KEK_V1");
@@ -585,10 +625,22 @@ fn infinitepay_adapter_rejects_advanced_options_without_api_key() {
     assert!(matches!(err, ProviderError::Misconfigured(_)));
 
     // assured_installments > 0 without API key MUST be explicitly rejected
-    let mut installments_req = basic_req;
+    let mut installments_req = basic_req.clone();
     installments_req.assured_installments = 3;
     let err = adapter
         .build_links_payload(&installments_req)
         .expect_err("assured_installments must be rejected without API key");
+    assert!(matches!(err, ProviderError::Misconfigured(_)));
+
+    // Missing handle MUST be rejected even when API key is configured (required for /payment_check)
+    let no_handle_cfg = PublicBookingConfig {
+        infinitepay_handle: None,
+        infinitepay_api_key: Some("inchk_syn_key".to_string()),
+        ..Default::default()
+    };
+    let no_handle_adapter = InfinitePayAdapter::from_config(&no_handle_cfg).expect("adapter");
+    let err = no_handle_adapter
+        .build_links_payload(&basic_req)
+        .expect_err("missing handle must be rejected even with API key");
     assert!(matches!(err, ProviderError::Misconfigured(_)));
 }

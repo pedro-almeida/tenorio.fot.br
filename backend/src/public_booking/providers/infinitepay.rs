@@ -53,9 +53,10 @@ impl InfinitePayAdapter {
     }
 
     pub fn build_links_payload(&self, req: &CheckoutLinkRequest) -> Result<Value, ProviderError> {
-        if self.api_key.is_none() && self.handle.is_none() {
+        if self.handle.is_none() {
             return Err(ProviderError::Misconfigured(
-                "either INFINITEPAY_API_KEY or INFINITEPAY_HANDLE must be configured".to_string(),
+                "INFINITEPAY_HANDLE must be configured (required for /payment_check confirmation)"
+                    .to_string(),
             ));
         }
         if req.deposit_amount_cents < 100 {
