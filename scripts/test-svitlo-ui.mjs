@@ -23,9 +23,24 @@ const html = fs.readFileSync(path.join(repoRoot, 'svitlo.html'), 'utf8');
 const js = fs.readFileSync(path.join(repoRoot, 'assets/js/svitlo.js'), 'utf8');
 const ui = require(path.join(repoRoot, 'assets/js/svitlo.js'));
 
-const stripHtmlComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
-const stripJsComments = (text) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const stripHtmlComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/<!--[\s\S]*?-->/g, '');
+  } while (next !== prev);
+  return next;
+};
+const stripJsComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  } while (next !== prev);
+  return next;
+};
 
 // 1. Mozok trilingual headers
 for (const [name, content] of [['svitlo.html', html], ['assets/js/svitlo.js', js]]) {

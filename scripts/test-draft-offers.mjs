@@ -35,7 +35,15 @@ const allDraftTextFiles = [
 ];
 
 const domainTagRegex = /@llm-(?:consent|ethics|security|design|governance|mcp|workflow|ui):/;
-const stripHtmlComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
+const stripHtmlComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/<!--[\s\S]*?-->/g, '');
+  } while (next !== prev);
+  return next;
+};
 
 // 1. Trilingual Mozok headers on every draft file
 for (const relPath of allDraftTextFiles) {

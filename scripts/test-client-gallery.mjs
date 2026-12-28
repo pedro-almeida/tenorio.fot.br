@@ -33,9 +33,24 @@ const {
 } = require(path.join(repoRoot, 'assets/js/client-gallery.js'));
 
 // 1. Static safety checks on galeria.html and client-gallery.js
-const stripHtmlComments = (text) => text.replace(/<!--[\s\S]*?-->/g, '');
-const stripJsComments = (text) =>
-  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const stripHtmlComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/<!--[\s\S]*?-->/g, '');
+  } while (next !== prev);
+  return next;
+};
+const stripJsComments = (text) => {
+  let prev;
+  let next = text;
+  do {
+    prev = next;
+    next = prev.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  } while (next !== prev);
+  return next;
+};
 
 assert.ok(!/innerHTML/.test(stripHtmlComments(galleryHtml)), 'galeria.html must not use innerHTML');
 assert.ok(!/window\.location\.href/.test(stripHtmlComments(galleryHtml)), 'galeria.html must not use window.location.href');
