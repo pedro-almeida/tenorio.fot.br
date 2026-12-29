@@ -440,6 +440,12 @@ html.a11y-dark .brand-logo {
   filter: invert(1) brightness(1.08);
 }
 
+html.a11y-dark .quote-form input::placeholder,
+html.a11y-dark .quote-form textarea::placeholder {
+  color: #D6CCC0;
+  opacity: 1;
+}
+
 html.a11y-dark main .hero .hero-lead,
 html.a11y-dark .hero-lead,
 html.a11y-dark .hero p,
