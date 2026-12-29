@@ -138,51 +138,55 @@ for (const [label, content] of [
   assert.ok(!secretRe.test(content), `${label} must not contain any secret`);
 }
 
-// 6. Nginx template regression check: reject trailing-slash location with file alias when `index` directive applies
-function hasTrailingSlashFileAliasBug(confText) {
+// 6. Nginx template regression check: FORBID `alias` on /admin/ (must use `root` + `try_files` for nginx 1.18 compatibility)
+function hasAdminAliasDirective(confText) {
   const uncommented = confText.replace(/#.*$/gm, '');
-  const hasIndexDirective = /\bindex\s+[^;]+;/m.test(uncommented);
-  if (!hasIndexDirective) return false;
-  const locationBlocks = [...uncommented.matchAll(/location\s+(?:=\s*|\^~\s*)?(\S+\/)\s*\{([\s\S]*?)\}/gm)];
+  const locationBlocks = [...uncommented.matchAll(/location\s+(?:=\s*|\^~\s*|\~\*?\s*)?(\S+)\s*\{([\s\S]*?)\}/gm)];
   for (const [, locUri, body] of locationBlocks) {
-    const aliasMatch = body.match(/\balias\s+([^;\s]+)\s*;/);
-    if (aliasMatch) {
-      const aliasTarget = aliasMatch[1];
-      if (!aliasTarget.endsWith('/')) {
-        return `${locUri} -> ${aliasTarget}`;
-      }
+    if (locUri.startsWith('/admin') && /\balias\s+[^;]+;/m.test(body)) {
+      return locUri;
     }
   }
   return false;
 }
 
-// Self-test detector against the historical HTTP 500 `index.htmlindex.html` regression
+// Self-test detector against both file-alias and directory-alias /admin/ regressions on nginx 1.18
 assert.equal(
   Boolean(
-    hasTrailingSlashFileAliasBug(
+    hasAdminAliasDirective(
       'server { index index.html; location = /admin/ { alias /opt/tenorio-projeto/infra/tailnet/admin/index.html; } }'
     )
   ),
   true,
-  'Regression detector must catch trailing-slash location alias pointing to a file while index applies'
+  'Regression detector must reject file alias on = /admin/'
 );
 assert.equal(
-  hasTrailingSlashFileAliasBug(nginx),
+  Boolean(
+    hasAdminAliasDirective(
+      'server { index index.html; location ^~ /admin/ { alias /opt/tenorio-projeto/infra/tailnet/admin/; index index.html; } }'
+    )
+  ),
+  true,
+  'Regression detector must reject directory alias on ^~ /admin/'
+);
+assert.equal(
+  hasAdminAliasDirective(nginx),
   false,
-  `Nginx template must not point a trailing-slash location alias at a file when index applies (found: ${hasTrailingSlashFileAliasBug(nginx)})`
+  `Nginx template must NOT use alias in any /admin location (found on: ${hasAdminAliasDirective(nginx)})`
 );
 
 const nginxUncommented = nginx.replace(/#.*$/gm, '');
+assert.ok(!/\balias\s+/m.test(nginxUncommented), 'Nginx template must contain zero alias directives');
 assert.ok(nginxUncommented.includes('listen TAILNET_IP:443 ssl'), 'Nginx template must listen on TAILNET_IP:443 ssl');
 assert.ok(!/^\s*listen\s+(0\.0\.0\.0|\[\::\]|443)\b/m.test(nginxUncommented), 'Nginx template must not bind 0.0.0.0, [::], or wildcard 443');
 assert.ok(/location\s*=\s*\/painel\.html\s*\{[\s\S]*?return\s+301\s+\/admin\/;/m.test(nginxUncommented), 'Nginx template must redirect /painel.html to /admin/');
 assert.ok(/location\s*=\s*\/admin\s*\{[\s\S]*?return\s+301\s+\/admin\/;/m.test(nginxUncommented), 'Nginx template must redirect /admin to /admin/');
-assert.ok(!/location\s*=\s*\/admin\/\s*\{/m.test(nginxUncommented), 'Nginx template must not define an exact = /admin/ file-alias block');
+assert.ok(!/location\s*=\s*\/admin\/\s*\{/m.test(nginxUncommented), 'Nginx template must not define an exact = /admin/ block');
 assert.ok(
-  /location\s+\^~\s+\/admin\/\s*\{[\s\S]*?alias\s+\/opt\/tenorio\/tenorio\.fot\.br\/infra\/tailnet\/admin\/;[\s\S]*?index\s+index\.html;[\s\S]*?default_type\s+text\/html;[\s\S]*?autoindex\s+off;/m.test(
+  /location\s+\^~\s+\/admin\/\s*\{[\s\S]*?root\s+\/opt\/tenorio\/tenorio\.fot\.br\/infra\/tailnet;[\s\S]*?index\s+index\.html;[\s\S]*?try_files\s+\$uri\s+\$uri\/\s+=404;[\s\S]*?default_type\s+text\/html;[\s\S]*?autoindex\s+off;/m.test(
     nginxUncommented
   ),
-  'Nginx template must serve /admin/ and /admin/* via directory alias .../infra/tailnet/admin/ with index index.html and default_type text/html'
+  'Nginx template must serve /admin/ and /admin/* via root .../infra/tailnet + index index.html + try_files $uri $uri/ =404 + default_type text/html + autoindex off'
 );
 assert.ok(/location\s+\^~\s+\/infra\/\s*\{\s*return\s+404;/m.test(nginxUncommented), 'Nginx template must block raw /infra/ HTTP access with 404');
 assert.ok(nginxUncommented.includes('proxy_pass http://127.0.0.1:8091;'), 'Nginx template must proxy /api/ to 127.0.0.1:8091');
