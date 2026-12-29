@@ -24,6 +24,8 @@ const {
   maskVaultStatus,
   redactVaultSecrets,
   buildVaultWritePayload,
+  isValidHttpsUrl,
+  formatInfinitePayTestLinkError,
   createDashboardApiClient
 } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
@@ -129,10 +131,11 @@ try {
   await client.deleteVaultSecret('ai', 'api_key', 'csrf-syn-1');
   await client.testVaultConnectionReadOnly('ai');
   await client.listVaultAudit();
+  await client.createInfinitePayTestLink('csrf-syn-1');
 } finally {
   global.fetch = originalFetch;
 }
-assert.strictEqual(calls.length, 5);
+assert.strictEqual(calls.length, 6);
 assert.strictEqual(calls[0].method, 'GET');
 assert.strictEqual(calls[1].method, 'PUT');
 assert.strictEqual(calls[1].headers['X-CSRF-Token'], 'csrf-syn-1');
@@ -143,6 +146,10 @@ assert.strictEqual(calls[2].headers['X-Step-Up-Token'], undefined);
 assert.strictEqual(calls[3].method, 'POST');
 assert.ok(String(calls[3].body).includes('"mode":"read_only"'), 'connection test must declare read_only mode');
 assert.strictEqual(calls[4].method, 'GET');
+assert.strictEqual(calls[5].method, 'POST');
+assert.ok(calls[5].url.endsWith('/api/v1/admin/vault/infinitepay/test-link'), 'test-link must call infinitepay test-link endpoint');
+assert.strictEqual(calls[5].headers['X-CSRF-Token'], 'csrf-syn-1');
+assert.strictEqual(calls[5].body, undefined, 'test-link POST must send no body');
 
 // 6. UI V4 fixed-field vault (no free-text Campo, no step-up) and Svitlo modal in infra/tailnet/admin/index.html
 const painelHtml = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/index.html'), 'utf8');
@@ -280,6 +287,30 @@ for (const forbiddenPublicPath of [
 assert.ok(painelHtml.includes('/admin/dashboard.css?v='), 'tailnet admin shell must load /admin/dashboard.css');
 assert.ok(painelHtml.includes('/admin/dashboard.js?v='), 'tailnet admin shell must load /admin/dashboard.js');
 
+// 11. InfinitePay R$ 1,00 test-link helpers & static checks
+assert.strictEqual(isValidHttpsUrl('https://checkout.infinitepay.io/syn-test-1'), true);
+assert.strictEqual(isValidHttpsUrl('http://checkout.infinitepay.io/syn-test-1'), false);
+assert.strictEqual(isValidHttpsUrl('javascript:alert(1)'), false);
+assert.strictEqual(isValidHttpsUrl(''), false);
+
+const err429 = formatInfinitePayTestLinkError({ status: 429 });
+assert.ok(err429.includes('429') && err429.includes('Aguarde'), '429 error must explain cooldown in pt-BR');
+const err403 = formatInfinitePayTestLinkError({ status: 403 });
+assert.ok(err403.includes('403') && err403.includes('desativado'), '403 error must explain gate-off/owner requirement in pt-BR');
+
+assert.ok(dashboardJs.includes('createInfinitePayTestLink'), 'dashboard.js must expose createInfinitePayTestLink');
+assert.ok(dashboardJs.includes('Gerar link de teste R$ 1,00'), 'dashboard.js must render test-link button label');
+assert.ok(
+  dashboardJs.includes("def.integration === 'infinitepay' && def.fieldName === 'api_key'"),
+  'test-link button must be scoped strictly to infinitepay api_key card'
+);
+assert.ok(dashboardJs.includes('noopener noreferrer'), 'test-link anchor must include rel="noopener noreferrer"');
+assert.ok(
+  dashboardJs.includes('link real de R$ 1,00') && dashboardJs.includes('Nenhum envio automático'),
+  'confirmation modal must warn about real R$ 1,00 link and no automatic client send'
+);
+assert.ok(!/\.innerHTML\b/.test(dashboardJs), 'dashboard.js must not use innerHTML');
+
 console.log(
-  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and tailnet-only admin relocation verified.'
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, InfinitePay R$ 1,00 test-link UI, and tailnet-only admin relocation verified.'
 );
