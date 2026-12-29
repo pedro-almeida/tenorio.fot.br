@@ -219,6 +219,16 @@ const adminIndexHtml = fs.readFileSync(path.join(repoRoot, 'admin/index.html'), 
 assert.ok(!adminIndexHtml.includes('http-equiv="refresh"'), 'admin/index.html must not meta-refresh to an internal host');
 assert.ok(!/ts\.net/i.test(adminIndexHtml), 'admin/index.html must not expose any Tailscale host');
 assert.ok(adminIndexHtml.includes('href="/painel.html"'), 'admin/index.html must link to same-domain /painel.html');
+assert.ok(adminIndexHtml.includes('<meta name="robots" content="noindex, nofollow">'), 'admin/index.html must stay noindex, nofollow');
+assert.ok(adminIndexHtml.includes('<title>Admin — Tenório Fotografias</title>'), 'admin/index.html title must use Admin');
+assert.ok(adminIndexHtml.includes('>Admin</h1>'), 'admin/index.html heading must be Admin');
+assert.ok(!adminIndexHtml.includes('Painel administrativo'), 'admin/index.html must not retain Painel administrativo');
+assert.ok(adminIndexHtml.includes('>Abrir admin</a>'), 'admin/index.html primary button must be Abrir admin');
+assert.ok(!adminIndexHtml.includes('Abrir painel'), 'admin/index.html must not retain Abrir painel');
+assert.ok(adminIndexHtml.includes('admin-entry-back-link'), 'admin/index.html Voltar ao site link must carry admin-entry-back-link class');
+assert.ok(dashboardCss.includes('.admin-entry-back-link'), 'dashboard.css must style .admin-entry-back-link for WCAG AA contrast');
+assert.ok(dashboardCss.includes('.admin-entry-back-link:focus-visible'), 'dashboard.css must style .admin-entry-back-link:focus-visible');
+assert.ok(dashboardCss.includes('min-height: 44px;'), 'dashboard.css must enforce 44px minimum target height');
 
 console.log(
   'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and same-domain admin entry verified.'
