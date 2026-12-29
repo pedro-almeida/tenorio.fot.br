@@ -3753,10 +3753,16 @@
     if (!cleanField) {
       throw new Error('Nome do campo é obrigatório.');
     }
+    if (!/^[a-z0-9_]{1,64}$/.test(cleanField)) {
+      throw new Error('Nome do campo inválido.');
+    }
+    if (typeof secretValue !== 'string' || !secretValue.trim()) {
+      throw new Error('Valor do segredo é obrigatório.');
+    }
     return {
       integration: cleanIntegration,
       field_name: cleanField,
-      secret_value: String(secretValue || '')
+      secret_value: secretValue
     };
   }
 

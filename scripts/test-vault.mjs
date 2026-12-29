@@ -78,6 +78,43 @@ const payload = buildVaultWritePayload('ai', 'api_key', syntheticSecret);
 assert.strictEqual(payload.integration, 'ai');
 assert.strictEqual(payload.field_name, 'api_key');
 
+const pendingVaultFields = [
+  ['google_calendar', 'client_id'],
+  ['google_calendar', 'client_secret'],
+  ['google_calendar', 'refresh_token'],
+  ['postpone', 'api_token']
+];
+for (const [integration, fieldName] of pendingVaultFields) {
+  const pendingPayload = buildVaultWritePayload(integration, fieldName, syntheticSecret);
+  assert.strictEqual(pendingPayload.integration, integration);
+  assert.strictEqual(pendingPayload.field_name, fieldName);
+  assert.strictEqual(pendingPayload.secret_value, syntheticSecret);
+
+  for (const invalidSecret of ['', '   ', null, undefined]) {
+    assert.throws(
+      () => buildVaultWritePayload(integration, fieldName, invalidSecret),
+      (err) => {
+        assert.ok(err instanceof Error);
+        assert.ok(!err.message.includes(syntheticSecret), 'error must not leak secrets');
+        return true;
+      },
+      `expected empty/invalid secret rejection for ${integration}:${fieldName}`
+    );
+  }
+}
+
+for (const invalidField of ['', '   ', 'bad field!', 'UPPERCASE', 'field-with-dash', 'a'.repeat(65)]) {
+  assert.throws(
+    () => buildVaultWritePayload('google_calendar', invalidField, syntheticSecret),
+    (err) => {
+      assert.ok(err instanceof Error);
+      assert.ok(!err.message.includes(syntheticSecret), 'error must not leak secrets');
+      return true;
+    },
+    `expected invalid fieldName rejection for ${JSON.stringify(invalidField)}`
+  );
+}
+
 // 5. Mocked API client verification (CSRF + step-up headers, read-only test mode, zero outbound sends)
 const calls = [];
 const originalFetch = global.fetch;
@@ -206,6 +243,19 @@ assert.ok(dashboardJs.includes('is-collapsed'), 'configured vault cards must col
 assert.ok(dashboardJs.includes("editBtn.textContent = 'Editar'"), 'configured vault cards must require deliberate Editar click');
 assert.ok(dashboardJs.includes('Testar presença no cofre?'), 'Testar presença must require modal confirmation');
 assert.ok(dashboardJs.includes('updateVaultCounts'), 'vault counts must be dynamically derived from VAULT_FIXED_FIELDS');
+const vaultFixedMatch = dashboardJs.match(/const VAULT_FIXED_FIELDS = \[([\s\S]*?)\];/);
+assert.ok(vaultFixedMatch, 'VAULT_FIXED_FIELDS array must be defined in dashboard.js');
+const vaultFixedBlock = vaultFixedMatch[1];
+const entryMatches = [...vaultFixedBlock.matchAll(/integration:\s*'([^']+)'[^}]*fieldName:\s*'([^']+)'/g)];
+const entryCounts = new Map();
+for (const [, integration, fieldName] of entryMatches) {
+  const key = `${integration}:${fieldName}`;
+  entryCounts.set(key, (entryCounts.get(key) || 0) + 1);
+}
+for (const [integration, fieldName] of pendingVaultFields) {
+  const key = `${integration}:${fieldName}`;
+  assert.strictEqual(entryCounts.get(key), 1, `expected ${key} to appear exactly once in VAULT_FIXED_FIELDS`);
+}
 assert.ok(dashboardJs.includes('loadConversationHistory'), 'WhatsApp UI must support chronological conversation history view');
 
 const dashboardCss = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/dashboard.css'), 'utf8');
