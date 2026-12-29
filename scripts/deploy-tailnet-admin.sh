@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# [PT-BR]: Script auditável de backup verificado, deploy tailnet-only (Nginx + CoreDNS), rollback automático e pré-prova curl --resolve para tenorio.fot.br/admin.
-# [EN-GB]: Auditable verified backup, tailnet-only deploy (Nginx + CoreDNS), automatic rollback, and pre-split-DNS curl --resolve proof script for tenorio.fot.br/admin.
+# [PT-BR]: Script auditável de pré-checagem, backup verificado, deploy tailnet-only (Nginx + CoreDNS), rollback automático e pré-prova curl --resolve para tenorio.fot.br/admin.
+# [EN-GB]: Auditable preflight, verified backup, tailnet-only deploy (Nginx + CoreDNS), automatic rollback, and pre-split-DNS curl --resolve proof script for tenorio.fot.br/admin.
 # [AI-CTX]:
 # @llm-context: Tailnet deploy script at scripts/deploy-tailnet-admin.sh paired with infra/tailnet/ templates and docs/admin-tailnet.md.
-# @llm-invariant: Supports --dry-run, idempotent execution, never prints cookies/tokens/secrets, verifies CGNAT 100.64.0.0/10 tailnet IP, archives+checksums+restore-tests backup before touching configs, rolls back automatically if validation or proof fails.
+# @llm-invariant: Supports --dry-run and --preflight-only, idempotent execution, never prints cookies/tokens/secrets, fails closed on preflight (Tailscale Serve :443, wildcard Nginx listen 80/443, missing CoreDNS binary/unit), archives+checksums+restore-tests backup before touching configs, rolls back automatically if validation or proof fails.
 # @llm-security: Binds strictly to TAILNET_IP:443 and TAILNET_IP:53; keeps galeria.html public; reports HTTP status lines only.
 
 set -euo pipefail
@@ -13,25 +13,32 @@ BACKEND_ADDR="${BACKEND_ADDR:-127.0.0.1:8091}"
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/tenorio-tailnet}"
 NGINX_SITES_AVAILABLE="${NGINX_SITES_AVAILABLE:-/etc/nginx/sites-available}"
 NGINX_SITES_ENABLED="${NGINX_SITES_ENABLED:-/etc/nginx/sites-enabled}"
+NGINX_CONF_D="${NGINX_CONF_D:-/etc/nginx/conf.d}"
 NGINX_VHOST_NAME="${NGINX_VHOST_NAME:-tenorio-tailnet-admin.conf}"
+COREDNS_BIN="${COREDNS_BIN:-}"
 COREDNS_CONF_PATH="${COREDNS_CONF_PATH:-/etc/coredns/Corefile}"
 COREDNS_SERVICE="${COREDNS_SERVICE:-coredns}"
+SYSTEMD_UNIT_PATHS="${SYSTEMD_UNIT_PATHS:-/etc/systemd/system:/lib/systemd/system:/usr/lib/systemd/system}"
+TAILSCALE_BIN="${TAILSCALE_BIN:-tailscale}"
+SS_BIN="${SS_BIN:-ss}"
 TLS_CERT_PATH="${TLS_CERT_PATH:-/etc/letsencrypt/live/tenorio.fot.br/fullchain.pem}"
 TLS_KEY_PATH="${TLS_KEY_PATH:-/etc/letsencrypt/live/tenorio.fot.br/privkey.pem}"
 TAILNET_IP="${TAILNET_IP:-}"
 DRY_RUN=false
+PREFLIGHT_ONLY=false
 
 usage() {
   cat <<'EOF'
-Usage: scripts/deploy-tailnet-admin.sh [--tailnet-ip <100.x.y.z>] [options]
+Usage: scripts/deploy-tailnet-admin.sh [--tailnet-ip <100.x.y.z>] [--repo-dir <path>] [options]
 
 Options:
   --tailnet-ip <ip>        Tailscale IPv4 in 100.64.0.0/10 (auto-detected via `tailscale ip -4` if omitted)
-  --repo-dir <path>        Local tenorio.fot.br clone (default: /opt/tenorio/tenorio.fot.br)
+  --repo-dir <path>        Local tenorio.fot.br clone (e.g. /opt/tenorio-projeto on VPS)
   --tls-cert <path>        TLS fullchain PEM path (default: /etc/letsencrypt/live/tenorio.fot.br/fullchain.pem)
   --tls-key <path>         TLS privkey PEM path (default: /etc/letsencrypt/live/tenorio.fot.br/privkey.pem)
   --coredns-conf <path>    CoreDNS Corefile path (default: /etc/coredns/Corefile)
   --backup-root <path>     Backup root directory (default: /var/backups/tenorio-tailnet)
+  --preflight-only         Run non-destructive preflight checks only and exit
   --dry-run                Print planned actions without modifying the VPS
   -h, --help               Show this help message
 EOF
@@ -45,6 +52,7 @@ while [[ $# -gt 0 ]]; do
     --tls-key) TLS_KEY_PATH="${2:-}"; shift 2 ;;
     --coredns-conf) COREDNS_CONF_PATH="${2:-}"; shift 2 ;;
     --backup-root) BACKUP_ROOT="${2:-}"; shift 2 ;;
+    --preflight-only) PREFLIGHT_ONLY=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: unknown argument: $1" >&2; usage; exit 2 ;;
@@ -71,19 +79,109 @@ validate_tailnet_ip() {
   fi
 }
 
-if [[ "$DRY_RUN" == false ]]; then
+# Preflight checks (fail closed BEFORE any backup or config write)
+run_preflight_checks() {
+  log "Preflight: verifying Tailscale Serve :443, Nginx wildcard listeners, and CoreDNS installation"
+  if [[ "$DRY_RUN" == true ]]; then
+    printf '[dry-run] Preflight 1/3: verify Tailscale Serve / non-nginx process is NOT holding %s:443\n' "$TAILNET_IP"
+    printf '[dry-run] Preflight 2/3: verify no enabled Nginx vhost in %s or %s uses wildcard listen 80/443\n' "$NGINX_SITES_ENABLED" "$NGINX_CONF_D"
+    printf '[dry-run] Preflight 3/3: verify coredns binary and %s.service systemd unit exist\n' "$COREDNS_SERVICE"
+    return 0
+  fi
+
+  # (a) Check if Tailscale Serve or any non-nginx process holds TAILNET_IP:443
+  if command -v "$TAILSCALE_BIN" >/dev/null 2>&1; then
+    local ts_serve_json=""
+    ts_serve_json="$("$TAILSCALE_BIN" serve status --json 2>/dev/null || true)"
+    if [[ -n "$ts_serve_json" ]] && grep -qE '"TCP"[[:space:]]*:[[:space:]]*\{[^}]*"443"|":443"[[:space:]]*:' <<<"$ts_serve_json"; then
+      die "Preflight failed: Tailscale Serve is configured on port 443 (${TAILNET_IP}:443). Back up 'tailscale serve status --json' and disable it with 'tailscale serve --https=443 off' so Nginx can bind ${TAILNET_IP}:443."
+    fi
+  fi
+
+  if command -v "$SS_BIN" >/dev/null 2>&1; then
+    local holder=""
+    holder="$("$SS_BIN" -H -tlnp 2>/dev/null | awk -v addr="${TAILNET_IP}:443" '$4 == addr { print $0 }' || true)"
+    if [[ -n "$holder" ]] && ! grep -q '"nginx"' <<<"$holder"; then
+      die "Preflight failed: ${TAILNET_IP}:443 is already held by a non-nginx listener (${holder}). If Tailscale Serve is active, back up its JSON and run 'tailscale serve --https=443 off'."
+    fi
+  fi
+
+  # (b) Check enabled Nginx configs for wildcard `listen 80` / `listen 443` conflicting with specific-IP bindings
+  local wildcard_hits=()
+  local conf_file
+  shopt -s nullglob
+  for conf_file in "${NGINX_SITES_ENABLED}"/* "${NGINX_CONF_D}"/*.conf; do
+    [[ -f "$conf_file" ]] || continue
+    [[ "$(basename "$conf_file")" == "$NGINX_VHOST_NAME" ]] && continue
+    if sed 's/#.*$//' "$conf_file" | grep -Eq '^[[:space:]]*listen[[:space:]]+((0\.0\.0\.0|\*|\[::\]):)?(80|443)([[:space:];])'; then
+      wildcard_hits+=("$conf_file")
+    fi
+  done
+  shopt -u nullglob
+
+  if (( ${#wildcard_hits[@]} > 0 )); then
+    die "Preflight failed: wildcard listen 80/443 detected in enabled Nginx config(s): ${wildcard_hits[*]}. Rebind public vhosts to explicit public IPv4/IPv6 addresses before binding ${TAILNET_IP}:443."
+  fi
+
+  # (c) Check CoreDNS binary + systemd unit presence
+  local resolved_coredns=""
+  if [[ -n "$COREDNS_BIN" ]]; then
+    [[ -x "$COREDNS_BIN" ]] && resolved_coredns="$COREDNS_BIN"
+  elif command -v coredns >/dev/null 2>&1; then
+    resolved_coredns="$(command -v coredns)"
+  elif [[ -x /usr/local/bin/coredns ]]; then
+    resolved_coredns="/usr/local/bin/coredns"
+  fi
+
+  if [[ -z "$resolved_coredns" ]]; then
+    die "Preflight failed: CoreDNS binary not found. Install a checksum-verified official CoreDNS binary (e.g. /usr/local/bin/coredns) and enable ${COREDNS_SERVICE}.service first."
+  fi
+
+  local unit_found=false
+  local unit_dir
+  IFS=':' read -r -a _unit_dirs <<<"$SYSTEMD_UNIT_PATHS"
+  for unit_dir in "${_unit_dirs[@]}"; do
+    if [[ -n "$unit_dir" && -f "${unit_dir}/${COREDNS_SERVICE}.service" ]]; then
+      unit_found=true
+      break
+    fi
+  done
+  if [[ "$unit_found" == false ]] && command -v systemctl >/dev/null 2>&1; then
+    if systemctl cat "${COREDNS_SERVICE}.service" >/dev/null 2>&1; then
+      unit_found=true
+    fi
+  fi
+  if [[ "$unit_found" == false ]]; then
+    die "Preflight failed: systemd unit ${COREDNS_SERVICE}.service not found in ${SYSTEMD_UNIT_PATHS}. Create and enable ${COREDNS_SERVICE}.service before running deploy."
+  fi
+
+  log "Preflight checks passed."
+}
+
+if [[ "$DRY_RUN" == false && "$PREFLIGHT_ONLY" == false ]]; then
   [[ $EUID -eq 0 ]] || die "Run as root (or via sudo) on the VPS."
+fi
+
+if [[ "$DRY_RUN" == false ]]; then
   if [[ -z "$TAILNET_IP" ]]; then
-    command -v tailscale >/dev/null 2>&1 || die "--tailnet-ip not provided and tailscale CLI not found."
-    TAILNET_IP="$(tailscale ip -4 | head -n 1 | tr -d '[:space:]')"
+    command -v "$TAILSCALE_BIN" >/dev/null 2>&1 || die "--tailnet-ip not provided and tailscale CLI not found."
+    TAILNET_IP="$("$TAILSCALE_BIN" ip -4 | head -n 1 | tr -d '[:space:]')"
   fi
   validate_tailnet_ip "$TAILNET_IP"
-  [[ -d "$REPO_DIR/infra/tailnet/admin" ]] || die "Missing $REPO_DIR/infra/tailnet/admin (pull latest main first)."
+  if [[ "$PREFLIGHT_ONLY" == true ]]; then
+    run_preflight_checks
+    exit 0
+  fi
+  [[ -d "$REPO_DIR/infra/tailnet/admin" ]] || die "Missing $REPO_DIR/infra/tailnet/admin (pull latest main first; pass --repo-dir if cloned elsewhere, e.g. --repo-dir /opt/tenorio-projeto)."
   [[ -f "$TLS_CERT_PATH" ]] || die "TLS cert not found at $TLS_CERT_PATH"
   [[ -f "$TLS_KEY_PATH" ]] || die "TLS key not found at $TLS_KEY_PATH"
 else
   TAILNET_IP="${TAILNET_IP:-100.64.0.1}"
   validate_tailnet_ip "$TAILNET_IP"
+  if [[ "$PREFLIGHT_ONLY" == true ]]; then
+    run_preflight_checks
+    exit 0
+  fi
 fi
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -187,13 +285,9 @@ deploy_configs() {
 
   install -d -m 0755 "$(dirname "$COREDNS_CONF_PATH")"
   sed -e "s|TAILNET_IP|${TAILNET_IP}|g" "$core_tpl" > "$COREDNS_CONF_PATH"
-  if command -v coredns >/dev/null 2>&1; then
-    if ! systemctl restart "$COREDNS_SERVICE" || ! systemctl is-active --quiet "$COREDNS_SERVICE"; then
-      rollback_from_backup
-      die "CoreDNS failed to start cleanly; rolled back."
-    fi
-  else
-    log "NOTE: coredns binary not installed yet; Corefile written to $COREDNS_CONF_PATH"
+  if ! systemctl restart "$COREDNS_SERVICE" || ! systemctl is-active --quiet "$COREDNS_SERVICE"; then
+    rollback_from_backup
+    die "CoreDNS failed to start cleanly; rolled back."
   fi
 }
 
@@ -252,6 +346,7 @@ Rollback command (restores from ${ARCHIVE_PATH}):
 EOF
 }
 
+run_preflight_checks
 perform_backup
 deploy_configs
 run_pre_split_dns_proof

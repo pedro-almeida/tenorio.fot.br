@@ -1,15 +1,16 @@
 /**
- * [PT-BR]: Testes automatizados garantindo que o shell administrativo e seus ativos existam exclusivamente em infra/tailnet/admin/ (fora da raiz pública), sem referências públicas, mantendo galeria.html intacta.
- * [EN-GB]: Automated tests ensuring the admin shell and admin-only assets live exclusively under infra/tailnet/admin/ (out of public root/assets), with zero public references while keeping galeria.html intact.
+ * [PT-BR]: Testes automatizados garantindo que o shell administrativo e seus ativos existam exclusivamente em infra/tailnet/admin/ (fora da raiz pública), sem referências públicas, sem bug de alias de arquivo em /admin/, e com pré-checagens de VPS verificadas.
+ * [EN-GB]: Automated tests ensuring the admin shell and admin-only assets live exclusively under infra/tailnet/admin/ (out of public root/assets), with zero public references, no trailing-slash file-alias Nginx bug on /admin/, and verified VPS preflight checks.
  * [AI-CTX]:
- * @llm-context: Test suite at scripts/test-admin-tailnet.mjs verifying complete relocation of painel.html/dashboard.js/dashboard.css to infra/tailnet/admin/ and tailnet-only Nginx/CoreDNS/deploy configs.
- * @llm-invariant: Zero network calls, zero secrets; fails immediately if any admin shell/asset reappears in public root or assets/ or is referenced from public pages.
+ * @llm-context: Test suite at scripts/test-admin-tailnet.mjs verifying relocation of painel.html/dashboard.js/dashboard.css, Nginx /admin/ directory alias semantics, and deploy-tailnet-admin.sh preflight checks.
+ * @llm-invariant: Zero network calls, zero secrets; fails immediately if any admin shell/asset reappears in public root or assets/, if /admin/ uses a file alias with index, or if preflight checks regress.
  * @llm-security: Enforces TAILNET_IP-only binds, /painel.html -> /admin/ redirect inside tailnet, /infra/ 404 block, no-store/noindex, loopback proxy 127.0.0.1:8091, and client gallery preservation.
  */
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -137,37 +138,172 @@ for (const [label, content] of [
   assert.ok(!secretRe.test(content), `${label} must not contain any secret`);
 }
 
-// 6. Nginx template must bind strictly to TAILNET_IP:443, serve /admin/ from infra/tailnet/admin/, redirect /painel.html -> /admin/, block /infra/, and proxy /api/
-assert.ok(nginx.includes('listen TAILNET_IP:443 ssl'), 'Nginx template must listen on TAILNET_IP:443 ssl');
-assert.ok(!/^\s*listen\s+(0\.0\.0\.0|\[\::\]|443)\b/m.test(nginx), 'Nginx template must not bind 0.0.0.0, [::], or wildcard 443');
-assert.ok(/location\s*=\s*\/painel\.html\s*\{[\s\S]*?return\s+301\s+\/admin\/;/m.test(nginx), 'Nginx template must redirect /painel.html to /admin/');
-assert.ok(/location\s*=\s*\/admin\s*\{[\s\S]*?return\s+301\s+\/admin\/;/m.test(nginx), 'Nginx template must redirect /admin to /admin/');
-assert.ok(nginx.includes('infra/tailnet/admin/index.html'), 'Nginx template must serve /admin/ from infra/tailnet/admin/index.html');
-assert.ok(nginx.includes('infra/tailnet/admin/;'), 'Nginx template must serve /admin/* assets from infra/tailnet/admin/');
-assert.ok(/location\s+\^~\s+\/infra\/\s*\{\s*return\s+404;/m.test(nginx), 'Nginx template must block raw /infra/ HTTP access with 404');
-assert.ok(nginx.includes('proxy_pass http://127.0.0.1:8091;'), 'Nginx template must proxy /api/ to 127.0.0.1:8091');
-assert.ok(nginx.includes('no-store'), 'Nginx template must set Cache-Control no-store');
-assert.ok(nginx.includes('noindex'), 'Nginx template must set X-Robots-Tag noindex');
-assert.ok(nginx.includes('X-Requested-With'), 'Nginx template must preserve CSRF X-Requested-With header');
-assert.ok(nginx.includes('Cookie'), 'Nginx template must preserve Cookie header');
-assert.ok(nginx.includes('Set-Cookie'), 'Nginx template must pass Set-Cookie header');
+// 6. Nginx template regression check: reject trailing-slash location with file alias when `index` directive applies
+function hasTrailingSlashFileAliasBug(confText) {
+  const uncommented = confText.replace(/#.*$/gm, '');
+  const hasIndexDirective = /\bindex\s+[^;]+;/m.test(uncommented);
+  if (!hasIndexDirective) return false;
+  const locationBlocks = [...uncommented.matchAll(/location\s+(?:=\s*|\^~\s*)?(\S+\/)\s*\{([\s\S]*?)\}/gm)];
+  for (const [, locUri, body] of locationBlocks) {
+    const aliasMatch = body.match(/\balias\s+([^;\s]+)\s*;/);
+    if (aliasMatch) {
+      const aliasTarget = aliasMatch[1];
+      if (!aliasTarget.endsWith('/')) {
+        return `${locUri} -> ${aliasTarget}`;
+      }
+    }
+  }
+  return false;
+}
 
-// 7. CoreDNS template must bind strictly to TAILNET_IP and cover tenorio.fot.br + www
+// Self-test detector against the historical HTTP 500 `index.htmlindex.html` regression
+assert.equal(
+  Boolean(
+    hasTrailingSlashFileAliasBug(
+      'server { index index.html; location = /admin/ { alias /opt/tenorio-projeto/infra/tailnet/admin/index.html; } }'
+    )
+  ),
+  true,
+  'Regression detector must catch trailing-slash location alias pointing to a file while index applies'
+);
+assert.equal(
+  hasTrailingSlashFileAliasBug(nginx),
+  false,
+  `Nginx template must not point a trailing-slash location alias at a file when index applies (found: ${hasTrailingSlashFileAliasBug(nginx)})`
+);
+
+const nginxUncommented = nginx.replace(/#.*$/gm, '');
+assert.ok(nginxUncommented.includes('listen TAILNET_IP:443 ssl'), 'Nginx template must listen on TAILNET_IP:443 ssl');
+assert.ok(!/^\s*listen\s+(0\.0\.0\.0|\[\::\]|443)\b/m.test(nginxUncommented), 'Nginx template must not bind 0.0.0.0, [::], or wildcard 443');
+assert.ok(/location\s*=\s*\/painel\.html\s*\{[\s\S]*?return\s+301\s+\/admin\/;/m.test(nginxUncommented), 'Nginx template must redirect /painel.html to /admin/');
+assert.ok(/location\s*=\s*\/admin\s*\{[\s\S]*?return\s+301\s+\/admin\/;/m.test(nginxUncommented), 'Nginx template must redirect /admin to /admin/');
+assert.ok(!/location\s*=\s*\/admin\/\s*\{/m.test(nginxUncommented), 'Nginx template must not define an exact = /admin/ file-alias block');
+assert.ok(
+  /location\s+\^~\s+\/admin\/\s*\{[\s\S]*?alias\s+\/opt\/tenorio\/tenorio\.fot\.br\/infra\/tailnet\/admin\/;[\s\S]*?index\s+index\.html;[\s\S]*?default_type\s+text\/html;[\s\S]*?autoindex\s+off;/m.test(
+    nginxUncommented
+  ),
+  'Nginx template must serve /admin/ and /admin/* via directory alias .../infra/tailnet/admin/ with index index.html and default_type text/html'
+);
+assert.ok(/location\s+\^~\s+\/infra\/\s*\{\s*return\s+404;/m.test(nginxUncommented), 'Nginx template must block raw /infra/ HTTP access with 404');
+assert.ok(nginxUncommented.includes('proxy_pass http://127.0.0.1:8091;'), 'Nginx template must proxy /api/ to 127.0.0.1:8091');
+assert.ok(nginxUncommented.includes('no-store'), 'Nginx template must set Cache-Control no-store');
+assert.ok(nginxUncommented.includes('noindex'), 'Nginx template must set X-Robots-Tag noindex');
+assert.ok(nginxUncommented.includes('X-Requested-With'), 'Nginx template must preserve CSRF X-Requested-With header');
+assert.ok(nginxUncommented.includes('Cookie'), 'Nginx template must preserve Cookie header');
+assert.ok(nginxUncommented.includes('Set-Cookie'), 'Nginx template must pass Set-Cookie header');
+
+// 7. CoreDNS template & Runbook preconditions check
 assert.ok(corefile.includes('bind TAILNET_IP'), 'Corefile template must bind only to TAILNET_IP');
 assert.ok(!/bind\s+0\.0\.0\.0/.test(corefile), 'Corefile template must not bind 0.0.0.0');
 assert.ok(corefile.includes('tenorio.fot.br'), 'Corefile template must answer tenorio.fot.br');
 assert.ok(corefile.includes('www.tenorio.fot.br'), 'Corefile template must answer www.tenorio.fot.br');
 assert.ok(/DoH/i.test(runbook) && /IPv6/i.test(runbook) && /MagicDNS/i.test(runbook), 'Runbook must document DoH/IPv6/MagicDNS caveats');
+assert.ok(runbook.includes('tailscale serve --https=443 off'), 'Runbook must document disabling Tailscale Serve on :443');
+assert.ok(/wildcard\s+`listen 80;`\s*\/\s*`listen 443 ssl;`/i.test(runbook), 'Runbook must document rebinding wildcard listen 80/443 vhosts');
+assert.ok(/CoreDNS/i.test(runbook) && /coredns\.service/i.test(runbook), 'Runbook must document CoreDNS binary and systemd unit precondition');
+assert.ok(runbook.includes('/opt/tenorio-projeto'), 'Runbook must document /opt/tenorio-projeto --repo-dir clone path');
 assert.ok(/exact-screen approval/i.test(runbook), 'Runbook must require Pedro exact-screen approval for Tailscale split-DNS');
 assert.ok(/rollback/i.test(runbook), 'Runbook must include rollback steps');
 
-// 8. Deploy script must pass bash -n and --dry-run
+// 8. Deploy script syntax, --dry-run, and isolated --preflight-only failure/pass tests
 execFileSync('bash', ['-n', deployTailnetScript], { stdio: 'inherit' });
-const dryOut = execFileSync('bash', [deployTailnetScript, '--dry-run', '--tailnet-ip', '100.64.0.42'], { encoding: 'utf8' });
+const dryOut = execFileSync('bash', [deployTailnetScript, '--dry-run', '--tailnet-ip', '100.64.0.42', '--repo-dir', '/opt/tenorio-projeto'], {
+  encoding: 'utf8',
+});
+assert.match(dryOut, /Preflight 1\/3/);
+assert.match(dryOut, /Preflight 2\/3/);
+assert.match(dryOut, /Preflight 3\/3/);
 assert.match(dryOut, /100\.64\.0\.42/);
+assert.match(dryOut, /\/opt\/tenorio-projeto/);
 assert.match(dryOut, /SHA256SUMS/);
 assert.match(dryOut, /curl --resolve tenorio\.fot\.br:443:100\.64\.0\.42/);
 
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tenorio-preflight-'));
+try {
+  const binDir = path.join(tmpRoot, 'bin');
+  const sitesEnabled = path.join(tmpRoot, 'sites-enabled');
+  const confD = path.join(tmpRoot, 'conf.d');
+  const systemdDir = path.join(tmpRoot, 'systemd');
+  fs.mkdirSync(binDir);
+  fs.mkdirSync(sitesEnabled);
+  fs.mkdirSync(confD);
+  fs.mkdirSync(systemdDir);
+
+  const fakeTailscale = path.join(binDir, 'fake-tailscale');
+  const fakeSs = path.join(binDir, 'fake-ss');
+  const fakeCoredns = path.join(binDir, 'fake-coredns');
+
+  const writeExecutable = (p, body) => {
+    fs.writeFileSync(p, `#!/usr/bin/env bash\n${body}\n`);
+    fs.chmodSync(p, 0o755);
+  };
+
+  // Baseline clean stubs
+  writeExecutable(fakeTailscale, 'echo "{}"');
+  writeExecutable(fakeSs, 'exit 0');
+  writeExecutable(fakeCoredns, 'exit 0');
+  fs.writeFileSync(path.join(sitesEnabled, 'public-explicit.conf'), 'server {\n  listen 198.51.100.10:80;\n  listen 198.51.100.10:443 ssl;\n}\n');
+  fs.writeFileSync(path.join(systemdDir, 'coredns.service'), '[Unit]\nDescription=CoreDNS\n');
+
+  const baseEnv = {
+    ...process.env,
+    TAILSCALE_BIN: fakeTailscale,
+    SS_BIN: fakeSs,
+    COREDNS_BIN: fakeCoredns,
+    NGINX_SITES_ENABLED: sitesEnabled,
+    NGINX_CONF_D: confD,
+    SYSTEMD_UNIT_PATHS: systemdDir,
+  };
+
+  const runPreflight = (envOverrides = {}) =>
+    spawnSync('bash', [deployTailnetScript, '--preflight-only', '--tailnet-ip', '100.64.0.42'], {
+      env: { ...baseEnv, ...envOverrides },
+      encoding: 'utf8',
+    });
+
+  // Clean preflight passes
+  const okRes = runPreflight();
+  assert.equal(okRes.status, 0, `Expected clean preflight to pass, got stderr: ${okRes.stderr}`);
+  assert.match(okRes.stdout, /Preflight checks passed\./);
+
+  // (a1) Tailscale Serve holding :443 fails preflight
+  writeExecutable(fakeTailscale, 'echo \'{"TCP":{"443":{"HTTPS":true}}}\'');
+  const tsFail = runPreflight();
+  assert.notEqual(tsFail.status, 0, 'Preflight must fail when Tailscale Serve holds :443');
+  assert.match(tsFail.stderr, /tailscale serve --https=443 off/);
+  writeExecutable(fakeTailscale, 'echo "{}"');
+
+  // (a2) Non-nginx process holding TAILNET_IP:443 in ss fails preflight
+  writeExecutable(fakeSs, 'echo \'LISTEN 0 128 100.64.0.42:443 0.0.0.0:* users:(("tailscaled",pid=123,fd=9))\'');
+  const ssFail = runPreflight();
+  assert.notEqual(ssFail.status, 0, 'Preflight must fail when non-nginx listener holds TAILNET_IP:443');
+  assert.match(ssFail.stderr, /already held by a non-nginx listener/);
+  writeExecutable(fakeSs, 'exit 0');
+
+  // (b) Wildcard listen 80 / 443 in another enabled vhost fails preflight
+  const wildcardConf = path.join(sitesEnabled, 'wildcard-conflict.conf');
+  fs.writeFileSync(wildcardConf, 'server {\n  listen 443 ssl;\n}\n');
+  const wcFail = runPreflight();
+  assert.notEqual(wcFail.status, 0, 'Preflight must fail on wildcard listen 443');
+  assert.match(wcFail.stderr, /wildcard listen 80\/443 detected/);
+  assert.match(wcFail.stderr, /wildcard-conflict\.conf/);
+  fs.unlinkSync(wildcardConf);
+
+  // (c1) Missing CoreDNS binary fails preflight
+  const noBinFail = runPreflight({ COREDNS_BIN: path.join(binDir, 'nonexistent-coredns') });
+  assert.notEqual(noBinFail.status, 0, 'Preflight must fail when CoreDNS binary is missing');
+  assert.match(noBinFail.stderr, /CoreDNS binary not found/);
+
+  // (c2) Missing coredns.service unit fails preflight
+  const emptySystemd = path.join(tmpRoot, 'empty-systemd');
+  fs.mkdirSync(emptySystemd);
+  const noUnitFail = runPreflight({ SYSTEMD_UNIT_PATHS: emptySystemd, COREDNS_SERVICE: 'coredns-nonexistent-test' });
+  assert.notEqual(noUnitFail.status, 0, 'Preflight must fail when coredns systemd unit is missing');
+  assert.match(noUnitFail.stderr, /systemd unit coredns-nonexistent-test\.service not found/);
+} finally {
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+}
+
 console.log(
-  `OK: test-admin-tailnet passed (${publicTreeFiles.length} public files scanned for zero admin leaks, galeria.html intact, tailnet-only Nginx/CoreDNS/deploy verified).`
+  `OK: test-admin-tailnet passed (${publicTreeFiles.length} public files scanned, Nginx /admin/ file-alias regression blocked, 6 VPS preflight cases verified).`
 );
