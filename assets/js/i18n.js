@@ -46,12 +46,15 @@
     if (rootDoc.documentElement) {
       rootDoc.documentElement.lang = safeLang;
     }
-    if (dict['meta.title']) {
-      rootDoc.title = dict['meta.title'];
+    var titleEl = rootDoc.querySelector && rootDoc.querySelector('title[data-i18n]');
+    var titleKey = (titleEl && titleEl.getAttribute('data-i18n')) || 'meta.title';
+    if (dict[titleKey]) {
+      rootDoc.title = dict[titleKey];
     }
     var metaDesc = rootDoc.querySelector && rootDoc.querySelector('meta[name="description"]');
-    if (metaDesc && dict['meta.description']) {
-      metaDesc.setAttribute('content', dict['meta.description']);
+    var descKey = (metaDesc && metaDesc.getAttribute('data-i18n-content')) || 'meta.description';
+    if (metaDesc && dict[descKey]) {
+      metaDesc.setAttribute('content', dict[descKey]);
     }
 
     if (rootDoc.querySelectorAll) {
