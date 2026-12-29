@@ -2785,6 +2785,91 @@
       const waEmpty = doc.getElementById('whatsapp-shadow-empty');
       const waList = doc.getElementById('whatsapp-shadow-list');
 
+      const waHistoryPanel = doc.getElementById('whatsapp-history-panel');
+      const waHistoryTitle = doc.getElementById('whatsapp-history-title');
+      const waHistoryMeta = doc.getElementById('whatsapp-history-meta');
+      const waHistoryLoading = doc.getElementById('whatsapp-history-loading');
+      const waHistoryError = doc.getElementById('whatsapp-history-error');
+      const waHistoryErrorText = doc.getElementById('whatsapp-history-error-text');
+      const waHistoryEmpty = doc.getElementById('whatsapp-history-empty');
+      const waHistoryList = doc.getElementById('whatsapp-history-list');
+      const waCloseHistoryBtn = doc.getElementById('btn-close-whatsapp-history');
+      const waDraftForm = doc.getElementById('whatsapp-draft-form');
+      const waDraftInput = doc.getElementById('whatsapp-draft-input');
+      const waDraftStatus = doc.getElementById('whatsapp-draft-status');
+      const waLocalDrafts = new Map();
+      let activeConversationId = '';
+
+      const loadConversationHistory = async (conv) => {
+        if (!waHistoryPanel) return;
+        activeConversationId = conv.id;
+        waHistoryPanel.hidden = false;
+        if (waHistoryTitle) waHistoryTitle.textContent = `Histórico — ${conv.displayLabel} (${conv.id})`;
+        if (waHistoryMeta) waHistoryMeta.textContent = `Status: ${conv.status} · Ordem cronológica · Envio bloqueado.`;
+        if (waHistoryLoading) waHistoryLoading.hidden = false;
+        if (waHistoryError) waHistoryError.hidden = true;
+        if (waHistoryEmpty) waHistoryEmpty.hidden = true;
+        if (waHistoryList) waHistoryList.textContent = '';
+        if (waDraftInput) waDraftInput.value = waLocalDrafts.get(conv.id) || '';
+        if (waDraftStatus) waDraftStatus.hidden = true;
+
+        try {
+          const client = typeof getClient === 'function' ? getClient() : apiClient;
+          const detail = await client.getWhatsappConversation(conv.id);
+          const rawMessages = Array.isArray(detail?.messages) ? detail.messages : [];
+          const sorted = rawMessages.slice().sort((a, b) => {
+            const ta = Date.parse(a?.created_at || a?.timestamp || '') || 0;
+            const tb = Date.parse(b?.created_at || b?.timestamp || '') || 0;
+            return ta - tb;
+          });
+          if (waHistoryList) {
+            sorted.forEach((msg) => {
+              const li = doc.createElement('li');
+              li.className = `wa-message-item ${String(msg?.direction || '').toLowerCase() === 'outbound' ? 'is-outbound' : 'is-inbound'}`;
+              const header = doc.createElement('div');
+              header.className = 'wa-message-meta';
+              const dir = String(msg?.direction || '').toLowerCase() === 'outbound' ? 'Saída' : 'Entrada';
+              header.textContent = `${dir} · ${msg?.created_at || msg?.timestamp || 'horário indisponível'}`;
+              const body = doc.createElement('p');
+              body.className = 'wa-message-body';
+              body.textContent = String(msg?.body || msg?.text || '');
+              li.appendChild(header);
+              li.appendChild(body);
+              waHistoryList.appendChild(li);
+            });
+          }
+          if (waHistoryEmpty) waHistoryEmpty.hidden = sorted.length > 0;
+        } catch (err) {
+          if (waHistoryErrorText) waHistoryErrorText.textContent = formatFriendlyErrorPtBr(err);
+          if (waHistoryError) waHistoryError.hidden = false;
+        } finally {
+          if (waHistoryLoading) waHistoryLoading.hidden = true;
+        }
+      };
+
+      if (waCloseHistoryBtn && waHistoryPanel) {
+        waCloseHistoryBtn.addEventListener('click', () => {
+          waHistoryPanel.hidden = true;
+          activeConversationId = '';
+        });
+      }
+
+      if (waDraftForm && waDraftInput) {
+        waDraftForm.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const text = waDraftInput.value.trim();
+          if (activeConversationId) {
+            waLocalDrafts.set(activeConversationId, text);
+          }
+          if (waDraftStatus) {
+            waDraftStatus.textContent = text
+              ? 'Rascunho salvo localmente para revisão humana. Nenhuma mensagem foi enviada.'
+              : 'Rascunho local limpo. Nenhuma mensagem foi enviada.';
+            waDraftStatus.hidden = false;
+          }
+        });
+      }
+
       btnRefreshWhatsappShadow.addEventListener('click', async () => {
         if (waLoading) waLoading.hidden = false;
         if (waError) waError.hidden = true;
@@ -2804,8 +2889,14 @@
               const meta = doc.createElement('p');
               meta.className = 'panel-meta';
               meta.textContent = `Status: ${conv.status} · Rascunhos pendentes: ${conv.pendingDraftCount} · Aprovação humana obrigatória · Somente leitura`;
+              const openBtn = doc.createElement('button');
+              openBtn.type = 'button';
+              openBtn.className = 'btn';
+              openBtn.textContent = 'Ver histórico';
+              openBtn.addEventListener('click', () => loadConversationHistory(conv));
               card.appendChild(title);
               card.appendChild(meta);
+              card.appendChild(openBtn);
               waList.appendChild(card);
             });
             waList.hidden = snapshot.conversations.length === 0;
@@ -2923,14 +3014,67 @@
         });
       }
 
+      const vaultStatusMeta = doc.getElementById('vault-status-meta');
+      const cardControlMap = new Map();
+
+      const updateVaultCounts = (statusErrorLabel = '') => {
+        if (!vaultStatusMeta) return;
+        const total = VAULT_FIXED_FIELDS.length;
+        let configuredCount = 0;
+        let errorCount = 0;
+        cardControlMap.forEach((ctrl) => {
+          if (ctrl.state === 'CONFIGURED') configuredCount += 1;
+          else if (ctrl.state === 'ERROR' || ctrl.state === 'UNAUTHENTICATED') errorCount += 1;
+        });
+        if (errorCount > 0 && statusErrorLabel) {
+          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredCount}/${total} configurados · ${statusErrorLabel}). Não foi possível confirmar o restante; os dados salvos podem continuar no banco.`;
+        } else {
+          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredCount}/${total} configurados). A API exibe apenas CONFIGURADO, FALTANDO ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.`;
+        }
+      };
+
+      const applyCardState = (ctrl, nextState, badgeText) => {
+        ctrl.state = nextState;
+        const isConfigured = nextState === 'CONFIGURED';
+        const isError = nextState === 'ERROR';
+        const isUnauth = nextState === 'UNAUTHENTICATED';
+        ctrl.badge.textContent = badgeText;
+        ctrl.badge.classList.toggle('is-configured', isConfigured);
+        ctrl.badge.classList.toggle('is-missing', nextState === 'MISSING');
+        ctrl.badge.classList.toggle('is-error', isError);
+        ctrl.badge.classList.toggle('is-unauthenticated', isUnauth);
+        ctrl.card.classList.toggle('is-collapsed', isConfigured && !ctrl.editing);
+        if (ctrl.editorWrap) {
+          ctrl.editorWrap.hidden = isConfigured && !ctrl.editing;
+        }
+        if (ctrl.editBtn) {
+          ctrl.editBtn.hidden = !isConfigured || ctrl.editing;
+        }
+        if (ctrl.cancelEditBtn) {
+          ctrl.cancelEditBtn.hidden = !isConfigured || !ctrl.editing;
+        }
+      };
+
       const updateBadgeStatus = (integration, fieldName, statusRaw) => {
         const key = `${integration}:${fieldName}`;
         const badge = badgeMap.get(key);
-        if (!badge) return;
-        const isConfigured = String(statusRaw || '').toUpperCase() === 'CONFIGURED';
-        badge.textContent = isConfigured ? 'CONFIGURADO' : 'FALTANDO';
-        badge.classList.toggle('is-configured', isConfigured);
-        badge.classList.toggle('is-missing', !isConfigured);
+        const ctrl = cardControlMap.get(key);
+        const upper = String(statusRaw || '').toUpperCase();
+        const isConfigured = upper === 'CONFIGURED';
+        if (ctrl) {
+          if (isConfigured) {
+            ctrl.editing = false;
+            if (ctrl.input) ctrl.input.value = '';
+            applyCardState(ctrl, 'CONFIGURED', 'CONFIGURADO');
+          } else {
+            applyCardState(ctrl, 'MISSING', 'FALTANDO');
+          }
+        } else if (badge) {
+          badge.textContent = isConfigured ? 'CONFIGURADO' : 'FALTANDO';
+          badge.classList.toggle('is-configured', isConfigured);
+          badge.classList.toggle('is-missing', !isConfigured);
+        }
+        updateVaultCounts();
       };
 
       let vaultCsrfToken = '';
@@ -2942,6 +3086,32 @@
         logoutBtnForVault.addEventListener('click', clearVaultCsrfToken);
       }
 
+      const classifyVaultError = (err) => {
+        const status = Number(err?.status || 0);
+        if (status === 401 || status === 403) {
+          return {
+            state: 'UNAUTHENTICATED',
+            badge: `SEM SESSÃO (${status})`,
+            summary: `SEM SESSÃO (HTTP ${status})`,
+            message: `Sessão ausente ou expirada ao consultar o cofre (HTTP ${status}). Faça login novamente antes de concluir que os campos estão faltando.`
+          };
+        }
+        if (status > 0) {
+          return {
+            state: 'ERROR',
+            badge: `FALHA AO CONSULTAR (${status})`,
+            summary: `FALHA AO CONSULTAR (HTTP ${status})`,
+            message: `Falha ao consultar o cofre (HTTP ${status}). Os campos não foram marcados como FALTANDO porque a consulta não respondeu com sucesso.`
+          };
+        }
+        return {
+          state: 'ERROR',
+          badge: 'FALHA AO CONSULTAR',
+          summary: 'FALHA AO CONSULTAR (rede/URL base)',
+          message: 'Falha de rede ou URL base indisponível ao consultar o cofre. Os campos não foram marcados como FALTANDO.'
+        };
+      };
+
       const refreshVaultStatuses = async () => {
         try {
           const client = typeof getClient === 'function' ? getClient() : apiClient;
@@ -2950,15 +3120,31 @@
             vaultCsrfToken = payload.csrf_token.trim();
           }
           const entries = Array.isArray(payload?.entries) ? payload.entries : [];
+          const seenKeys = new Set();
           entries.forEach((raw) => {
             const item = maskVaultStatus(raw);
-            updateBadgeStatus(item.integration, item.fieldName, item.status);
+            const key = `${item.integration}:${item.fieldName}`;
+            if (cardControlMap.has(key)) {
+              seenKeys.add(key);
+              updateBadgeStatus(item.integration, item.fieldName, item.status);
+            }
           });
+          cardControlMap.forEach((ctrl, key) => {
+            if (!seenKeys.has(key)) {
+              applyCardState(ctrl, 'MISSING', 'FALTANDO');
+            }
+          });
+          updateVaultCounts();
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
             clearVaultCsrfToken();
           }
-          // Honest initial FALTANDO state remains when backend is detached/unauthenticated.
+          const classified = classifyVaultError(err);
+          cardControlMap.forEach((ctrl) => {
+            applyCardState(ctrl, classified.state, classified.badge);
+          });
+          updateVaultCounts(classified.summary);
+          showVaultError(classified.message);
         }
       };
 
@@ -3021,6 +3207,9 @@
         metaRow.appendChild(whereBtn);
         metaRow.appendChild(badge);
 
+        const editorWrap = doc.createElement('div');
+        editorWrap.className = 'vault-field-editor';
+
         const input = doc.createElement('input');
         input.id = inputId;
         input.type = 'password';
@@ -3030,6 +3219,18 @@
 
         const actions = doc.createElement('div');
         actions.className = 'vault-field-actions';
+
+        const editBtn = doc.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn btn-vault-edit';
+        editBtn.textContent = 'Editar';
+        editBtn.hidden = true;
+
+        const cancelEditBtn = doc.createElement('button');
+        cancelEditBtn.type = 'button';
+        cancelEditBtn.className = 'btn btn-vault-cancel';
+        cancelEditBtn.textContent = 'Fechar edição';
+        cancelEditBtn.hidden = true;
 
         const saveBtn = doc.createElement('button');
         saveBtn.type = 'button';
@@ -3085,7 +3286,7 @@
 
         const removeBtn = doc.createElement('button');
         removeBtn.type = 'button';
-        removeBtn.className = 'btn';
+        removeBtn.className = 'btn btn-danger-outline btn-vault-remove';
         removeBtn.textContent = 'Remover';
         removeBtn.addEventListener('click', () => {
           openVaultModal({
@@ -3121,12 +3322,40 @@
 
         actions.appendChild(saveBtn);
         actions.appendChild(removeBtn);
+        actions.appendChild(cancelEditBtn);
+
+        editorWrap.appendChild(input);
+        editorWrap.appendChild(actions);
+
+        const ctrl = {
+          card,
+          badge,
+          editorWrap,
+          input,
+          editBtn,
+          cancelEditBtn,
+          state: 'MISSING',
+          editing: false
+        };
+        cardControlMap.set(`${def.integration}:${def.fieldName}`, ctrl);
+
+        editBtn.addEventListener('click', () => {
+          ctrl.editing = true;
+          applyCardState(ctrl, ctrl.state, ctrl.badge.textContent);
+          input.focus();
+        });
+
+        cancelEditBtn.addEventListener('click', () => {
+          ctrl.editing = false;
+          input.value = '';
+          applyCardState(ctrl, ctrl.state, ctrl.badge.textContent);
+        });
 
         card.appendChild(integrationHeading);
         card.appendChild(header);
         card.appendChild(metaRow);
-        card.appendChild(input);
-        card.appendChild(actions);
+        card.appendChild(editBtn);
+        card.appendChild(editorWrap);
         return card;
       };
 
@@ -3136,16 +3365,32 @@
           container.appendChild(createVaultFieldCard(def));
         }
       });
+      updateVaultCounts();
 
       if (btnVaultTest) {
-        btnVaultTest.addEventListener('click', async () => {
-          try {
-            const client = typeof getClient === 'function' ? getClient() : apiClient;
-            await client.testVaultConnectionReadOnly('whatsapp_meta');
-            showVaultSuccess('Teste de presença concluído (não valida no provedor, zero envio, zero cobrança).');
-          } catch (err) {
-            showVaultError(formatFriendlyErrorPtBr(err));
-          }
+        btnVaultTest.addEventListener('click', () => {
+          openVaultModal({
+            title: 'Testar presença no cofre?',
+            bodyText: 'Este teste verifica apenas se os registros existem no banco local. Não valida no provedor externo, não envia mensagens e não gera cobranças.',
+            destructive: false,
+            actions: [
+              { label: 'Cancelar', className: 'btn', onClick: closeVaultModal },
+              {
+                label: 'Confirmar teste',
+                className: 'btn btn-primary',
+                onClick: async () => {
+                  closeVaultModal();
+                  try {
+                    const client = typeof getClient === 'function' ? getClient() : apiClient;
+                    await client.testVaultConnectionReadOnly('whatsapp_meta');
+                    showVaultSuccess('Teste de presença concluído (não valida no provedor, zero envio, zero cobrança).');
+                  } catch (err) {
+                    showVaultError(formatFriendlyErrorPtBr(err));
+                  }
+                }
+              }
+            ]
+          });
         });
       }
 

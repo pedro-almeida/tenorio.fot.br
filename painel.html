@@ -167,6 +167,43 @@
                 <p>Nenhuma conversa recebida no momento.</p>
               </div>
               <div class="panel-card-grid" id="whatsapp-shadow-list" hidden></div>
+              <div class="wa-thread-panel" id="whatsapp-history-panel" hidden>
+                <div class="panel-toolbar">
+                  <div>
+                    <h3 id="whatsapp-history-title">Histórico da conversa</h3>
+                    <p class="panel-meta" id="whatsapp-history-meta">Ordem cronológica · Somente leitura.</p>
+                  </div>
+                  <div class="panel-controls">
+                    <label class="wa-toggle-label" for="whatsapp-send-toggle">
+                      <input type="checkbox" id="whatsapp-send-toggle" disabled aria-describedby="whatsapp-send-toggle-help">
+                      <span>Envio automático (DESLIGADO)</span>
+                    </label>
+                    <button class="btn" id="btn-close-whatsapp-history" type="button">Fechar</button>
+                  </div>
+                </div>
+                <p class="panel-meta" id="whatsapp-send-toggle-help">Envio real bloqueado (fail-closed) aguardando aprovação explícita do proprietário.</p>
+                <div class="state-box state-loading" id="whatsapp-history-loading" role="status" aria-live="polite" hidden>
+                  <p>Carregando histórico da conversa…</p>
+                </div>
+                <div class="state-box state-error" id="whatsapp-history-error" role="alert" aria-live="assertive" hidden>
+                  <p id="whatsapp-history-error-text">Não foi possível carregar o histórico.</p>
+                </div>
+                <div class="state-box state-empty" id="whatsapp-history-empty" aria-live="polite" hidden>
+                  <p>Nenhuma mensagem registrada nesta conversa.</p>
+                </div>
+                <ol class="wa-message-list" id="whatsapp-history-list" aria-label="Mensagens da conversa"></ol>
+                <form class="panel-write-form wa-draft-form" id="whatsapp-draft-form" novalidate>
+                  <div class="form-field">
+                    <label for="whatsapp-draft-input">Rascunho local (não envia mensagem)</label>
+                    <textarea id="whatsapp-draft-input" rows="3" placeholder="Escreva um rascunho para revisão humana…"></textarea>
+                  </div>
+                  <div class="panel-form-actions">
+                    <button class="btn btn-primary" id="btn-save-whatsapp-draft" type="submit">Salvar rascunho local</button>
+                    <button class="btn" id="btn-send-whatsapp-disabled" type="button" disabled>Enviar (bloqueado)</button>
+                  </div>
+                  <p class="panel-meta" id="whatsapp-draft-status" role="status" aria-live="polite" hidden></p>
+                </form>
+              </div>
             </div>
           </section>
 
@@ -529,19 +566,19 @@
             </div>
           </section>
 
-          <!-- 8. Cofre de integrações (11 fixed fields, zero orphan cards) -->
+          <!-- 8. Cofre de integrações (12 fixed fields, zero orphan cards) -->
           <section class="v4-section" id="secao-vault" aria-labelledby="vault-titulo">
             <div class="v4-container">
               <div class="panel-toolbar">
                 <div>
-                  <p class="kicker">Acesso exclusivo do proprietário · Tailnet privada · AEAD</p>
+                  <p class="kicker">Acesso exclusivo do proprietário · Sessão autenticada · AEAD</p>
                   <h2 id="vault-titulo">Cofre de integrações</h2>
                   <p class="panel-meta" id="vault-status-meta">
-                    11 campos fixos somente escrita. A API exibe apenas <strong>CONFIGURADO</strong> ou <strong>FALTANDO</strong>. Todos os portões de envio, cobrança e publicação permanecem desligados.
+                    12 campos fixos somente escrita (0/12 configurados). A API exibe apenas <strong>CONFIGURADO</strong>, <strong>FALTANDO</strong> ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.
                   </p>
                 </div>
                 <div class="panel-controls">
-                  <button class="btn" id="btn-vault-test-readonly" type="button">Testar presença (não valida no provedor)</button>
+                  <button class="btn btn-vault-test" id="btn-vault-test-readonly" type="button">Testar presença (não valida no provedor)</button>
                 </div>
               </div>
 
