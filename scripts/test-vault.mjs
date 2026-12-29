@@ -227,8 +227,13 @@ assert.ok(adminIndexHtml.includes('>Abrir admin</a>'), 'admin/index.html primary
 assert.ok(!adminIndexHtml.includes('Abrir painel'), 'admin/index.html must not retain Abrir painel');
 assert.ok(adminIndexHtml.includes('admin-entry-back-link'), 'admin/index.html Voltar ao site link must carry admin-entry-back-link class');
 assert.ok(dashboardCss.includes('.admin-entry-back-link'), 'dashboard.css must style .admin-entry-back-link for WCAG AA contrast');
+assert.ok(dashboardCss.includes(':root:not(.a11y-light) .admin-entry-back-link'), 'dashboard.css must override dark-mode :root:not(.a11y-light) .btn even without .studio-surface ancestor');
 assert.ok(dashboardCss.includes('.admin-entry-back-link:focus-visible'), 'dashboard.css must style .admin-entry-back-link:focus-visible');
 assert.ok(dashboardCss.includes('min-height: 44px;'), 'dashboard.css must enforce 44px minimum target height');
+const adminCssVer = adminIndexHtml.match(/dashboard\.css\?v=([^"']+)/)?.[1];
+const painelCssVer = painelHtml.match(/dashboard\.css\?v=([^"']+)/)?.[1];
+assert.ok(adminCssVer && adminCssVer !== '20261228-7', `admin/index.html dashboard.css version must be bumped past 20261228-7 (got ${adminCssVer})`);
+assert.equal(adminCssVer, painelCssVer, 'admin/index.html and painel.html must load the same dashboard.css version');
 
 console.log(
   'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and same-domain admin entry verified.'
