@@ -346,5 +346,26 @@ test('focus and selected-state text pairs meet WCAG AA in light and dark themes'
   assert.match(css, /\.section-dark :focus-visible,.site-footer :focus-visible\{outline-color:#F7F4EF\}/);
 });
 
+test('compact section listen button uses aria-hidden SVG icon, 44px target, aria-pressed, and light/dark contrast', () => {
+  assert.match(panel, /function createListenIconSvg\(\)/);
+  assert.match(panel, /svg\.setAttribute\('aria-hidden', 'true'\)/);
+  assert.match(panel, /sectionBtn\.appendChild\(createListenIconSvg\(\)\)/);
+  assert.match(panel, /sectionBtn\.setAttribute\('aria-pressed', 'false'\)/);
+  assert.match(panel, /function syncSectionListenPressed\(activeId\)/);
+  assert.match(panel, /sectionBtn\.setAttribute\('aria-label', label\)/);
+  assert.match(panel, /i18nText\('a11y\.listenSection', 'Listen to section'\) \+ ': ' \+ heading\.textContent\.trim\(\)/);
+  const syncPanelBlock = panel.match(/function syncPanelLabels\(\) \{[\s\S]*?sectionListenButtons\.forEach\(function \(btn\) \{([\s\S]*?)\}\);/)?.[1] || '';
+  assert.ok(syncPanelBlock.length > 0, 'syncPanelLabels must update section listen buttons');
+  assert.doesNotMatch(syncPanelBlock, /btn\.textContent\s*=/, 'syncPanelLabels must not overwrite icon button with visible text');
+  assert.match(syncPanelBlock, /btn\.setAttribute\('aria-label', label\)/);
+  assert.match(css, /\.a11y-section-listen\{[^}]*width:44px;height:44px;min-width:44px;min-height:44px/);
+  assert.match(css, /\.a11y-section-listen\[aria-pressed="true"\]/);
+  assert.match(css, /\.section-dark \.a11y-section-listen\[aria-pressed="true"\]/);
+  assert.match(panelCss, /\.a11y-section-listen:focus-visible\s*\{[^}]*outline:\s*3px solid/);
+  assert.match(panelCss, /html\.a11y-dark \.a11y-section-listen\s*\{/);
+  assert.match(panelCss, /html\.a11y-dark \.a11y-section-listen\[aria-pressed="true"\]/);
+  assert.match(panelCss, /html\.a11y-dark \.a11y-section-listen:focus-visible,\s*\.section-dark \.a11y-section-listen:focus-visible/);
+});
+
 assert.match(main, /bookingApiUrl: ''/);
 console.log('OK: native voice, WCAG form/gallery/lightbox/landmarks, five-language controls, AA contrast, and OFF booking configuration verified.');

@@ -98,6 +98,32 @@
     document.body.appendChild(svg);
   }
 
+  function createListenIconSvg() {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('class', 'a11y-section-listen-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    [
+      'M3 14v-2a9 9 0 0 1 18 0v2',
+      'M3 14a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-1a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z',
+      'M16 13v1a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-1a2 2 0 0 0-2-2h-1a2 2 0 0 0-2 2z'
+    ].forEach(function (d) {
+      var p = document.createElementNS(svgNs, 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    });
+    return svg;
+  }
+
   function applyPrefs(prefs) {
     var root = document.documentElement;
     root.classList.toggle('a11y-dark', prefs.dark);
@@ -548,9 +574,20 @@
     transcript.setAttribute('lang', currentLang);
     transcript.setAttribute('role', 'region');
     transcript.setAttribute('aria-label', i18nText('a11y.voiceTranscript', 'Translated text for reading'));
+    var activeSpeechSectionId = null;
+    var sectionListenButtons = [];
+
+    function syncSectionListenPressed(activeId) {
+      sectionListenButtons.forEach(function (btn) {
+        btn.setAttribute('aria-pressed', activeId && btn.getAttribute('data-speech-section') === activeId ? 'true' : 'false');
+      });
+    }
+
     listenPageBtn.addEventListener('click', function () {
       var reader = window.TENORIO_PAGE_SPEECH_READER;
       var speech = window.TENORIO_PAGE_SPEECH;
+      activeSpeechSectionId = null;
+      syncSectionListenPressed(null);
       if (reader && speech) reader.speak(speech.collectText(document.querySelector('main'), currentLang));
     });
     pauseBtn.addEventListener('click', function () {
@@ -596,6 +633,10 @@
             error: 'a11y.voiceError'
           };
           if (stateKeys[state]) statusEl.textContent = i18nText(stateKeys[state], '');
+          if (state === 'stopped' || state === 'finished' || state === 'fallback' || state === 'empty' || state === 'error') {
+            activeSpeechSectionId = null;
+            syncSectionListenPressed(null);
+          }
         },
         onTranscript: function (text) {
           transcript.textContent = text;
@@ -616,18 +657,30 @@
       });
     }
 
-    var sectionListenButtons = [];
     Array.prototype.slice.call(document.querySelectorAll('main section[id]')).forEach(function (section) {
       var heading = section.querySelector('h1,h2');
       if (!heading) return;
-      var sectionBtn = createEl('button', 'a11y-section-listen', i18nText('a11y.listenSection', 'Listen to section'));
+      var sectionBtn = createEl('button', 'a11y-section-listen');
+      var label = i18nText('a11y.listenSection', 'Listen to section') + ': ' + heading.textContent.trim();
       sectionBtn.type = 'button';
       sectionBtn.setAttribute('data-speech-section', section.id);
-      sectionBtn.setAttribute('aria-label', i18nText('a11y.listenSection', 'Listen to section') + ': ' + heading.textContent.trim());
+      sectionBtn.setAttribute('aria-pressed', 'false');
+      sectionBtn.setAttribute('aria-label', label);
+      sectionBtn.setAttribute('title', label);
+      sectionBtn.appendChild(createListenIconSvg());
       sectionBtn.addEventListener('click', function () {
         var reader = window.TENORIO_PAGE_SPEECH_READER;
         var speech = window.TENORIO_PAGE_SPEECH;
-        if (reader && speech) reader.speak(speech.collectText(section, currentLang));
+        if (!reader || !speech) return;
+        if (activeSpeechSectionId === section.id) {
+          reader.stop();
+          activeSpeechSectionId = null;
+          syncSectionListenPressed(null);
+          return;
+        }
+        activeSpeechSectionId = section.id;
+        syncSectionListenPressed(section.id);
+        reader.speak(speech.collectText(section, currentLang));
       });
       heading.insertAdjacentElement('afterend', sectionBtn);
       sectionListenButtons.push(sectionBtn);
@@ -684,10 +737,13 @@
       voiceDisclosure.textContent = i18nText('a11y.voiceSynthetic', 'This is synthetic browser speech, not Pedro’s voice or external AI.');
       transcript.setAttribute('aria-label', i18nText('a11y.voiceTranscript', 'Translated text for reading'));
       sectionListenButtons.forEach(function (btn) {
-        btn.textContent = i18nText('a11y.listenSection', 'Listen to section');
         var target = document.getElementById(btn.getAttribute('data-speech-section'));
         var targetHeading = target && target.querySelector('h1,h2');
-        if (targetHeading) btn.setAttribute('aria-label', i18nText('a11y.listenSection', 'Listen to section') + ': ' + targetHeading.textContent.trim());
+        if (targetHeading) {
+          var label = i18nText('a11y.listenSection', 'Listen to section') + ': ' + targetHeading.textContent.trim();
+          btn.setAttribute('aria-label', label);
+          btn.setAttribute('title', label);
+        }
       });
       resetBtn.textContent = i18nText('a11y.reset', 'Restaurar padrões');
       toggleMeta.forEach(function (item) {
