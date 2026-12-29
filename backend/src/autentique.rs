@@ -7,6 +7,9 @@
 @llm-security: Token and webhook secret only from server environment; HMAC compared in constant time; no secret logging.
 */
 
+use std::fmt;
+use std::time::Duration;
+
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -14,12 +17,22 @@ use subtle::ConstantTimeEq;
 use crate::error::ApiError;
 
 pub const AUTENTIQUE_GRAPHQL_URL: &str = "https://api.autentique.com.br/v2/graphql";
+const AUTENTIQUE_HTTP_TIMEOUT_SECS: u64 = 15;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AutentiqueClient {
     token: String,
     pub sandbox: bool,
     http: reqwest::Client,
+}
+
+impl fmt::Debug for AutentiqueClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AutentiqueClient")
+            .field("token", &"[REDACTED]")
+            .field("sandbox", &self.sandbox)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +42,11 @@ pub struct CreatedDocument {
 }
 
 impl AutentiqueClient {
+    /// Builds an Autentique client from environment variables.
+    ///
+    /// Note: `AUTENTIQUE_SANDBOX` defaults to `false` when unset. Staging and
+    /// development environments must explicitly set `AUTENTIQUE_SANDBOX=true`.
+    /// All contract, signature, billing, and webhook gates remain OFF by default.
     pub fn from_env() -> Result<Self, ApiError> {
         let token = std::env::var("AUTENTIQUE_TOKEN")
             .ok()
@@ -42,10 +60,16 @@ impl AutentiqueClient {
         let sandbox = std::env::var("AUTENTIQUE_SANDBOX")
             .map(|v| v.trim().eq_ignore_ascii_case("true"))
             .unwrap_or(false);
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(AUTENTIQUE_HTTP_TIMEOUT_SECS))
+            .build()
+            .map_err(|_| {
+                ApiError::Internal("failed to initialize Autentique HTTP client".into())
+            })?;
         Ok(Self {
             token,
             sandbox,
-            http: reqwest::Client::new(),
+            http,
         })
     }
 
@@ -87,6 +111,11 @@ impl AutentiqueClient {
             .send()
             .await
             .map_err(|_| ApiError::ServiceUnavailable("Autentique request failed".into()))?;
+        if !response.status().is_success() {
+            return Err(ApiError::ServiceUnavailable(
+                "Autentique request returned non-success status".into(),
+            ));
+        }
         let value: Value = response
             .json()
             .await
@@ -107,6 +136,11 @@ impl AutentiqueClient {
             .send()
             .await
             .map_err(|_| ApiError::ServiceUnavailable("Autentique query failed".into()))?;
+        if !response.status().is_success() {
+            return Err(ApiError::ServiceUnavailable(
+                "Autentique query returned non-success status".into(),
+            ));
+        }
         let value: Value = response
             .json()
             .await
@@ -182,6 +216,9 @@ fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
 }
 
 pub fn verify_webhook_signature(secret: &str, body: &[u8], signature_hex: &str) -> bool {
+    if secret.trim().is_empty() {
+        return false;
+    }
     let expected = hmac_sha256(secret.as_bytes(), body);
     let Ok(provided) = hex::decode(signature_hex.trim()) else {
         return false;
@@ -199,7 +236,8 @@ mod tests {
         assert_eq!(parse_created_document(&created).unwrap().id, "doc-1");
         let signed = json!({"data":{"document":{"signatures":[{"signed_at":"2026-12-22T00:00:00Z","rejected_at":null}]}}});
         assert!(parse_fully_signed(&signed).unwrap());
-        let pending = json!({"data":{"document":{"signatures":[{"signed_at":null,"rejected_at":null}]}}});
+        let pending =
+            json!({"data":{"document":{"signatures":[{"signed_at":null,"rejected_at":null}]}}});
         assert!(!parse_fully_signed(&pending).unwrap());
     }
 
@@ -213,5 +251,19 @@ mod tests {
             &signature
         ));
         assert!(!verify_webhook_signature("wrong", body, &signature));
+        assert!(!verify_webhook_signature("", body, &signature));
+        assert!(!verify_webhook_signature("   ", body, &signature));
+    }
+
+    #[test]
+    fn debug_redacts_token() {
+        let client = AutentiqueClient {
+            token: "synthetic-token-value".into(),
+            sandbox: true,
+            http: reqwest::Client::new(),
+        };
+        let formatted = format!("{client:?}");
+        assert!(formatted.contains("[REDACTED]"));
+        assert!(!formatted.contains("synthetic-token-value"));
     }
 }
