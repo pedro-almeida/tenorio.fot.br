@@ -179,7 +179,7 @@
     return parsed.toISOString();
   }
 
-  function buildCreateJobPayload(fields) {
+  function buildCreateJobPayload(fields, nowMs) {
     const src = fields && typeof fields === 'object' ? fields : {};
     const jobCode = String(src.job_code || '').trim();
     const title = String(src.title || '').trim();
@@ -193,6 +193,10 @@
     }
     if (!scheduledAt) {
       return { error: 'Informe uma data e hora válidas para o agendamento.' };
+    }
+    const refMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+    if (Date.parse(scheduledAt) <= refMs) {
+      return { error: 'A data e hora agendada do trabalho deve estar no futuro.' };
     }
 
     const payload = {
@@ -215,7 +219,7 @@
     return { payload };
   }
 
-  function buildCreateReservationPayload(fields) {
+  function buildCreateReservationPayload(fields, nowMs) {
     const src = fields && typeof fields === 'object' ? fields : {};
     const resourceId = String(src.resource_id || '').trim();
     const holderId = String(src.holder_id || '').trim();
@@ -234,6 +238,10 @@
     }
     if (!startAt || !endAt) {
       return { error: 'Informe datas e horas válidas para início e fim.' };
+    }
+    const refMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+    if (Date.parse(startAt) <= refMs) {
+      return { error: 'O horário de início da reserva deve estar no futuro.' };
     }
     if (Date.parse(startAt) >= Date.parse(endAt)) {
       return { error: 'O horário de início deve ser anterior ao horário de fim.' };
@@ -1229,11 +1237,14 @@
     const sessionUserLabel = doc.getElementById('session-user-label');
     const btnLogout = doc.getElementById('btn-logout');
     const dashboardWorkspace = doc.getElementById('dashboard-workspace');
+    const loginSection = doc.getElementById('secao-login');
 
     const sessionState = { authenticated: false, user: null };
     const sensitiveButtons = new Set();
     let clearVaultCsrfHook = null;
     let refreshVaultHook = null;
+    let refreshWhatsappHook = null;
+    let syncVaultButtonsHook = null;
 
     const SENSITIVE_BUTTON_IDS = [
       'btn-vault-test-readonly',
@@ -1261,6 +1272,7 @@
       sensitiveButtons.forEach((btn) => {
         if (btn) btn.disabled = disabled;
       });
+      if (syncVaultButtonsHook) syncVaultButtonsHook();
     }
 
     syncSensitiveButtonsState(false);
@@ -1270,6 +1282,7 @@
       sessionState.user = user || null;
       syncSensitiveButtonsState(sessionState.authenticated);
       if (user) {
+        if (loginSection) loginSection.hidden = true;
         if (authSection) authSection.hidden = true;
         if (tailscaleGuardNotice) tailscaleGuardNotice.hidden = true;
         if (sessionBar) sessionBar.hidden = false;
@@ -1281,6 +1294,7 @@
         if (loginError) loginError.hidden = true;
       } else {
         if (clearVaultCsrfHook) clearVaultCsrfHook();
+        if (loginSection) loginSection.hidden = false;
         if (authSection) authSection.hidden = false;
         if (tailscaleGuardNotice) tailscaleGuardNotice.hidden = false;
         if (sessionBar) sessionBar.hidden = true;
@@ -2336,6 +2350,9 @@
       if (refreshVaultHook) {
         tasks.push(refreshVaultHook());
       }
+      if (refreshWhatsappHook) {
+        tasks.push(refreshWhatsappHook());
+      }
       await Promise.allSettled(tasks);
     }
 
@@ -2972,7 +2989,7 @@
         });
       }
 
-      btnRefreshWhatsappShadow.addEventListener('click', async () => {
+      const loadWhatsappShadow = async () => {
         if (waLoading) waLoading.hidden = false;
         if (waError) waError.hidden = true;
         if (waEmpty) waEmpty.hidden = true;
@@ -3003,7 +3020,11 @@
             });
             waList.hidden = snapshot.conversations.length === 0;
           }
-          if (waEmpty) waEmpty.hidden = snapshot.conversations.length > 0;
+          if (waEmpty) {
+            const emptyP = waEmpty.querySelector('p');
+            if (emptyP) emptyP.textContent = 'Nenhuma conversa recebida no momento.';
+            waEmpty.hidden = snapshot.conversations.length > 0;
+          }
           if (waStatus) {
             waStatus.textContent = `Modo sombra (somente leitura): ${snapshot.count} conversa(s) recebida(s). Envio WhatsApp desligado.`;
           }
@@ -3013,7 +3034,10 @@
         } finally {
           if (waLoading) waLoading.hidden = true;
         }
-      });
+      };
+
+      btnRefreshWhatsappShadow.addEventListener('click', loadWhatsappShadow);
+      refreshWhatsappHook = loadWhatsappShadow;
     }
 
     // Front 4 (V4): Owner-only integrations vault — 12 fixed fields (AGORA / DEPOIS), write-only, no step-up, Svitlo modal.
@@ -3194,6 +3218,12 @@
         }
       };
 
+      const syncSaveButtonState = (ctrl) => {
+        if (!ctrl || !ctrl.saveBtn) return;
+        const hasValue = Boolean(ctrl.input && String(ctrl.input.value || '').trim());
+        ctrl.saveBtn.disabled = !sessionState.authenticated || !hasValue;
+      };
+
       const applyCardState = (ctrl, nextState, badgeText) => {
         ctrl.state = nextState;
         const isConfigured = nextState === 'CONFIGURED';
@@ -3206,14 +3236,20 @@
         ctrl.badge.classList.toggle('is-unauthenticated', isUnauth);
         ctrl.card.classList.toggle('is-collapsed', isConfigured && !ctrl.editing);
         if (ctrl.editorWrap) {
-          ctrl.editorWrap.hidden = isConfigured && !ctrl.editing;
+          ctrl.editorWrap.hidden = !ctrl.editing;
         }
         if (ctrl.editBtn) {
-          ctrl.editBtn.hidden = !isConfigured || ctrl.editing;
+          ctrl.editBtn.hidden = ctrl.editing;
+          ctrl.editBtn.textContent = isConfigured ? 'Editar' : 'Configurar';
         }
         if (ctrl.cancelEditBtn) {
-          ctrl.cancelEditBtn.hidden = !isConfigured || !ctrl.editing;
+          ctrl.cancelEditBtn.hidden = !ctrl.editing;
         }
+        if (ctrl.removeBtn) {
+          ctrl.removeBtn.hidden = !isConfigured;
+          ctrl.removeBtn.disabled = !sessionState.authenticated || !isConfigured;
+        }
+        syncSaveButtonState(ctrl);
       };
 
       const updateBadgeStatus = (integration, fieldName, statusRaw) => {
@@ -3377,6 +3413,7 @@
 
         const editorWrap = doc.createElement('div');
         editorWrap.className = 'vault-field-editor';
+        editorWrap.hidden = true;
 
         const input = doc.createElement('input');
         input.id = inputId;
@@ -3391,8 +3428,8 @@
         const editBtn = doc.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'btn btn-vault-edit';
-        editBtn.textContent = 'Editar';
-        editBtn.hidden = true;
+        editBtn.textContent = 'Configurar';
+        editBtn.hidden = false;
         registerSensitiveButton(editBtn);
 
         const cancelEditBtn = doc.createElement('button');
@@ -3405,7 +3442,8 @@
         saveBtn.type = 'button';
         saveBtn.className = 'btn btn-primary';
         saveBtn.textContent = 'Salvar';
-        registerSensitiveButton(saveBtn);
+        saveBtn.title = 'Requer valor preenchido e sessão ativa';
+        saveBtn.disabled = true;
         const executeSave = async (secretValue) => {
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
@@ -3428,6 +3466,7 @@
         saveBtn.addEventListener('click', async () => {
           const secretValue = input.value;
           input.value = '';
+          syncSaveButtonState(ctrl);
           if (!secretValue || !secretValue.trim()) {
             showVaultError(`Informe um valor para ${def.label} (${def.fieldName}) antes de salvar.`);
             return;
@@ -3458,7 +3497,9 @@
         removeBtn.type = 'button';
         removeBtn.className = 'btn btn-danger-outline btn-vault-remove';
         removeBtn.textContent = 'Remover';
-        registerSensitiveButton(removeBtn);
+        removeBtn.title = 'Disponível apenas para campos configurados';
+        removeBtn.hidden = true;
+        removeBtn.disabled = true;
         removeBtn.addEventListener('click', () => {
           openVaultModal({
             title: `Remover ${def.label}?`,
@@ -3472,6 +3513,7 @@
                 onClick: async () => {
                   closeVaultModal();
                   input.value = '';
+                  syncSaveButtonState(ctrl);
                   try {
                     const client = typeof getClient === 'function' ? getClient() : apiClient;
                     const csrfToken = await resolveVaultCsrfToken();
@@ -3505,10 +3547,16 @@
           input,
           editBtn,
           cancelEditBtn,
+          saveBtn,
+          removeBtn,
           state: 'MISSING',
           editing: false
         };
         cardControlMap.set(`${def.integration}:${def.fieldName}`, ctrl);
+
+        input.addEventListener('input', () => {
+          syncSaveButtonState(ctrl);
+        });
 
         editBtn.addEventListener('click', () => {
           ctrl.editing = true;
@@ -3533,8 +3581,10 @@
           testLinkBtn.type = 'button';
           testLinkBtn.id = 'btn-vault-infinitepay-test-link';
           testLinkBtn.className = 'btn btn-vault-test-link';
-          testLinkBtn.textContent = 'Gerar link de teste R$ 1,00';
-          registerSensitiveButton(testLinkBtn);
+          testLinkBtn.textContent = 'Gerar link de teste R$ 1,00 (requer portões ligados)';
+          testLinkBtn.title = 'Bloqueado enquanto os portões de cobrança estiverem desligados.';
+          testLinkBtn.disabled = true;
+          testLinkBtn.setAttribute('aria-disabled', 'true');
 
           const resultBox = doc.createElement('div');
           resultBox.className = 'vault-test-link-result';
@@ -3602,6 +3652,7 @@
               }
               currentTestLinkUrl = String(res.url).trim();
               urlCode.textContent = currentTestLinkUrl;
+              urlCode.title = currentTestLinkUrl;
               openLink.href = currentTestLinkUrl;
               resultBox.hidden = false;
               showVaultSuccess('Link de teste R$ 1,00 gerado. Nenhum envio automático foi feito.');
@@ -3609,13 +3660,14 @@
               showVaultError(formatInfinitePayTestLinkError(err));
             } finally {
               inFlight = false;
-              testLinkBtn.disabled = !sessionState.authenticated;
-              testLinkBtn.textContent = 'Gerar link de teste R$ 1,00';
+              testLinkBtn.disabled = true;
+              testLinkBtn.setAttribute('aria-disabled', 'true');
+              testLinkBtn.textContent = 'Gerar link de teste R$ 1,00 (requer portões ligados)';
             }
           };
 
           testLinkBtn.addEventListener('click', () => {
-            if (inFlight) {
+            if (testLinkBtn.disabled || inFlight) {
               return;
             }
             openVaultModal({
@@ -3649,6 +3701,17 @@
           container.appendChild(createVaultFieldCard(def));
         }
       });
+      syncVaultButtonsHook = () => {
+        cardControlMap.forEach((ctrl) => {
+          const isConfigured = ctrl.state === 'CONFIGURED';
+          if (ctrl.removeBtn) {
+            ctrl.removeBtn.hidden = !isConfigured;
+            ctrl.removeBtn.disabled = !sessionState.authenticated || !isConfigured;
+          }
+          syncSaveButtonState(ctrl);
+        });
+      };
+      syncVaultButtonsHook();
       updateVaultCounts();
 
       if (btnVaultTest) {
