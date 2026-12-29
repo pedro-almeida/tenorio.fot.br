@@ -2797,8 +2797,41 @@
       const waDraftForm = doc.getElementById('whatsapp-draft-form');
       const waDraftInput = doc.getElementById('whatsapp-draft-input');
       const waDraftStatus = doc.getElementById('whatsapp-draft-status');
-      const waLocalDrafts = new Map();
+      const waSendToggle = doc.getElementById('whatsapp-send-toggle');
+      const waSendDisabledBtn = doc.getElementById('btn-send-whatsapp-disabled');
+      const waLocalDrafts = createWhatsappLocalDraftStore();
       let activeConversationId = '';
+
+      if (waSendToggle) {
+        waSendToggle.checked = false;
+        waSendToggle.disabled = true;
+        waSendToggle.addEventListener('change', () => {
+          waSendToggle.checked = false;
+          waSendToggle.disabled = true;
+          if (waDraftStatus) {
+            waDraftStatus.textContent = attemptWhatsappOutboundSend({
+              conversationId: activeConversationId,
+              text: waDraftInput ? waDraftInput.value : ''
+            }).reason;
+            waDraftStatus.hidden = false;
+          }
+        });
+      }
+
+      if (waSendDisabledBtn) {
+        waSendDisabledBtn.disabled = true;
+        waSendDisabledBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          const result = attemptWhatsappOutboundSend({
+            conversationId: activeConversationId,
+            text: waDraftInput ? waDraftInput.value : ''
+          });
+          if (waDraftStatus) {
+            waDraftStatus.textContent = result.reason;
+            waDraftStatus.hidden = false;
+          }
+        });
+      }
 
       const loadConversationHistory = async (conv) => {
         if (!waHistoryPanel) return;
@@ -2810,35 +2843,30 @@
         if (waHistoryError) waHistoryError.hidden = true;
         if (waHistoryEmpty) waHistoryEmpty.hidden = true;
         if (waHistoryList) waHistoryList.textContent = '';
-        if (waDraftInput) waDraftInput.value = waLocalDrafts.get(conv.id) || '';
+        if (waDraftInput) waDraftInput.value = waLocalDrafts.get(conv.id);
         if (waDraftStatus) waDraftStatus.hidden = true;
 
         try {
           const client = typeof getClient === 'function' ? getClient() : apiClient;
           const detail = await client.getWhatsappConversation(conv.id);
-          const rawMessages = Array.isArray(detail?.messages) ? detail.messages : [];
-          const sorted = rawMessages.slice().sort((a, b) => {
-            const ta = Date.parse(a?.created_at || a?.timestamp || '') || 0;
-            const tb = Date.parse(b?.created_at || b?.timestamp || '') || 0;
-            return ta - tb;
-          });
+          const normalized = normalizeWhatsappConversationDetail(detail);
           if (waHistoryList) {
-            sorted.forEach((msg) => {
+            normalized.messages.forEach((msg) => {
               const li = doc.createElement('li');
-              li.className = `wa-message-item ${String(msg?.direction || '').toLowerCase() === 'outbound' ? 'is-outbound' : 'is-inbound'}`;
+              li.className = `wa-message-item ${msg.direction === 'outbound' ? 'is-outbound' : 'is-inbound'}`;
               const header = doc.createElement('div');
               header.className = 'wa-message-meta';
-              const dir = String(msg?.direction || '').toLowerCase() === 'outbound' ? 'Saída' : 'Entrada';
-              header.textContent = `${dir} · ${msg?.created_at || msg?.timestamp || 'horário indisponível'}`;
+              const dir = msg.direction === 'outbound' ? 'Saída' : 'Entrada';
+              header.textContent = `${dir} · ${msg.timestamp || 'horário indisponível'}`;
               const body = doc.createElement('p');
               body.className = 'wa-message-body';
-              body.textContent = String(msg?.body || msg?.text || '');
+              body.textContent = msg.body;
               li.appendChild(header);
               li.appendChild(body);
               waHistoryList.appendChild(li);
             });
           }
-          if (waHistoryEmpty) waHistoryEmpty.hidden = sorted.length > 0;
+          if (waHistoryEmpty) waHistoryEmpty.hidden = normalized.messages.length > 0;
         } catch (err) {
           if (waHistoryErrorText) waHistoryErrorText.textContent = formatFriendlyErrorPtBr(err);
           if (waHistoryError) waHistoryError.hidden = false;
@@ -2859,7 +2887,11 @@
           event.preventDefault();
           const text = waDraftInput.value.trim();
           if (activeConversationId) {
-            waLocalDrafts.set(activeConversationId, text);
+            if (text) {
+              waLocalDrafts.set(activeConversationId, text);
+            } else {
+              waLocalDrafts.clear(activeConversationId);
+            }
           }
           if (waDraftStatus) {
             waDraftStatus.textContent = text
@@ -3663,8 +3695,9 @@
     const conversations = rawList.map((row, idx) => {
       const item = row && typeof row === 'object' ? row : {};
       const id = String(item.conversation_id || item.id || `wa-shadow-${idx + 1}`);
+      const maskedRaw = typeof item.wa_id_masked === 'string' ? item.wa_id_masked.trim() : '';
       const rawPhone = item.wa_id || item.phone || item.from || '';
-      const masked = maskWhatsappIdentifier(rawPhone);
+      const masked = maskedRaw || maskWhatsappIdentifier(rawPhone);
       const pendingDraftCount = Number.isFinite(Number(item.pending_draft_count))
         ? Number(item.pending_draft_count)
         : Array.isArray(item.drafts)
@@ -3673,7 +3706,7 @@
       return {
         id,
         displayLabel: `Conversa ${masked}`,
-        status: String(item.status || 'shadow-read-only'),
+        status: String(item.status || item.opt_in_status || 'shadow-read-only'),
         pendingDraftCount,
         readOnly: true,
         outboundSendAllowed: false,
@@ -3687,6 +3720,81 @@
       humanApprovalRequired: true,
       count: conversations.length,
       conversations
+    };
+  }
+
+  function normalizeWhatsappConversationDetail(payload) {
+    const data = payload && typeof payload === 'object' ? payload : {};
+    const rawMessages = Array.isArray(data.messages) ? data.messages : [];
+    const messages = rawMessages
+      .map((row) => {
+        const msg = row && typeof row === 'object' ? row : {};
+        const timestamp = String(msg.provider_timestamp || msg.created_at || msg.timestamp || '');
+        const direction = String(msg.direction || '').toLowerCase() === 'outbound' ? 'outbound' : 'inbound';
+        const body = String(msg.body_text ?? msg.body ?? msg.text ?? '');
+        const status = String(msg.status || '');
+        return { direction, body, status, timestamp };
+      })
+      .sort((a, b) => {
+        const ta = Date.parse(a.timestamp) || 0;
+        const tb = Date.parse(b.timestamp) || 0;
+        return ta - tb;
+      });
+    const draftsCount = Array.isArray(data.drafts) ? data.drafts.length : 0;
+    return {
+      messages,
+      draftsCount,
+      within24hWindow: data.within_24h_window === true,
+      readOnly: true,
+      outboundSendAllowed: false,
+      humanApprovalRequired: true
+    };
+  }
+
+  function createWhatsappLocalDraftStore() {
+    const drafts = new Map();
+    return {
+      readOnly: true,
+      outboundSendAllowed: false,
+      get(conversationId) {
+        const key = String(conversationId || '').trim();
+        return key && drafts.has(key) ? drafts.get(key) : '';
+      },
+      set(conversationId, text) {
+        const key = String(conversationId || '').trim();
+        if (!key) return '';
+        const clean = String(text ?? '');
+        if (clean) {
+          drafts.set(key, clean);
+        } else {
+          drafts.delete(key);
+        }
+        return clean;
+      },
+      clear(conversationId) {
+        const key = String(conversationId || '').trim();
+        if (key) drafts.delete(key);
+      },
+      count() {
+        return drafts.size;
+      }
+    };
+  }
+
+  function attemptWhatsappOutboundSend({ conversationId, gates } = {}) {
+    if (!isOutboundSendAllowed(gates)) {
+      return {
+        allowed: false,
+        blocked: true,
+        conversationId: String(conversationId || ''),
+        reason: 'Envio real bloqueado por padrão (fail-closed). Aprovação explícita do proprietário obrigatória.'
+      };
+    }
+    return {
+      allowed: false,
+      blocked: true,
+      conversationId: String(conversationId || ''),
+      reason: 'Envio real indisponível neste painel somente leitura.'
     };
   }
 
@@ -3766,6 +3874,9 @@
     normalizeCatalogSnapshot,
     normalizeGalleryShadowSnapshot,
     normalizeWhatsappShadowInbox,
+    normalizeWhatsappConversationDetail,
+    createWhatsappLocalDraftStore,
+    attemptWhatsappOutboundSend,
     VAULT_INTEGRATIONS,
     VAULT_SECURITY_POLICY,
     maskVaultStatus,
