@@ -457,6 +457,9 @@
 :root:not(.a11y-light) .admin-entry-back-link,
 .studio-surface .admin-entry-back-link,
 .admin-entry-back-link,
+:root:not(.a11y-light) .studio-surface .btn,
+:root:not(.a11y-light) .studio-surface #btn-logout,
+:root:not(.a11y-light) .studio-surface #btn-vault-test-readonly,
 .studio-surface .btn,
 .studio-surface #btn-logout,
 .studio-surface #btn-vault-test-readonly {
@@ -476,20 +479,37 @@
 }
 
 :root:not(.a11y-light) .studio-surface .admin-entry-back-link:hover,
+:root:not(.a11y-light) .studio-surface .admin-entry-back-link:active,
 :root:not(.a11y-light) .admin-entry-back-link:hover,
+:root:not(.a11y-light) .admin-entry-back-link:active,
 .studio-surface .admin-entry-back-link:hover,
+.studio-surface .admin-entry-back-link:active,
 .admin-entry-back-link:hover,
+.admin-entry-back-link:active,
+:root:not(.a11y-light) .studio-surface .btn:hover,
+:root:not(.a11y-light) .studio-surface .btn:active,
+:root:not(.a11y-light) .studio-surface #btn-logout:hover,
+:root:not(.a11y-light) .studio-surface #btn-logout:active,
+:root:not(.a11y-light) .studio-surface #btn-vault-test-readonly:hover,
+:root:not(.a11y-light) .studio-surface #btn-vault-test-readonly:active,
 .studio-surface .btn:hover,
+.studio-surface .btn:active,
 .studio-surface #btn-logout:hover,
-.studio-surface #btn-vault-test-readonly:hover {
+.studio-surface #btn-logout:active,
+.studio-surface #btn-vault-test-readonly:hover,
+.studio-surface #btn-vault-test-readonly:active {
   background-color: var(--studio-surface-subtle, #ebe8e2);
   color: var(--studio-ink, #161514);
+  border-color: var(--studio-ink, #161514);
 }
 
 :root:not(.a11y-light) .studio-surface .admin-entry-back-link:focus-visible,
 :root:not(.a11y-light) .admin-entry-back-link:focus-visible,
 .studio-surface .admin-entry-back-link:focus-visible,
 .admin-entry-back-link:focus-visible,
+:root:not(.a11y-light) .studio-surface .btn:focus-visible,
+:root:not(.a11y-light) .studio-surface #btn-logout:focus-visible,
+:root:not(.a11y-light) .studio-surface #btn-vault-test-readonly:focus-visible,
 .studio-surface .btn:focus-visible,
 .studio-surface #btn-logout:focus-visible,
 .studio-surface #btn-vault-test-readonly:focus-visible {
@@ -497,8 +517,11 @@
   outline-offset: 2px;
   background-color: var(--studio-surface-subtle, #ebe8e2);
   color: var(--studio-ink, #161514);
+  border-color: var(--studio-ink, #161514);
 }
 
+:root:not(.a11y-light) .studio-surface .btn:disabled,
+:root:not(.a11y-light) .studio-surface .btn[disabled],
 .studio-surface .btn:disabled,
 .studio-surface .btn[disabled] {
   border-color: #6b6862;
@@ -508,19 +531,26 @@
   opacity: 1;
 }
 
+:root:not(.a11y-light) .studio-surface .btn-primary,
 .studio-surface .btn-primary {
   background-color: var(--studio-ink, #161514);
   border-color: var(--studio-ink, #161514);
   color: var(--studio-surface, #ffffff);
 }
 
+:root:not(.a11y-light) .studio-surface .btn-primary:hover,
+:root:not(.a11y-light) .studio-surface .btn-primary:focus-visible,
+:root:not(.a11y-light) .studio-surface .btn-primary:active,
 .studio-surface .btn-primary:hover,
-.studio-surface .btn-primary:focus-visible {
+.studio-surface .btn-primary:focus-visible,
+.studio-surface .btn-primary:active {
   background-color: var(--studio-accent, #4a3c2f);
   border-color: var(--studio-accent, #4a3c2f);
   color: var(--studio-surface, #ffffff);
 }
 
+:root:not(.a11y-light) .studio-surface .btn-danger-outline,
+:root:not(.a11y-light) .studio-surface .btn-vault-remove,
 .studio-surface .btn-danger-outline,
 .studio-surface .btn-vault-remove {
   border: 2px solid var(--studio-danger, #991b1b);
@@ -528,10 +558,18 @@
   background-color: var(--studio-surface, #ffffff);
 }
 
+:root:not(.a11y-light) .studio-surface .btn-danger-outline:hover,
+:root:not(.a11y-light) .studio-surface .btn-vault-remove:hover,
+:root:not(.a11y-light) .studio-surface .btn-danger-outline:focus-visible,
+:root:not(.a11y-light) .studio-surface .btn-vault-remove:focus-visible,
+:root:not(.a11y-light) .studio-surface .btn-danger-outline:active,
+:root:not(.a11y-light) .studio-surface .btn-vault-remove:active,
 .studio-surface .btn-danger-outline:hover,
 .studio-surface .btn-vault-remove:hover,
 .studio-surface .btn-danger-outline:focus-visible,
-.studio-surface .btn-vault-remove:focus-visible {
+.studio-surface .btn-vault-remove:focus-visible,
+.studio-surface .btn-danger-outline:active,
+.studio-surface .btn-vault-remove:active {
   background-color: #fef2f2;
   color: #7f1d1d;
   border-color: #7f1d1d;
@@ -1016,8 +1054,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   border: 1px solid var(--studio-line-strong, #161514);
   background: transparent;
   color: var(--studio-ink, #161514);
@@ -1026,9 +1064,18 @@
   cursor: pointer;
 }
 
+.svitlo-modal-close:hover,
+.svitlo-modal-close:focus-visible {
+  background-color: var(--studio-surface-subtle, #ebe8e2);
+  color: var(--studio-ink, #161514);
+  outline: 3px solid var(--studio-ink, #161514);
+  outline-offset: 2px;
+}
+
 .svitlo-modal-body {
   padding: 16px 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   font-size: 0.92rem;
   line-height: 1.5;
 }
@@ -1141,6 +1188,10 @@
     border-bottom: 0;
   }
 
+  .svitlo-modal[open] {
+    z-index: 1000;
+  }
+
   .svitlo-modal::backdrop {
     background: rgba(22, 21, 20, 0.55);
     backdrop-filter: none;
@@ -1148,6 +1199,7 @@
   }
 
   .svitlo-modal-inner {
+    max-height: 90vh;
     max-height: 90dvh;
   }
 
@@ -1157,6 +1209,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
   .svitlo-modal-actions .btn {

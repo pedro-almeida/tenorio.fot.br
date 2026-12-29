@@ -1415,8 +1415,43 @@ for (const call of recordedWaCalls) {
   assert.ok(!/opt-in|decide|enqueue|outbox\/process/i.test(call.url), `WhatsApp shadow mode must never call write/send endpoint: ${call.url}`);
 }
 
+// Issue #86: dark-mode button contrast overrides & mobile modal focus/state hardening
+const dashboardCss = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/dashboard.css'), 'utf8');
+assert.ok(
+  dashboardCss.includes(':root:not(.a11y-light) .studio-surface .btn'),
+  'dashboard.css must override dark-mode :root:not(.a11y-light) .btn contrast inside .studio-surface'
+);
+assert.ok(
+  dashboardCss.includes(':root:not(.a11y-light) .studio-surface .btn-primary'),
+  'dashboard.css must override dark-mode :root:not(.a11y-light) .btn-primary contrast inside .studio-surface'
+);
+assert.ok(
+  dashboardCss.includes(':root:not(.a11y-light) .studio-surface .btn-danger-outline'),
+  'dashboard.css must override dark-mode :root:not(.a11y-light) .btn-danger-outline contrast inside .studio-surface'
+);
+assert.ok(
+  dashboardCss.includes('overscroll-behavior: contain'),
+  'dashboard.css modal body must contain overscroll on mobile'
+);
+assert.ok(
+  dashboardCss.includes('env(safe-area-inset-bottom'),
+  'dashboard.css mobile modal actions must respect safe-area-inset-bottom'
+);
+assert.ok(
+  dashboardJs.includes("vaultModal.addEventListener('close'"),
+  'dashboard.js must restore focus and reset state on modal close event'
+);
+assert.ok(
+  dashboardJs.includes("event.key === 'Tab'"),
+  'dashboard.js must trap Tab focus inside the open vault modal'
+);
+assert.ok(
+  dashboardJs.includes('const alreadyOpen = Boolean(vaultModal.open'),
+  'dashboard.js must guard showModal() when dialog is already open'
+);
+
 console.log(
-  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, friendly error handling, Front 1 read-only shadow mode, and Front 2 WhatsApp shadow inbox (zero outbound sends) verified.'
+  'OK: dashboard static safety checks, state grouping/filtering, write payload mapping, Svitlo review mapping/errors, Hedla integer-cent BRL parsing/transactions, empty/loading/error/success states, Tailscale/session guard & RBAC helpers, Postpone manual fallback draft queue, social draft UI order, clean pt-BR photography UI, friendly error handling, Front 1 read-only shadow mode, Front 2 WhatsApp shadow inbox (zero outbound sends), and #86 button contrast/mobile modal checks verified.'
 );
 
 
