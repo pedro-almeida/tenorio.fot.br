@@ -34,6 +34,8 @@ jobs:
         run: node scripts/test-i18n-coverage.mjs
       - name: Verify offline pt-BR and en-GB i18n parity
         run: node scripts/test-i18n-parity.mjs
+      - name: Verify EN/PT route parity, hreflang, and internal links
+        run: node scripts/test-route-parity.mjs
       - name: Run local dashboard synthetic acceptance tests
         run: node scripts/test-dashboard.mjs
       - name: Run static site catalog fallback and hydration tests
