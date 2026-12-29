@@ -9,6 +9,7 @@
 
 pub mod ai;
 pub mod auth;
+pub mod autentique;
 pub mod booking;
 pub mod catalog;
 pub mod db;
