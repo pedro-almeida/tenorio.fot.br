@@ -11,6 +11,60 @@
 
   var ALLOWED_SOURCES = ['instagram_comment', 'post_delivery_email'];
 
+  var PUBLISHED_TESTIMONIALS = [
+    {
+      id: 'lara-emily-2026-12-09',
+      authorized: true,
+      source: 'instagram_comment',
+      text: 'Grata por sua total dedicação e profissionalismo. Em cada foto, muita criatividade, paciência e delicadeza. A nossa família adorou.👏👏👏',
+      service: 'Comentário público no Instagram',
+      attribution: 'Lara Emily, comentário público no Instagram',
+      date: '2026-12-09',
+      authorizationDate: '2026-12-09',
+      clientFirstName: 'Lara Emily',
+      nameAuthorized: true,
+      photoAuthorized: false,
+      photoSrc: null,
+      sourceUrl: 'https://www.instagram.com/p/DgsMi3_DBB4/c/18131819077667847/'
+    },
+    {
+      id: 'edna-oliveira-2026-03-03',
+      authorized: true,
+      source: 'instagram_comment',
+      text: 'Amém, obrigada pelo carinho de sempre ❤️ O melhor',
+      service: 'Comentário público no Instagram',
+      attribution: 'Edna Oliveira, comentário público no Instagram',
+      date: '2026-03-03',
+      authorizationDate: '2026-03-03',
+      clientFirstName: 'Edna Oliveira',
+      nameAuthorized: true,
+      photoAuthorized: false,
+      photoSrc: null,
+      sourceUrl: 'https://www.instagram.com/p/DVbTKtUgE7n/c/18090133612896024/'
+    },
+    {
+      id: 'wanessa-bandeira-2023-10-26',
+      authorized: true,
+      source: 'instagram_comment',
+      text: '@cristenorio__ ❤️ ele o fotógrafo arrasou demais 😍',
+      service: 'Comentário público no Instagram',
+      attribution: 'Wanessa Bandeira, comentário público no Instagram',
+      date: '2023-10-26',
+      authorizationDate: '2023-10-26',
+      clientFirstName: 'Wanessa Bandeira',
+      nameAuthorized: true,
+      photoAuthorized: false,
+      photoSrc: null,
+      sourceUrl: 'https://www.instagram.com/p/Cy143F2uo3U/c/18128422525313701/'
+    }
+  ];
+
+  function sanitizeHttpsUrl(value) {
+    if (typeof value !== 'string') return null;
+    var trimmed = value.trim();
+    return /^https:\/\//i.test(trimmed) ? trimmed : null;
+  }
+
   function filterAuthorizedTestimonials(items) {
     if (!Array.isArray(items)) return [];
     var out = [];
@@ -26,7 +80,16 @@
         id: String(item.id || 'testimonial-' + i),
         text: item.text.trim(),
         service: item.service.trim(),
+        attribution:
+          typeof item.attribution === 'string' && item.attribution.trim()
+            ? item.attribution.trim()
+            : null,
+        date:
+          typeof item.date === 'string' && item.date.trim()
+            ? item.date.trim()
+            : null,
         source: item.source,
+        sourceUrl: sanitizeHttpsUrl(item.sourceUrl),
         authorizationDate: item.authorizationDate ? String(item.authorizationDate) : 'PENDENTE_CONFIRMACAO_PEDRO',
         clientFirstName:
           item.nameAuthorized === true && typeof item.clientFirstName === 'string' && item.clientFirstName.trim()
@@ -65,6 +128,7 @@
       card.className = 'testimonial-card';
 
       var quote = document.createElement('blockquote');
+      quote.setAttribute('lang', 'pt-BR');
       quote.textContent = entry.text;
       card.appendChild(quote);
 
@@ -80,8 +144,18 @@
         meta.appendChild(img);
       }
       var label = document.createElement('p');
-      label.textContent = (entry.clientFirstName ? entry.clientFirstName + ' · ' : '') + entry.service;
+      var baseLabel = (entry.clientFirstName ? entry.clientFirstName + ' · ' : '') + entry.service;
+      label.textContent = entry.date ? baseLabel + ' · ' + entry.date : baseLabel;
       meta.appendChild(label);
+      if (entry.sourceUrl) {
+        var sourceLink = document.createElement('a');
+        sourceLink.className = 'testimonial-source';
+        sourceLink.href = entry.sourceUrl;
+        sourceLink.target = '_blank';
+        sourceLink.rel = 'noopener noreferrer';
+        sourceLink.textContent = 'Ver comentário no Instagram';
+        meta.appendChild(sourceLink);
+      }
       card.appendChild(meta);
       frag.appendChild(card);
     }
@@ -90,6 +164,7 @@
 
   var api = {
     ALLOWED_SOURCES: ALLOWED_SOURCES,
+    PUBLISHED_TESTIMONIALS: PUBLISHED_TESTIMONIALS,
     filterAuthorizedTestimonials: filterAuthorizedTestimonials,
     renderTestimonials: renderTestimonials
   };
@@ -101,7 +176,7 @@
     window.TENORIO_TESTIMONIALS = api;
     document.addEventListener('DOMContentLoaded', function () {
       var container = document.getElementById('testimonials-list');
-      if (container) renderTestimonials(container, []);
+      if (container) renderTestimonials(container, PUBLISHED_TESTIMONIALS);
     });
   }
 })();
