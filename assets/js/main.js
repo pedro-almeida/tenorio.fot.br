@@ -12,7 +12,7 @@
   var SITE_CONFIG = {
     brand: 'Tenório Fotografias',
     domain: 'tenorio.fot.br',
-    whatsappNumber: '',
+    whatsappNumber: '5588981260225',
     whatsappCatalogUrl: '',
     instagramHandle: '@tenorio.fot.br',
     instagramUrl: 'https://www.instagram.com/tenorio.fot.br/',

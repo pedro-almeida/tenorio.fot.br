@@ -24,18 +24,42 @@ assert.strictEqual(main.SITE_CONFIG.brand, 'Tenório Fotografias');
 assert.strictEqual(main.SITE_CONFIG.catalogApiUrl, 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(main.catalogEndpoint(main.SITE_CONFIG.catalogApiUrl), 'https://www.espectroipe.com.br/projeto');
 assert.strictEqual(main.catalogEndpoint('https://api.example.test/'), 'https://api.example.test/api/publico/catalogo');
-assert.strictEqual(main.SITE_CONFIG.whatsappNumber, '', 'SITE_CONFIG.whatsappNumber must not embed a hardcoded phone number');
+const APPROVED_PUBLIC_WHATSAPP = '5588981260225';
+assert.strictEqual(main.SITE_CONFIG.whatsappNumber, APPROVED_PUBLIC_WHATSAPP, 'SITE_CONFIG.whatsappNumber must match the single approved public number');
 assert.strictEqual(main.SITE_CONFIG.whatsappCatalogUrl, '', 'SITE_CONFIG.whatsappCatalogUrl must not embed a hardcoded phone link');
-assert.strictEqual(main.buildWhatsAppUrl('Teste'), '', 'buildWhatsAppUrl must return empty string when no public number is configured');
+assert.strictEqual(
+  main.buildWhatsAppUrl('Teste'),
+  `https://wa.me/${APPROVED_PUBLIC_WHATSAPP}?text=Teste`,
+  'buildWhatsAppUrl must build wa.me link using only the approved public number'
+);
 const mainJsRaw = fs.readFileSync(path.join(repoRoot, 'assets/js/main.js'), 'utf8');
 for (const [label, rx] of [
   ['wa.me phone link', /wa\.me\/(?:c\/)?\d{8,}/],
-  ['formatted CNPJ pattern', /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/],
-  ['Brazilian phone digit string', /(?<!\d)55\d{10,11}(?!\d)/]
+  ['formatted CNPJ pattern', /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/]
 ]) {
   assert.ok(!rx.test(html), `index.html must not contain ${label}`);
   assert.ok(!rx.test(mainJsRaw), `assets/js/main.js must not contain ${label}`);
 }
+const brPhoneRx = /(?<!\d)55\d{10,11}(?!\d)/g;
+assert.ok(!brPhoneRx.test(html), 'index.html must not contain Brazilian phone digit string');
+assert.deepStrictEqual(
+  mainJsRaw.match(brPhoneRx),
+  [APPROVED_PUBLIC_WHATSAPP],
+  'assets/js/main.js must contain only the single approved public WhatsApp number in SITE_CONFIG'
+);
+assert.ok(!/\.submit\s*\(/.test(mainJsRaw), 'assets/js/main.js must not trigger automatic form .submit()');
+assert.ok(!/navigator\.sendBeacon/.test(mainJsRaw), 'assets/js/main.js must not use navigator.sendBeacon');
+assert.ok(!/XMLHttpRequest/.test(mainJsRaw), 'assets/js/main.js must not use XMLHttpRequest');
+const quoteFormStart = mainJsRaw.indexOf('function initQuoteForm()');
+const quoteFormEnd = mainJsRaw.indexOf('function initAiModal()');
+const quoteFormBody = mainJsRaw.slice(quoteFormStart, quoteFormEnd);
+const submitListenerIdx = quoteFormBody.indexOf("form.addEventListener('submit'");
+assert.ok(submitListenerIdx > -1, 'initQuoteForm must attach a submit event listener');
+assert.ok(quoteFormBody.indexOf('buildWhatsAppUrl(message)') > submitListenerIdx, 'wa.me URL must be built only inside the submit listener');
+assert.ok(quoteFormBody.indexOf('window.open(waUrl') > submitListenerIdx, 'window.open must be called only inside the submit listener');
+assert.ok(html.includes('id="btn-copiar"'), 'index.html must provide the #btn-copiar copy fallback button');
+assert.ok(quoteFormBody.includes("copyBtn.addEventListener('click'") && quoteFormBody.includes('navigator.clipboard.writeText'), 'initQuoteForm must wire copyBtn click handler with clipboard fallback');
+assert.ok(quoteFormBody.includes('Não foi possível copiar automaticamente.'), 'copyBtn fallback must display manual copy instructions when clipboard fails');
 
 for (const snippet of [
   '<title>Tenório Fotografias —',
