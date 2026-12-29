@@ -19,8 +19,8 @@ const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(__dirname, '..');
 
-const dashboardHtml = fs.readFileSync(path.join(repoRoot, 'painel.html'), 'utf8');
-const dashboardJs = fs.readFileSync(path.join(repoRoot, 'assets/js/dashboard.js'), 'utf8');
+const dashboardHtml = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/index.html'), 'utf8');
+const dashboardJs = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'), 'utf8');
 const {
   JOB_STATES,
   STUDY_REVIEW_OUTCOMES,
@@ -59,9 +59,9 @@ const {
   formatFinanceActionError,
   createDashboardApiClient,
   createDashboardStore
-} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+} = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
-// 1. Static safety checks on painel.html and assets/js/dashboard.js
+// 1. Static safety checks on painel.html and infra/tailnet/admin/dashboard.js
 const stripHtmlComments = (text) => {
   let prev;
   let next = text;
@@ -1124,7 +1124,7 @@ const {
   evaluateAdminAccessGuard,
   formatRoleLabelPtBr,
   canPerformAdminAction
-} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+} = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
 assert.strictEqual(isLocalOrTailscaleHost('localhost'), true);
 assert.strictEqual(isLocalOrTailscaleHost('127.0.0.1'), true);
@@ -1179,7 +1179,7 @@ const {
   POSTPONE_ACCOUNTS,
   POSTPONE_APPROVAL_ORDER,
   createPostponeFallbackDraft
-} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+} = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
 assert.deepStrictEqual(POSTPONE_ACCOUNTS, [
   '@tenorio.fot.br',
@@ -1207,7 +1207,7 @@ assert.strictEqual(unknownDraft.validAccount, false);
 assert.strictEqual(unknownDraft.autoPublish, false);
 
 // 11. Social draft UI IDs & sequential approval order enforcement
-const { validateSocialDraftStepOrder } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+const { validateSocialDraftStepOrder } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 const socialDraftIds = [
   'tailscale-guard-notice',
   'secao-social-drafts',
@@ -1253,7 +1253,7 @@ for (const visibleId of ['secao-catalogo', 'secao-galerias', 'secao-social-draft
 }
 assert.ok(!dashboardHtml.includes('id="btn-refresh-all"'), 'painel.html must not show Atualizar painel button');
 
-const { formatFriendlyErrorPtBr } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+const { formatFriendlyErrorPtBr } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 for (const status of [401, 403, 404, 409, 429, 500]) {
   const msg = formatFriendlyErrorPtBr({ status, message: `raw HTTP ${status}` });
   assert.ok(!/HTTP\s*\d{3}/i.test(msg), `friendly error for ${status} must not contain raw HTTP code`);
@@ -1268,7 +1268,7 @@ const {
   isOutboundSendAllowed,
   normalizeCatalogSnapshot,
   normalizeGalleryShadowSnapshot
-} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+} = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
 assert.strictEqual(SHADOW_MODE_GATES.enabled, true, 'shadow mode must be enabled');
 assert.strictEqual(SHADOW_MODE_GATES.readOnly, true, 'shadow mode must be read-only');
@@ -1362,7 +1362,7 @@ assert.strictEqual(syntheticDraft.autoPublish, false, 'social draft must never e
 assert.strictEqual(syntheticDraft.publishMode, 'MANUAL_ASSISTED_QUEUE', 'social draft must stay in manual assisted queue');
 
 // 14. Front 2: WhatsApp shadow inbox (read-only, human approval mandatory, zero outbound sends, PII masked)
-const { normalizeWhatsappShadowInbox } = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+const { normalizeWhatsappShadowInbox } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 const waFixtures = JSON.parse(
   fs.readFileSync(path.join(repoRoot, 'docs/fixtures/whatsapp-webhook-contracts.json'), 'utf8')
 );

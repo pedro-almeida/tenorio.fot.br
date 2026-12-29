@@ -1,8 +1,8 @@
 /*
-[PT-BR]: Estilos Pomelli V4 para o painel administrativo painel.html (sidebar desktop, bottom-nav Android, grade 8px, alto contraste WCAG AA, cofre 2x2/balanceado e modal Svitlo).
-[EN-GB]: Pomelli V4 styles for the painel.html admin dashboard (desktop left rail, Android bottom nav, strict 8px grid, WCAG AA high contrast, balanced 2x2 vault grid, and Svitlo modal/bottom-sheet).
+[PT-BR]: Estilos Pomelli V4 para o painel administrativo exclusivo da tailnet em /admin/ (sidebar desktop, bottom-nav Android, grade 8px, alto contraste WCAG AA, cofre 2x2/balanceado e modal Svitlo).
+[EN-GB]: Pomelli V4 styles for the tailnet-only /admin/ dashboard (desktop left rail, Android bottom nav, strict 8px grid, WCAG AA high contrast, balanced 2x2 vault grid, and Svitlo modal/bottom-sheet).
 [AI-CTX]:
-@llm-context: Page-specific stylesheet at assets/css/dashboard.css loaded after assets/css/style.css and assets/css/studio-tokens.css.
+@llm-context: Admin-only stylesheet at infra/tailnet/admin/dashboard.css served at /admin/dashboard.css after /assets/css/style.css and /assets/css/studio-tokens.css.
 @llm-invariant: Uses studio-tokens.css palette, strict 8px grid, zero black-on-brown contrast bugs, zero horizontal overflow, zero gradients, and prefers-reduced-motion support.
 @llm-design: Pomelli V4 left-sidebar shell with compact topbar status pill, aligned operational summary, 2x2 WhatsApp vault grid, and responsive Svitlo modal/bottom-sheet.
 */

@@ -25,7 +25,7 @@ const {
   redactVaultSecrets,
   buildVaultWritePayload,
   createDashboardApiClient
-} = require(path.join(repoRoot, 'assets/js/dashboard.js'));
+} = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
 // 1. All 6 required integrations & security policy invariants
 assert.deepStrictEqual(
@@ -107,8 +107,8 @@ assert.strictEqual(calls[3].method, 'POST');
 assert.ok(String(calls[3].body).includes('"mode":"read_only"'), 'connection test must declare read_only mode');
 assert.strictEqual(calls[4].method, 'GET');
 
-// 6. UI V4 fixed-field vault (no free-text Campo, no step-up) and Svitlo modal in painel.html
-const painelHtml = fs.readFileSync(path.join(repoRoot, 'painel.html'), 'utf8');
+// 6. UI V4 fixed-field vault (no free-text Campo, no step-up) and Svitlo modal in infra/tailnet/admin/index.html
+const painelHtml = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/index.html'), 'utf8');
 assert.ok(painelHtml.includes('id="secao-vault"'));
 assert.ok(painelHtml.includes('id="vault-group-agora"'));
 assert.ok(painelHtml.includes('id="vault-group-depois"'));
@@ -199,7 +199,7 @@ assert.ok(painelHtml.includes('id="whatsapp-draft-form"'), 'WhatsApp local draft
 assert.ok(/id="whatsapp-send-toggle"[^>]*disabled/.test(painelHtml), 'WhatsApp send toggle must default OFF and disabled (fail-closed)');
 assert.ok(/id="btn-send-whatsapp-disabled"[^>]*disabled/.test(painelHtml), 'WhatsApp real send button must remain disabled');
 
-const dashboardJs = fs.readFileSync(path.join(repoRoot, 'assets/js/dashboard.js'), 'utf8');
+const dashboardJs = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'), 'utf8');
 assert.ok(dashboardJs.includes('SEM SESSÃO ('), 'refreshVaultStatuses must surface explicit 401/403 SEM SESSÃO state');
 assert.ok(dashboardJs.includes('FALHA AO CONSULTAR'), 'refreshVaultStatuses must surface explicit FALHA AO CONSULTAR state');
 assert.ok(dashboardJs.includes('is-collapsed'), 'configured vault cards must collapse to badge-only state');
@@ -208,25 +208,28 @@ assert.ok(dashboardJs.includes('Testar presença no cofre?'), 'Testar presença 
 assert.ok(dashboardJs.includes('updateVaultCounts'), 'vault counts must be dynamically derived from VAULT_FIXED_FIELDS');
 assert.ok(dashboardJs.includes('loadConversationHistory'), 'WhatsApp UI must support chronological conversation history view');
 
-const dashboardCss = fs.readFileSync(path.join(repoRoot, 'assets/css/dashboard.css'), 'utf8');
+const dashboardCss = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/dashboard.css'), 'utf8');
 assert.ok(dashboardCss.includes('#btn-logout'), 'dashboard.css must explicitly style #btn-logout for WCAG AA contrast');
 assert.ok(dashboardCss.includes('#btn-vault-test-readonly'), 'dashboard.css must explicitly style #btn-vault-test-readonly for WCAG AA contrast');
 assert.ok(dashboardCss.includes('.btn-vault-remove'), 'dashboard.css must explicitly style .btn-vault-remove for WCAG AA contrast');
 assert.ok(dashboardCss.includes('.vault-status-badge.is-error'), 'dashboard.css must style vault error badges');
 assert.ok(dashboardCss.includes('.vault-status-badge.is-unauthenticated'), 'dashboard.css must style vault unauthenticated badges');
 
-assert.equal(
-  fs.existsSync(path.join(repoRoot, 'admin/index.html')),
-  false,
-  'admin/index.html must not exist in public GitHub Pages repo (tailnet-only admin)'
-);
-assert.ok(dashboardCss.includes('.admin-entry-back-link'), 'dashboard.css must style .admin-entry-back-link for WCAG AA contrast');
-assert.ok(dashboardCss.includes(':root:not(.a11y-light) .admin-entry-back-link'), 'dashboard.css must override dark-mode :root:not(.a11y-light) .btn even without .studio-surface ancestor');
-assert.ok(dashboardCss.includes('.admin-entry-back-link:focus-visible'), 'dashboard.css must style .admin-entry-back-link:focus-visible');
-assert.ok(dashboardCss.includes('min-height: 44px;'), 'dashboard.css must enforce 44px minimum target height');
-const painelCssVer = painelHtml.match(/dashboard\.css\?v=([^"']+)/)?.[1];
-assert.ok(painelCssVer && painelCssVer !== '20261228-7', `painel.html dashboard.css version must be bumped past 20261228-7 (got ${painelCssVer})`);
+for (const forbiddenPublicPath of [
+  'painel.html',
+  'admin/index.html',
+  'assets/js/dashboard.js',
+  'assets/css/dashboard.css'
+]) {
+  assert.equal(
+    fs.existsSync(path.join(repoRoot, forbiddenPublicPath)),
+    false,
+    `${forbiddenPublicPath} must not exist in public GitHub Pages tree (tailnet-only admin)`
+  );
+}
+assert.ok(painelHtml.includes('/admin/dashboard.css?v='), 'tailnet admin shell must load /admin/dashboard.css');
+assert.ok(painelHtml.includes('/admin/dashboard.js?v='), 'tailnet admin shell must load /admin/dashboard.js');
 
 console.log(
-  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and removed public admin entry verified.'
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and tailnet-only admin relocation verified.'
 );

@@ -3,7 +3,7 @@
 [PT-BR]: Interface mínima de operador do Svitanok para fila de trabalhos, entregas, garantias e comandos em lote idempotentes com autenticação isolada (Mriya2) e dados sintéticos.
 [EN-GB]: Minimal Svitanok operator UI for job queue, deliveries, warranties, and idempotent batch commands with isolated scoped auth (Mriya2) and synthetic data.
 [AI-CTX]:
-@llm-context: Standalone isolated operator view at svitanok.html (never modifies index.html or painel.html; talks solely to /api/svitanok/*).
+@llm-context: Standalone isolated operator view at svitanok.html (never modifies index.html; talks solely to /api/svitanok/*).
 @llm-invariant: Uses isolated svitanok_session cookie (zero SSO, zero shared tenorio_session), synthetic data only, zero innerHTML, zero window.location.href, zero payments, zero AI calls.
 @llm-ui: Follows Modelo B pure black/white IDV, local Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks, labels, and live regions.
 -->
@@ -14,11 +14,10 @@
   <title>Svitanok — Operação de Trabalhos, Entregas e Garantias</title>
   <meta name="description" content="Interface mínima de operador Svitanok para fila de trabalhos, entregas versionadas, garantias e lotes idempotentes com dados sintéticos.">
   <meta name="robots" content="noindex, nofollow">
-  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261228-7">
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261228-7">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261229-1">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261229-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261229-1">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261229-1">
 </head>
 <body class="studio-surface">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -312,10 +311,10 @@
 
   <footer class="site-footer" role="contentinfo">
     <div class="container footer-inner">
-      <p>Svitanok · Operação interna isolada · <a href="painel.html">Painel</a> · <a href="privacidade.html">Privacidade</a></p>
+      <p>Svitanok · Operação interna isolada · <a href="index.html">Site principal</a> · <a href="privacidade.html">Privacidade</a></p>
     </div>
   </footer>
 
-  <script src="assets/js/svitanok.js?v=20261228-7" defer></script>
+  <script src="assets/js/svitanok.js?v=20261229-1" defer></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 /*
-[PT-BR]: Tokens de design e sistema visual compartilhado (proporção áurea, neutros fotográficos, tipografia e acessibilidade) para o painel local e a galeria do cliente.
-[EN-GB]: Shared design tokens and visual system (golden-ratio proportions, photographic neutrals, typography, and accessibility) for the local panel and client gallery.
+[PT-BR]: Tokens de design e sistema visual compartilhado (proporção áurea, neutros fotográficos, tipografia e acessibilidade) para a galeria do cliente e superfícies do estúdio.
+[EN-GB]: Shared design tokens and visual system (golden-ratio proportions, photographic neutrals, typography, and accessibility) for the client gallery and studio surfaces.
 [AI-CTX]:
-@llm-context: Shared studio design tokens at assets/css/studio-tokens.css loaded by painel.html and galeria.html after style.css.
+@llm-context: Shared studio design tokens at assets/css/studio-tokens.css loaded by galeria.html and studio views after style.css.
 @llm-invariant: Scoped under .studio-surface so index.html remains untouched; zero gradients, zero glassmorphism, zero border-radius bloat, WCAG AA+ contrast, and prefers-reduced-motion support.
 @llm-design: Documents golden-ratio (~1.618) proportions, Fibonacci spacing rhythm (--sp-1..--sp-8), and warm photographic neutral palette for Pedro's review.
 */
@@ -197,8 +197,194 @@
   font-weight: 700;
 }
 
+/* Primitivas de layout compartilhadas para superfícies .studio-surface */
+.studio-surface .dashboard-intro {
+  padding: 21px 0;
+}
+
+.studio-surface .panel-section-alt {
+  background-color: var(--studio-surface);
+}
+
+.studio-surface .health-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 13px;
+  border: 1px solid var(--studio-line);
+  background-color: var(--studio-surface);
+  color: var(--studio-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.studio-surface .health-indicator.is-ok {
+  border-color: var(--studio-success);
+  background-color: var(--studio-success-bg);
+  color: var(--studio-success);
+}
+
+.studio-surface .health-indicator.is-error {
+  border-color: var(--studio-danger);
+  background-color: var(--studio-danger-bg);
+  color: var(--studio-danger);
+}
+
+.studio-surface .panel-overview {
+  padding: 21px 0;
+  background-color: var(--studio-surface);
+}
+
+.studio-surface .panel-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.studio-surface .overview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 21px;
+  border: 1px solid var(--studio-line);
+  border-left: 3px solid var(--studio-ink);
+  background-color: var(--studio-paper);
+  text-decoration: none;
+  color: var(--studio-ink);
+}
+
+.studio-surface .overview-card:hover,
+.studio-surface .overview-card:focus-visible {
+  border-color: var(--studio-ink);
+  background-color: var(--studio-surface-subtle);
+}
+
+.studio-surface .overview-kicker {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--studio-ink-muted);
+}
+
+.studio-surface .overview-value {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--studio-ink);
+}
+
+.studio-surface .overview-label,
+.studio-surface .panel-meta,
+.studio-surface .footer-note {
+  margin: 5px 0 0;
+  font-size: var(--text-sm);
+  color: var(--studio-ink-muted);
+}
+
+.studio-surface .panel-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 13px;
+  margin-bottom: 13px;
+}
+
+.studio-surface .panel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.studio-surface .panel-control-inline {
+  min-width: 180px;
+}
+
+.studio-surface .checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--studio-ink);
+}
+
+.studio-surface .panel-write-form {
+  padding: 21px;
+  margin-bottom: 13px;
+  border: 1px solid var(--studio-line);
+  background-color: var(--studio-surface);
+  box-sizing: border-box;
+}
+
+.studio-surface .panel-write-form-title {
+  grid-column: 1 / -1;
+  margin: 0 0 5px;
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--studio-ink);
+}
+
+.studio-surface .auth-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 13px 0 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+.studio-surface .panel-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.studio-surface .social-approval-steps {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 13px;
+  padding: 13px;
+  margin: 0;
+  border: 1px solid var(--studio-line);
+  background-color: var(--studio-paper);
+}
+
+.studio-surface .social-approval-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.studio-surface .social-queue-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 13px;
+}
+
+.studio-surface .social-queue-item {
+  padding: 13px;
+  border: 1px solid var(--studio-line);
+  background-color: var(--studio-surface);
+}
+
 @media (max-width: 900px) {
-  .studio-intro-grid {
+  .studio-intro-grid,
+  .studio-surface .panel-overview-grid {
     grid-template-columns: 1fr;
     gap: var(--sp-5);
   }

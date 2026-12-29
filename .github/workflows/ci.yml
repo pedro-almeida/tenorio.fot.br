@@ -40,6 +40,12 @@ jobs:
         run: node scripts/test-public-booking.mjs
       - name: Run isolated Graphify helper synthetic tests
         run: node scripts/test-graphify-local.mjs
+      - name: Run tailnet-only admin isolation and zero-leak tests
+        run: node scripts/test-admin-tailnet.mjs
+      - name: Run admin integrations vault acceptance tests
+        run: node scripts/test-vault.mjs
+      - name: Run deploy toolkit allowlist parity tests
+        run: node scripts/test-deploy-toolkit.mjs
 
   rust-backend:
     runs-on: ubuntu-latest

@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Lógica client-side do painel local (Svitanok, Mistse, Svitlo e Hedla) com estados explícitos, mapeamento puro, tratamento de erro 409 e zero chamadas de IA.
-[EN-GB]: Client-side logic for the local dashboard (Svitanok, Mistse, Svitlo, and Hedla) with explicit states, pure mapping helpers, 409 error handling, and zero AI calls.
+[PT-BR]: Lógica client-side do painel administrativo exclusivo da tailnet em /admin/ (Svitanok, Mistse, Svitlo e Hedla) com estados explícitos, mapeamento puro, tratamento de erro 409 e zero chamadas de IA.
+[EN-GB]: Client-side logic for the tailnet-only /admin/ dashboard (Svitanok, Mistse, Svitlo, and Hedla) with explicit states, pure mapping helpers, 409 error handling, and zero AI calls.
 [AI-CTX]:
-@llm-context: Dashboard module at assets/js/dashboard.js with dual browser/CommonJS export for Node.js acceptance tests.
+@llm-context: Admin-only dashboard module at infra/tailnet/admin/dashboard.js served at /admin/dashboard.js with dual browser/CommonJS export for Node.js acceptance tests.
 @llm-invariant: Zero innerHTML, zero window.location.href mutation, zero AI calls, zero payments, and integer-cent formatting for Hedla monetary values.
-@llm-workflow: Connects painel.html to existing local Rust + PostgreSQL endpoints (/health, /api/v1/jobs, /api/v1/booking/*, /api/v1/study/queue, /api/v1/study/cards/{card_id}/reviews, /api/v1/finance/accounts, /api/v1/finance/categories, /api/v1/finance/transactions, /api/v1/finance/reports/monthly).
+@llm-workflow: Connects infra/tailnet/admin/index.html (/admin/) to existing local Rust + PostgreSQL endpoints (/health, /api/v1/jobs, /api/v1/booking/*, /api/v1/study/queue, /api/v1/study/cards/{card_id}/reviews, /api/v1/finance/accounts, /api/v1/finance/categories, /api/v1/finance/transactions, /api/v1/finance/reports/monthly).
 */
 
 (function (root, factory) {
