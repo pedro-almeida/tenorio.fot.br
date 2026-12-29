@@ -265,6 +265,7 @@ assert.strictEqual(toUtcIsoTimestamp('2026-12-21T10:30'), '2026-12-21T10:30:00.0
 assert.strictEqual(toUtcIsoTimestamp('invalid-date'), '');
 assert.strictEqual(toUtcIsoTimestamp(''), '');
 
+const testRefNowMs = Date.parse('2026-12-20T00:00:00.000Z');
 const validJobPayload = buildCreateJobPayload({
   job_code: ' syn-job-010 ',
   title: ' Sessão sintética 10 ',
@@ -272,7 +273,7 @@ const validJobPayload = buildCreateJobPayload({
   reservation_id: ' 00000000-0000-4000-8000-000000000201 ',
   gallery_id: ' ',
   notes: 'nota sintética'
-});
+}, testRefNowMs);
 assert.deepStrictEqual(validJobPayload.payload, {
   job_code: 'syn-job-010',
   title: 'Sessão sintética 10',
@@ -280,7 +281,11 @@ assert.deepStrictEqual(validJobPayload.payload, {
   reservation_id: '00000000-0000-4000-8000-000000000201',
   notes: 'nota sintética'
 });
-assert.ok(buildCreateJobPayload({ job_code: '', title: 'x', scheduled_at: '2026-12-21T10:00' }).error);
+assert.ok(buildCreateJobPayload({ job_code: '', title: 'x', scheduled_at: '2026-12-21T10:00' }, testRefNowMs).error);
+assert.ok(
+  buildCreateJobPayload({ job_code: 'syn-past', title: 'Passado', scheduled_at: '2026-12-19T10:00' }, testRefNowMs).error,
+  'buildCreateJobPayload must reject past timestamps'
+);
 
 const validReservationPayload = buildCreateReservationPayload({
   resource_id: 'res-1',
@@ -288,7 +293,7 @@ const validReservationPayload = buildCreateReservationPayload({
   title: 'Reserva sintética teste',
   start_at: '2026-12-21T14:00',
   end_at: '2026-12-21T16:00'
-});
+}, testRefNowMs);
 assert.deepStrictEqual(validReservationPayload.payload, {
   resource_id: 'res-1',
   holder_id: 'syn-holder-99',
@@ -303,7 +308,17 @@ assert.ok(
     title: 'Invalida',
     start_at: '2026-12-21T16:00',
     end_at: '2026-12-21T14:00'
-  }).error
+  }, testRefNowMs).error
+);
+assert.ok(
+  buildCreateReservationPayload({
+    resource_id: 'res-1',
+    holder_id: 'syn-holder-99',
+    title: 'Passado',
+    start_at: '2026-12-19T14:00',
+    end_at: '2026-12-19T16:00'
+  }, testRefNowMs).error,
+  'buildCreateReservationPayload must reject past start_at timestamps'
 );
 
 assert.ok(formatJobActionError(Object.assign(new Error('linked booking reservation not found'), { status: 404 })).includes('HTTP 404'));
@@ -1465,6 +1480,21 @@ assert.ok(
 assert.ok(
   dashboardJs.includes('const alreadyOpen = Boolean(vaultModal.open'),
   'dashboard.js must guard showModal() when dialog is already open'
+);
+
+assert.ok(
+  dashboardJs.includes("const loginSection = doc.getElementById('secao-login')") &&
+    dashboardJs.includes('if (loginSection) loginSection.hidden = true;'),
+  'dashboard.js must hide #secao-login when authenticated to remove the empty strip'
+);
+assert.ok(
+  dashboardHtml.includes('Caixa de entrada ainda não carregada'),
+  'WhatsApp shadow empty state must indicate not-loaded before fetch instead of saying none'
+);
+assert.ok(
+  dashboardJs.includes('refreshWhatsappHook = loadWhatsappShadow') &&
+    dashboardJs.includes('tasks.push(refreshWhatsappHook())'),
+  'refreshAll() must auto-load WhatsApp shadow inbox on login'
 );
 
 console.log(

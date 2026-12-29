@@ -247,9 +247,18 @@ const dashboardJs = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/das
 assert.ok(dashboardJs.includes('SEM SESSÃO ('), 'refreshVaultStatuses must surface explicit 401/403 SEM SESSÃO state');
 assert.ok(dashboardJs.includes('FALHA AO CONSULTAR'), 'refreshVaultStatuses must surface explicit FALHA AO CONSULTAR state');
 assert.ok(dashboardJs.includes('if (ctrl.state === \'CONFIGURED\')'), '401/error must not reset already CONFIGURED vault fields');
-assert.ok(dashboardJs.includes('registerSensitiveButton(saveBtn)'), 'vault saveBtn must be disabled without session');
-assert.ok(dashboardJs.includes('registerSensitiveButton(removeBtn)'), 'vault removeBtn must be disabled without session');
-assert.ok(dashboardJs.includes('registerSensitiveButton(testLinkBtn)'), 'vault testLinkBtn must be disabled without session');
+assert.ok(
+  dashboardJs.includes('ctrl.saveBtn.disabled = !sessionState.authenticated || !hasValue'),
+  'vault saveBtn must be disabled without session or when input is empty'
+);
+assert.ok(
+  dashboardJs.includes('ctrl.removeBtn.disabled = !sessionState.authenticated || !isConfigured'),
+  'vault removeBtn must be disabled without session or when field is not configured'
+);
+assert.ok(
+  dashboardJs.includes('testLinkBtn.disabled = true') && !dashboardJs.includes('registerSensitiveButton(testLinkBtn)'),
+  'vault testLinkBtn must stay locked while gates are off'
+);
 assert.ok(dashboardJs.includes('refreshVaultHook = refreshVaultStatuses'), 'vault refresh must be tied to unified session refresh');
 {
   const { reconcileVaultErrorState } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
@@ -263,7 +272,29 @@ assert.ok(dashboardJs.includes('refreshVaultHook = refreshVaultStatuses'), 'vaul
   for (let i = 9; i <= 12; i += 1) assert.strictEqual(reconciled.entries[`k${i}`], 'UNAUTHENTICATED');
 }
 assert.ok(dashboardJs.includes('is-collapsed'), 'configured vault cards must collapse to badge-only state');
-assert.ok(dashboardJs.includes("editBtn.textContent = 'Editar'"), 'configured vault cards must require deliberate Editar click');
+assert.ok(
+  dashboardJs.includes("ctrl.editBtn.textContent = isConfigured ? 'Editar' : 'Configurar'"),
+  'vault cards must toggle Editar/Configurar label and stay closed by default'
+);
+assert.ok(
+  dashboardJs.includes('editorWrap.hidden = true') && dashboardJs.includes('ctrl.editorWrap.hidden = !ctrl.editing'),
+  'vault editors must remain closed by default for all states'
+);
+assert.ok(
+  dashboardJs.includes('syncSaveButtonState') && dashboardJs.includes("input.addEventListener('input'"),
+  'vault save button must stay disabled until a value is entered'
+);
+assert.ok(
+  dashboardJs.includes('ctrl.removeBtn.hidden = !isConfigured') && dashboardJs.includes('removeBtn.hidden = true'),
+  'vault remove button must only be shown for configured fields'
+);
+assert.ok(
+  dashboardJs.includes("testLinkBtn.textContent = 'Gerar link de teste R$ 1,00 (requer portões ligados)'") &&
+    dashboardJs.includes("testLinkBtn.setAttribute('aria-disabled', 'true')") &&
+    !dashboardJs.includes('registerSensitiveButton(testLinkBtn)'),
+  'InfinitePay test-link button must remain locked while gates are off'
+);
+assert.ok(dashboardJs.includes('urlCode.title = currentTestLinkUrl'), 'test-link displayed URL must keep full URL in title tooltip');
 assert.ok(dashboardJs.includes('Testar presença no cofre?'), 'Testar presença must require modal confirmation');
 assert.ok(dashboardJs.includes('updateVaultCounts'), 'vault counts must be dynamically derived from VAULT_FIXED_FIELDS');
 const vaultFixedMatch = dashboardJs.match(/const VAULT_FIXED_FIELDS = \[([\s\S]*?)\];/);
@@ -287,6 +318,17 @@ assert.ok(dashboardCss.includes('#btn-vault-test-readonly'), 'dashboard.css must
 assert.ok(dashboardCss.includes('.btn-vault-remove'), 'dashboard.css must explicitly style .btn-vault-remove for WCAG AA contrast');
 assert.ok(dashboardCss.includes('.vault-status-badge.is-error'), 'dashboard.css must style vault error badges');
 assert.ok(dashboardCss.includes('.vault-status-badge.is-unauthenticated'), 'dashboard.css must style vault unauthenticated badges');
+assert.ok(
+  dashboardCss.includes('.vault-test-link-result') &&
+    dashboardCss.includes('.vault-test-link-url') &&
+    dashboardCss.includes('word-break: break-all') &&
+    dashboardCss.includes('-webkit-line-clamp: 2'),
+  'dashboard.css must wrap and truncate long generated test-link URLs inside their own card'
+);
+assert.ok(
+  /\.vault-field-card\s*\{[^}]*min-width:\s*0;[^}]*overflow:\s*hidden;/s.test(dashboardCss),
+  '.vault-field-card must constrain min-width: 0 and overflow: hidden'
+);
 
 for (const forbiddenPublicPath of [
   'painel.html',
@@ -328,5 +370,5 @@ assert.ok(
 assert.ok(!/\.innerHTML\b/.test(dashboardJs), 'dashboard.js must not use innerHTML');
 
 console.log(
-  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, InfinitePay R$ 1,00 test-link UI, and tailnet-only admin relocation verified.'
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, InfinitePay R$ 1,00 test-link UI, URL overflow containment, and tailnet-only admin relocation verified.'
 );

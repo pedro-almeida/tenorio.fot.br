@@ -351,7 +351,9 @@ async fn creates_fixed_r1_test_link_with_strict_response_and_cooldown() {
         INFINITEPAY_TEST_LINK_AMOUNT_CENTS
     );
     assert_eq!(captured.item_description, INFINITEPAY_TEST_LINK_DESCRIPTION);
-    assert!(captured.redirect_url.ends_with("/admin/vault"));
+    assert_eq!(captured.redirect_url, "https://tenorio.fot.br/admin/");
+    assert!(!captured.redirect_url.contains("example.invalid"));
+    assert!(!captured.redirect_url.contains('?'));
     assert!(captured
         .webhook_url
         .ends_with("/api/booking/webhooks/infinitepay"));
