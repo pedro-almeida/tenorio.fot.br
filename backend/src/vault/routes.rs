@@ -42,6 +42,7 @@ pub const INFINITEPAY_TEST_LINK_AMOUNT_CENTS: i64 = 100;
 pub const INFINITEPAY_TEST_LINK_DESCRIPTION: &str = "Teste Tenório Fotografias";
 pub const INFINITEPAY_TEST_LINK_COOLDOWN_SECS: u64 = 60;
 const INFINITEPAY_TEST_LINK_COOLDOWN_MAX_ENTRIES: usize = 256;
+const INFINITEPAY_TEST_LINK_REDIRECT_URL: &str = "https://tenorio.fot.br/admin/";
 
 /// Simple in-memory per-owner cooldown guard with TTL pruning and cap to prevent unbounded growth.
 #[derive(Clone, Default)]
@@ -490,7 +491,7 @@ pub async fn create_infinitepay_test_link(
         order_nsu: order_nsu.clone(),
         deposit_amount_cents: INFINITEPAY_TEST_LINK_AMOUNT_CENTS,
         item_description: INFINITEPAY_TEST_LINK_DESCRIPTION.to_string(),
-        redirect_url: format!("{base_url}/admin/vault"),
+        redirect_url: INFINITEPAY_TEST_LINK_REDIRECT_URL.to_string(),
         webhook_url: format!("{base_url}/api/booking/webhooks/infinitepay"),
         hold_expires_at: Utc::now() + chrono::Duration::hours(1),
         pix_discount_bps: None,
