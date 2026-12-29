@@ -573,6 +573,24 @@ html.a11y-dark .a11y-speech-btn {
   border-color: #EDE7DD;
 }
 
+html.a11y-dark .a11y-section-listen {
+  color: #EDE7DD;
+  border-color: #EDE7DD;
+  background: transparent;
+}
+
+html.a11y-dark .a11y-section-listen:hover,
+html.a11y-dark .a11y-section-listen:focus-visible,
+html.a11y-dark .a11y-section-listen[aria-pressed="true"] {
+  background: #EDE7DD;
+  color: #2C1F14;
+}
+
+html.a11y-dark .a11y-section-listen:focus-visible,
+.section-dark .a11y-section-listen:focus-visible {
+  outline-color: #EDE7DD;
+}
+
 html.a11y-dark .a11y-voice-disclosure {
   color: #EDE7DD;
 }
