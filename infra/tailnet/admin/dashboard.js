@@ -330,6 +330,11 @@
     return { payload };
   }
 
+  function formatPluralPtBr(count, singular, plural) {
+    const n = Number(count) || 0;
+    return `${n} ${n === 1 ? singular : plural}`;
+  }
+
   function formatStudyReviewSuccess(response, cardFront) {
     const review = response && response.review ? response.review : null;
     const card = response && response.card ? response.card : null;
@@ -350,7 +355,7 @@
     const front = String(cardFront || (card && card.front) || '').trim();
     const target = front ? ` para "${front}"` : '';
     const intervalText =
-      nextIntervalDays !== null ? `${nextIntervalDays} dia(s)` : '—';
+      nextIntervalDays !== null ? formatPluralPtBr(nextIntervalDays, 'dia', 'dias') : '—';
     const dueText = nextDueOn || '—';
     return `Revisão registrada (${outcomeLabel})${target}: próximo intervalo ${intervalText}, próximo vencimento ${dueText}.`;
   }
@@ -1214,6 +1219,7 @@
     }
 
     const authSection = doc.getElementById('auth-section');
+    const tailscaleGuardNotice = doc.getElementById('tailscale-guard-notice');
     const loginForm = doc.getElementById('login-form');
     const loginUsername = doc.getElementById('login-username');
     const loginPassword = doc.getElementById('login-password');
@@ -1224,9 +1230,48 @@
     const btnLogout = doc.getElementById('btn-logout');
     const dashboardWorkspace = doc.getElementById('dashboard-workspace');
 
+    const sessionState = { authenticated: false, user: null };
+    const sensitiveButtons = new Set();
+    let clearVaultCsrfHook = null;
+    let refreshVaultHook = null;
+
+    const SENSITIVE_BUTTON_IDS = [
+      'btn-vault-test-readonly',
+      'btn-create-job',
+      'btn-create-reservation',
+      'btn-create-account',
+      'btn-create-category',
+      'btn-create-transaction',
+      'btn-save-whatsapp-draft',
+      'btn-social-draft-add'
+    ];
+    for (const id of SENSITIVE_BUTTON_IDS) {
+      const btn = doc.getElementById(id);
+      if (btn) sensitiveButtons.add(btn);
+    }
+
+    function registerSensitiveButton(btn) {
+      if (!btn) return;
+      sensitiveButtons.add(btn);
+      btn.disabled = !sessionState.authenticated;
+    }
+
+    function syncSensitiveButtonsState(authenticated) {
+      const disabled = !authenticated;
+      sensitiveButtons.forEach((btn) => {
+        if (btn) btn.disabled = disabled;
+      });
+    }
+
+    syncSensitiveButtonsState(false);
+
     function setAuthUiState(user, message) {
+      sessionState.authenticated = Boolean(user);
+      sessionState.user = user || null;
+      syncSensitiveButtonsState(sessionState.authenticated);
       if (user) {
         if (authSection) authSection.hidden = true;
+        if (tailscaleGuardNotice) tailscaleGuardNotice.hidden = true;
         if (sessionBar) sessionBar.hidden = false;
         if (dashboardWorkspace) dashboardWorkspace.hidden = false;
         if (sessionUserLabel) {
@@ -1235,7 +1280,9 @@
         if (btnLogout) btnLogout.hidden = false;
         if (loginError) loginError.hidden = true;
       } else {
+        if (clearVaultCsrfHook) clearVaultCsrfHook();
         if (authSection) authSection.hidden = false;
+        if (tailscaleGuardNotice) tailscaleGuardNotice.hidden = false;
         if (sessionBar) sessionBar.hidden = true;
         if (dashboardWorkspace) dashboardWorkspace.hidden = true;
         if (sessionUserLabel) sessionUserLabel.textContent = '';
@@ -1976,7 +2023,7 @@
         dl.className = 'dash-meta-list';
         dl.appendChild(createMetaRow(doc, 'Repetições', String(cardData.reps)));
         dl.appendChild(createMetaRow(doc, 'Lapsos', String(cardData.lapses)));
-        dl.appendChild(createMetaRow(doc, 'Intervalo', `${cardData.last_interval_days} dia(s)`));
+        dl.appendChild(createMetaRow(doc, 'Intervalo', formatPluralPtBr(cardData.last_interval_days, 'dia', 'dias')));
         if (Array.isArray(cardData.tags) && cardData.tags.length > 0) {
           dl.appendChild(createMetaRow(doc, 'Tags', cardData.tags.join(', ')));
         }
@@ -2281,11 +2328,15 @@
     }
 
     async function refreshAll() {
-      await Promise.allSettled([
+      const tasks = [
         loadHealth(),
         loadJobs(),
         loadBooking()
-      ]);
+      ];
+      if (refreshVaultHook) {
+        tasks.push(refreshVaultHook());
+      }
+      await Promise.allSettled(tasks);
     }
 
     configForm.addEventListener('submit', async (event) => {
@@ -2538,6 +2589,11 @@
       const accountEl = doc.getElementById('social-draft-account');
       const textEl = doc.getElementById('social-draft-text');
       const scheduleEl = doc.getElementById('social-draft-schedule');
+      if (scheduleEl) {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        scheduleEl.min = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      }
       const approveEls = {
         image: doc.getElementById('social-approve-image'),
         text: doc.getElementById('social-approve-text'),
@@ -2636,11 +2692,17 @@
           showSocialError(check.error);
           return;
         }
+        const scheduleVal = scheduleEl ? scheduleEl.value.trim() : '';
+        const scheduleCheck = validateFutureScheduleDate(scheduleVal);
+        if (!scheduleCheck.valid) {
+          showSocialError(scheduleCheck.error);
+          return;
+        }
         manualQueue.push({
           account: draft.account,
           inboundOnly: draft.inboundOnly,
           text,
-          schedule: scheduleEl ? scheduleEl.value.trim() : '',
+          schedule: scheduleVal,
           publishMode: draft.publishMode,
           autoPublish: false
         });
@@ -3121,15 +3183,14 @@
         if (!vaultStatusMeta) return;
         const total = VAULT_FIXED_FIELDS.length;
         let configuredCount = 0;
-        let errorCount = 0;
         cardControlMap.forEach((ctrl) => {
           if (ctrl.state === 'CONFIGURED') configuredCount += 1;
-          else if (ctrl.state === 'ERROR' || ctrl.state === 'UNAUTHENTICATED') errorCount += 1;
         });
-        if (errorCount > 0 && statusErrorLabel) {
-          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredCount}/${total} configurados · ${statusErrorLabel}). Não foi possível confirmar o restante; os dados salvos podem continuar no banco.`;
+        const configuredText = `${configuredCount}/${total} ${configuredCount === 1 ? 'configurado' : 'configurados'}`;
+        if (statusErrorLabel) {
+          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredText} · ${statusErrorLabel}). Os campos já confirmados foram preservados; não foi possível confirmar o restante.`;
         } else {
-          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredCount}/${total} configurados). A API exibe apenas CONFIGURADO, FALTANDO ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.`;
+          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredText}). A API exibe apenas CONFIGURADO, FALTANDO ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.`;
         }
       };
 
@@ -3181,6 +3242,7 @@
       const clearVaultCsrfToken = () => {
         vaultCsrfToken = '';
       };
+      clearVaultCsrfHook = clearVaultCsrfToken;
       const logoutBtnForVault = doc.getElementById('btn-logout');
       if (logoutBtnForVault) {
         logoutBtnForVault.addEventListener('click', clearVaultCsrfToken);
@@ -3238,9 +3300,15 @@
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
             clearVaultCsrfToken();
+            sessionState.authenticated = false;
+            sessionState.user = null;
+            syncSensitiveButtonsState(false);
           }
           const classified = classifyVaultError(err);
           cardControlMap.forEach((ctrl) => {
+            if (ctrl.state === 'CONFIGURED') {
+              return;
+            }
             applyCardState(ctrl, classified.state, classified.badge);
           });
           updateVaultCounts(classified.summary);
@@ -3325,6 +3393,7 @@
         editBtn.className = 'btn btn-vault-edit';
         editBtn.textContent = 'Editar';
         editBtn.hidden = true;
+        registerSensitiveButton(editBtn);
 
         const cancelEditBtn = doc.createElement('button');
         cancelEditBtn.type = 'button';
@@ -3336,6 +3405,7 @@
         saveBtn.type = 'button';
         saveBtn.className = 'btn btn-primary';
         saveBtn.textContent = 'Salvar';
+        registerSensitiveButton(saveBtn);
         const executeSave = async (secretValue) => {
           try {
             const client = typeof getClient === 'function' ? getClient() : apiClient;
@@ -3388,6 +3458,7 @@
         removeBtn.type = 'button';
         removeBtn.className = 'btn btn-danger-outline btn-vault-remove';
         removeBtn.textContent = 'Remover';
+        registerSensitiveButton(removeBtn);
         removeBtn.addEventListener('click', () => {
           openVaultModal({
             title: `Remover ${def.label}?`,
@@ -3463,6 +3534,7 @@
           testLinkBtn.id = 'btn-vault-infinitepay-test-link';
           testLinkBtn.className = 'btn btn-vault-test-link';
           testLinkBtn.textContent = 'Gerar link de teste R$ 1,00';
+          registerSensitiveButton(testLinkBtn);
 
           const resultBox = doc.createElement('div');
           resultBox.className = 'vault-test-link-result';
@@ -3537,7 +3609,7 @@
               showVaultError(formatInfinitePayTestLinkError(err));
             } finally {
               inFlight = false;
-              testLinkBtn.disabled = false;
+              testLinkBtn.disabled = !sessionState.authenticated;
               testLinkBtn.textContent = 'Gerar link de teste R$ 1,00';
             }
           };
@@ -3606,7 +3678,10 @@
         });
       }
 
-      refreshVaultStatuses();
+      refreshVaultHook = refreshVaultStatuses;
+      if (sessionState.authenticated) {
+        refreshVaultStatuses();
+      }
     }
   }
 
@@ -3710,10 +3785,9 @@
   [EN-GB]: Manual-assisted Postpone fallback draft queue helper (auto-publish hard-disabled; isolated accounts; fixed approval order).
   [AI-CTX]:
   @llm-context: Postpone fallback draft helper in assets/js/dashboard.js (zero API tokens in frontend).
-  @llm-invariant: @tenorio.fot.br is inbound-only; approval order is always image -> text -> account -> schedule; autoPublish is always false.
+  @llm-invariant: @tenorio.fot.br is excluded from draft destination inputs; approval order is always image -> text -> account -> schedule; autoPublish is always false.
   */
   const POSTPONE_ACCOUNTS = Object.freeze([
-    '@tenorio.fot.br',
     '@espectroipe',
     '@loading.psi',
     '@inhain_pedro'
@@ -3734,6 +3808,32 @@
       apiFallback: true,
       validAccount: allowed
     };
+  }
+
+  function validateFutureScheduleDate(rawSchedule, nowMs) {
+    const text = String(rawSchedule || '').trim();
+    if (!text) {
+      return { valid: true, error: '' };
+    }
+    const localMatch = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text);
+    const parsedMs = localMatch
+      ? new Date(
+          Number(localMatch[1]),
+          Number(localMatch[2]) - 1,
+          Number(localMatch[3]),
+          Number(localMatch[4]),
+          Number(localMatch[5]),
+          Number(localMatch[6] || 0)
+        ).getTime()
+      : Date.parse(text);
+    if (!Number.isFinite(parsedMs)) {
+      return { valid: false, error: 'Informe uma data/hora válida para a previsão de agenda.' };
+    }
+    const refMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+    if (parsedMs <= refMs) {
+      return { valid: false, error: 'A previsão de agenda deve ser uma data futura.' };
+    }
+    return { valid: true, error: '' };
   }
 
   function validateSocialDraftStepOrder(approvals) {
@@ -4078,6 +4178,34 @@
     return formatFriendlyErrorPtBr(err);
   }
 
+  function reconcileVaultErrorState(entriesState, err) {
+    const status = Number(err && err.status ? err.status : 0);
+    const nextState = status === 401 || status === 403 ? 'UNAUTHENTICATED' : 'ERROR';
+    const nextBadge =
+      status === 401 || status === 403
+        ? `SEM SESSÃO (${status})`
+        : status > 0
+          ? `FALHA AO CONSULTAR (${status})`
+          : 'FALHA AO CONSULTAR';
+    const src = entriesState && typeof entriesState === 'object' ? entriesState : {};
+    const result = {};
+    let configuredCount = 0;
+    for (const [key, current] of Object.entries(src)) {
+      if (current === 'CONFIGURED') {
+        result[key] = 'CONFIGURED';
+        configuredCount += 1;
+      } else {
+        result[key] = nextState;
+      }
+    }
+    return {
+      entries: result,
+      configuredCount,
+      errorState: nextState,
+      badge: nextBadge
+    };
+  }
+
   return {
     SHADOW_MODE_GATES,
     isOutboundSendAllowed,
@@ -4092,6 +4220,7 @@
     maskVaultStatus,
     redactVaultSecrets,
     buildVaultWritePayload,
+    reconcileVaultErrorState,
     isValidHttpsUrl,
     formatInfinitePayTestLinkError,
     JOB_STATES,
@@ -4109,6 +4238,7 @@
     ROLE_LABELS_PT_BR,
     POSTPONE_ACCOUNTS,
     POSTPONE_APPROVAL_ORDER,
+    formatPluralPtBr,
     formatCentsBrl,
     parseBrlToCents,
     filterCategoriesByKind,
@@ -4139,6 +4269,7 @@
     formatRoleLabelPtBr,
     canPerformAdminAction,
     createPostponeFallbackDraft,
+    validateFutureScheduleDate,
     validateSocialDraftStepOrder,
     formatFriendlyErrorPtBr,
     createDashboardApiClient,
