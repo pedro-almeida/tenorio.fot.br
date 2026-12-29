@@ -454,7 +454,9 @@
 
 /* Buttons — High Contrast WCAG AA */
 :root:not(.a11y-light) .studio-surface .admin-entry-back-link,
+:root:not(.a11y-light) .admin-entry-back-link,
 .studio-surface .admin-entry-back-link,
+.admin-entry-back-link,
 .studio-surface .btn,
 .studio-surface #btn-logout,
 .studio-surface #btn-vault-test-readonly {
@@ -474,7 +476,9 @@
 }
 
 :root:not(.a11y-light) .studio-surface .admin-entry-back-link:hover,
+:root:not(.a11y-light) .admin-entry-back-link:hover,
 .studio-surface .admin-entry-back-link:hover,
+.admin-entry-back-link:hover,
 .studio-surface .btn:hover,
 .studio-surface #btn-logout:hover,
 .studio-surface #btn-vault-test-readonly:hover {
@@ -483,7 +487,9 @@
 }
 
 :root:not(.a11y-light) .studio-surface .admin-entry-back-link:focus-visible,
+:root:not(.a11y-light) .admin-entry-back-link:focus-visible,
 .studio-surface .admin-entry-back-link:focus-visible,
+.admin-entry-back-link:focus-visible,
 .studio-surface .btn:focus-visible,
 .studio-surface #btn-logout:focus-visible,
 .studio-surface #btn-vault-test-readonly:focus-visible {
