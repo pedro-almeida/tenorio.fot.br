@@ -2962,22 +2962,40 @@
         if (vaultError) vaultError.hidden = false;
       };
 
+      const getModalFocusableElements = () => {
+        if (!vaultModal) return [];
+        const selector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        return Array.from(vaultModal.querySelectorAll(selector));
+      };
+
+      const restoreModalFocus = () => {
+        if (
+          lastFocusedBeforeModal &&
+          lastFocusedBeforeModal.isConnected !== false &&
+          typeof lastFocusedBeforeModal.focus === 'function'
+        ) {
+          lastFocusedBeforeModal.focus();
+        }
+        lastFocusedBeforeModal = null;
+      };
+
       const closeVaultModal = () => {
         if (!vaultModal) return;
+        modalDestructive = false;
         if (typeof vaultModal.close === 'function' && vaultModal.open) {
           vaultModal.close();
         } else {
           vaultModal.removeAttribute('open');
         }
-        if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
-          lastFocusedBeforeModal.focus();
-          lastFocusedBeforeModal = null;
-        }
+        restoreModalFocus();
       };
 
       const openVaultModal = ({ title, bodyText, destructive = false, actions = [] }) => {
         if (!vaultModal || !vaultModalTitle || !vaultModalBody || !vaultModalActions) return;
-        lastFocusedBeforeModal = doc.activeElement;
+        const alreadyOpen = Boolean(vaultModal.open || vaultModal.hasAttribute('open'));
+        if (!alreadyOpen) {
+          lastFocusedBeforeModal = doc.activeElement;
+        }
         modalDestructive = destructive;
         vaultModalTitle.textContent = title;
         vaultModalBody.textContent = bodyText;
@@ -2990,10 +3008,24 @@
           btn.addEventListener('click', act.onClick);
           vaultModalActions.appendChild(btn);
         });
-        if (typeof vaultModal.showModal === 'function') {
-          vaultModal.showModal();
+        if (!alreadyOpen) {
+          if (typeof vaultModal.showModal === 'function') {
+            try {
+              vaultModal.showModal();
+            } catch (_err) {
+              vaultModal.setAttribute('open', '');
+            }
+          } else {
+            vaultModal.setAttribute('open', '');
+          }
+        }
+        if (vaultModalClose && typeof vaultModalClose.focus === 'function') {
+          vaultModalClose.focus();
         } else {
-          vaultModal.setAttribute('open', '');
+          const focusables = getModalFocusableElements();
+          if (focusables.length > 0 && typeof focusables[0].focus === 'function') {
+            focusables[0].focus();
+          }
         }
       };
 
@@ -3006,11 +3038,39 @@
             closeVaultModal();
           }
         });
-        vaultModal.addEventListener('cancel', () => {
-          if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
-            lastFocusedBeforeModal.focus();
-            lastFocusedBeforeModal = null;
+        vaultModal.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeVaultModal();
+            return;
           }
+          if (event.key === 'Tab') {
+            const focusables = getModalFocusableElements();
+            if (focusables.length === 0) {
+              event.preventDefault();
+              return;
+            }
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = doc.activeElement;
+            if (event.shiftKey) {
+              if (active === first || !vaultModal.contains(active)) {
+                event.preventDefault();
+                last.focus();
+              }
+            } else if (active === last || !vaultModal.contains(active)) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        });
+        vaultModal.addEventListener('cancel', (event) => {
+          event.preventDefault();
+          closeVaultModal();
+        });
+        vaultModal.addEventListener('close', () => {
+          modalDestructive = false;
+          restoreModalFocus();
         });
       }
 
