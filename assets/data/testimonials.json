@@ -27,6 +27,36 @@
       "photoAuthorized": false,
       "photoSrc": null,
       "sourceUrl": "https://www.instagram.com/p/DgsMi3_DBB4/c/18131819077667847/"
+    },
+    {
+      "id": "edna-oliveira-2026-03-03",
+      "authorized": true,
+      "source": "instagram_comment",
+      "text": "Amém, obrigada pelo carinho de sempre ❤️ O melhor",
+      "service": "Comentário público no Instagram",
+      "attribution": "Edna Oliveira, comentário público no Instagram",
+      "date": "2026-03-03",
+      "authorizationDate": "2026-03-03",
+      "clientFirstName": "Edna Oliveira",
+      "nameAuthorized": true,
+      "photoAuthorized": false,
+      "photoSrc": null,
+      "sourceUrl": "https://www.instagram.com/p/DVbTKtUgE7n/c/18090133612896024/"
+    },
+    {
+      "id": "wanessa-bandeira-2023-10-26",
+      "authorized": true,
+      "source": "instagram_comment",
+      "text": "@cristenorio__ ❤️ ele o fotógrafo arrasou demais 😍",
+      "service": "Comentário público no Instagram",
+      "attribution": "Wanessa Bandeira, comentário público no Instagram",
+      "date": "2023-10-26",
+      "authorizationDate": "2023-10-26",
+      "clientFirstName": "Wanessa Bandeira",
+      "nameAuthorized": true,
+      "photoAuthorized": false,
+      "photoSrc": null,
+      "sourceUrl": "https://www.instagram.com/p/Cy143F2uo3U/c/18128422525313701/"
     }
   ]
 }

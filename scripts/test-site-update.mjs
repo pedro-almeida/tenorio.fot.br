@@ -29,10 +29,11 @@ assert.strictEqual(arthur.consentDocumentRef, 'PENDENTE_CONFIRMACAO_PEDRO');
 assert.ok(consent.isAuthorizedForPortfolio(arthur), 'Arthur photo must pass portfolio consent gate');
 assert.ok(fs.existsSync(path.join(repoRoot, arthur.src)), 'formatura-arthur.webp must exist on disk');
 
-// 2. Testimonials: authorized-only, single approved Lara Emily entry without photo
+// 2. Testimonials: authorized-only, exactly 3 approved entries without photos
 const testimonialsJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'assets/data/testimonials.json'), 'utf8'));
-assert.strictEqual(testimonialsJson.items.length, 1, 'Only the approved Lara Emily testimonial must be published');
-const lara = testimonialsJson.items[0];
+assert.strictEqual(testimonialsJson.items.length, 3, 'Exactly 3 approved testimonials must be published');
+const [lara, edna, wanessa] = testimonialsJson.items;
+
 assert.strictEqual(lara.id, 'lara-emily-2026-12-09');
 assert.strictEqual(lara.authorized, true);
 assert.strictEqual(lara.source, 'instagram_comment');
@@ -46,6 +47,28 @@ assert.strictEqual(lara.nameAuthorized, true);
 assert.strictEqual(lara.photoAuthorized, false);
 assert.strictEqual(lara.photoSrc, null);
 assert.strictEqual(lara.sourceUrl, 'https://www.instagram.com/p/DgsMi3_DBB4/c/18131819077667847/');
+
+assert.strictEqual(edna.id, 'edna-oliveira-2026-03-03');
+assert.strictEqual(edna.authorized, true);
+assert.strictEqual(edna.source, 'instagram_comment');
+assert.strictEqual(edna.text, 'Amém, obrigada pelo carinho de sempre ❤️ O melhor');
+assert.strictEqual(edna.date, '2026-03-03');
+assert.strictEqual(edna.clientFirstName, 'Edna Oliveira');
+assert.strictEqual(edna.nameAuthorized, true);
+assert.strictEqual(edna.photoAuthorized, false);
+assert.strictEqual(edna.photoSrc, null);
+assert.strictEqual(edna.sourceUrl, 'https://www.instagram.com/p/DVbTKtUgE7n/c/18090133612896024/');
+
+assert.strictEqual(wanessa.id, 'wanessa-bandeira-2023-10-26');
+assert.strictEqual(wanessa.authorized, true);
+assert.strictEqual(wanessa.source, 'instagram_comment');
+assert.strictEqual(wanessa.text, '@cristenorio__ ❤️ ele o fotógrafo arrasou demais 😍');
+assert.strictEqual(wanessa.date, '2023-10-26');
+assert.strictEqual(wanessa.clientFirstName, 'Wanessa Bandeira');
+assert.strictEqual(wanessa.nameAuthorized, true);
+assert.strictEqual(wanessa.photoAuthorized, false);
+assert.strictEqual(wanessa.photoSrc, null);
+assert.strictEqual(wanessa.sourceUrl, 'https://www.instagram.com/p/Cy143F2uo3U/c/18128422525313701/');
 
 const testimonials = require(path.join(repoRoot, 'assets/js/testimonials.js'));
 assert.deepStrictEqual(testimonials.PUBLISHED_TESTIMONIALS, testimonialsJson.items, 'PUBLISHED_TESTIMONIALS must match testimonials.json');
