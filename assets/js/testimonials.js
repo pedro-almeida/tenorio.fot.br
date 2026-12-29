@@ -174,9 +174,14 @@
   }
   if (typeof window !== 'undefined') {
     window.TENORIO_TESTIMONIALS = api;
-    document.addEventListener('DOMContentLoaded', function () {
+    var mountTestimonials = function () {
       var container = document.getElementById('testimonials-list');
       if (container) renderTestimonials(container, PUBLISHED_TESTIMONIALS);
-    });
+    };
+    if (document.readyState !== 'loading') {
+      mountTestimonials();
+    } else {
+      document.addEventListener('DOMContentLoaded', mountTestimonials);
+    }
   }
 })();

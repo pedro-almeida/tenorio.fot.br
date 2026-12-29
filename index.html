@@ -53,8 +53,8 @@
     ]
   }
   </script>
-  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261229-1">
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261229-1">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261229-2">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261229-2">
   <script>
     (function () {
       try {
@@ -75,8 +75,8 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/style.css?v=20261229-1">
-  <link rel="stylesheet" href="assets/css/a11y-panel.css?v=20261229-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261229-2">
+  <link rel="stylesheet" href="assets/css/a11y-panel.css?v=20261229-2">
 </head>
 <body>
   <a class="skip-link" href="#conteudo" data-i18n="skip.link">Pular para o conteúdo</a>
@@ -206,16 +206,17 @@
             <h3 class="package-name" data-catalog-name data-i18n="packages.essencial.name">Essencial</h3>
             <p class="package-opening" data-i18n="packages.essencial.opening">Para quem quer boas fotos com calma, em um ensaio leve e direto ao ponto.</p>
             <p class="package-deliverable" data-catalog-deliverable data-i18n="packages.essencial.deliverable">20 fotos tratadas em alta resolução</p>
+            <p class="package-bonus-line">+10 fotos cortesia (total 30)*</p>
             <p class="package-price-pix"><data data-catalog-pix>R$ 299,90</data> <span data-i18n="packages.pixSuffix">no Pix</span></p>
             <p class="package-price-card" data-i18n="packages.essencial.card" data-catalog-card>R$ 329,90 no cartão</p>
             <ul class="package-features"><li data-i18n="packages.essencial.f1">Orientação simples de pose, expressão e luz no seu ritmo</li><li data-i18n="packages.common.f2">Ajuste natural de luz, cor e pele, sem exageros</li><li data-i18n="packages.essencial.f3">Entrega digital em alta resolução para baixar e usar</li></ul>
             <a class="btn btn-primary" href="#orcamento" data-pacote="Essencial" data-catalog-cta data-i18n="packages.essencial.cta">Escolher Essencial</a>
           </article>
           <article class="package-card is-featured" data-catalog-item="pacote-completo">
-            <p class="package-badge" data-i18n="packages.badgePopular">Mais pedido</p>
             <h3 class="package-name" data-catalog-name data-i18n="packages.completo.name">Completo</h3>
             <p class="package-opening" data-i18n="packages.completo.opening">Para quem quer mais tempo na sessão, variar poses e explorar ângulos diferentes com calma.</p>
             <p class="package-deliverable" data-catalog-deliverable data-i18n="packages.completo.deliverable">35 fotos tratadas em alta resolução</p>
+            <p class="package-bonus-line">+10 fotos cortesia (total 45)*</p>
             <p class="package-price-pix"><data data-catalog-pix>R$ 449,90</data> <span data-i18n="packages.pixSuffix">no Pix</span></p>
             <p class="package-price-card" data-i18n="packages.completo.card" data-catalog-card>R$ 499,90 no cartão</p>
             <ul class="package-features"><li data-i18n="packages.completo.f1">Mais tempo para variar poses, ângulos e ritmo sem correria</li><li data-i18n="packages.common.f2">Ajuste natural de luz, cor e pele, sem exageros</li><li data-i18n="packages.completo.f3">Entrega digital em alta resolução para baixar e compartilhar</li></ul>
@@ -225,13 +226,15 @@
             <h3 class="package-name" data-catalog-name data-i18n="packages.premium.name">Premium</h3>
             <p class="package-opening" data-i18n="packages.premium.opening">Para duas pessoas ou para quem busca um ensaio mais longo, com tempo de sobra para cada registro.</p>
             <p class="package-deliverable" data-catalog-deliverable data-i18n="packages.premium.deliverable">50 fotos tratadas em alta resolução</p>
+            <p class="package-bonus-line">+10 fotos cortesia (total 60)*</p>
             <p class="package-price-pix"><data data-catalog-pix>R$ 599,90</data> <span data-i18n="packages.pixSuffix">no Pix</span></p>
             <p class="package-price-card" data-i18n="packages.premium.card" data-catalog-card>R$ 659,90 no cartão</p>
             <ul class="package-features"><li data-i18n="packages.premium.f1">Tempo e espaço para formaturas, duplas, equipes e ensaios longos</li><li data-i18n="packages.common.f2">Ajuste natural de luz, cor e pele, sem exageros</li><li data-i18n="packages.premium.f3">Entrega digital em alta resolução para guardar e usar à vontade</li></ul>
             <a class="btn btn-primary" href="#orcamento" data-pacote="Premium" data-catalog-cta data-i18n="packages.premium.cta">Escolher Premium</a>
           </article>
         </div>
-        <p class="package-extra-note" data-catalog-extra="foto-extra-tratada"><strong data-catalog-extra-label>Foto extra tratada</strong>: <data data-catalog-extra-price>R$ 10,00</data> <span data-i18n="packages.extraSuffix">por foto além do pacote.</span></p>
+        <p class="package-extra-note" data-catalog-extra="foto-extra-tratada"><strong data-catalog-extra-label>Foto extra tratada</strong>: <data data-catalog-extra-price>R$ 10,00</data> <span data-i18n="packages.extraSuffix">por foto além do pacote.</span> — avulsa tratada, mínimo 20 fotos.</p>
+        <p class="package-extra-note package-bonus-note" id="pacotes-cortesia-nota"><strong>* Bônus cortesia (+10 fotos grátis):</strong> ao autorizar o uso das fotos no portfólio, o Essencial passa de 20 para 30 fotos, o Completo de 35 para 45 e o Premium de 50 para 60. Foto extra avulsa (R$ 10,00) permanece à parte.</p>
       </div>
     </section>
 
@@ -310,6 +313,7 @@
           <div class="form-actions">
             <button class="btn btn-primary" id="btn-enviar" type="submit" data-i18n="quote.submit">Enviar orçamento pelo WhatsApp</button>
             <button class="btn" id="btn-copiar" type="button" data-i18n="quote.copy" disabled>Copiar mensagem</button>
+            <a class="btn" id="link-whatsapp-direto" data-link="whatsapp-human" href="https://www.instagram.com/tenorio.fot.br/" target="_blank" rel="noopener noreferrer">Abrir WhatsApp direto</a>
             <a class="btn" data-link="whatsapp-catalog" href="#pacotes" data-i18n="quote.viewPackages">Ver pacotes e valores</a>
           </div>
         </form>
@@ -502,14 +506,14 @@
     </div>
   </dialog>
 
-  <script src="assets/js/consent-registry.js?v=20261229-1" defer></script>
-  <script src="assets/js/portfolio-i18n.js?v=20261229-1" defer></script>
-  <script src="assets/js/main.js?v=20261229-1" defer></script>
-  <script src="assets/js/testimonials.js?v=20261229-1" defer></script>
-  <script src="assets/js/i18n-data.js?v=20261229-1" defer></script>
-  <script src="assets/js/i18n.js?v=20261229-1" defer></script>
-  <script src="assets/js/page-speech.js?v=20261229-1" defer></script>
-  <script src="assets/js/public-booking.js?v=20261229-1" defer></script>
-  <script src="assets/js/a11y-panel.js?v=20261229-1" defer></script>
+  <script src="assets/js/consent-registry.js?v=20261229-2" defer></script>
+  <script src="assets/js/portfolio-i18n.js?v=20261229-2" defer></script>
+  <script src="assets/js/main.js?v=20261229-2" defer></script>
+  <script src="assets/js/testimonials.js?v=20261229-2" defer></script>
+  <script src="assets/js/i18n-data.js?v=20261229-2" defer></script>
+  <script src="assets/js/i18n.js?v=20261229-2" defer></script>
+  <script src="assets/js/page-speech.js?v=20261229-2" defer></script>
+  <script src="assets/js/public-booking.js?v=20261229-2" defer></script>
+  <script src="assets/js/a11y-panel.js?v=20261229-2" defer></script>
 </body>
 </html>
