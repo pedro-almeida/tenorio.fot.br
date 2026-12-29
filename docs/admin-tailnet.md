@@ -24,6 +24,23 @@
     - Proxies `/health` and `/api/` same-origin to `127.0.0.1:8091`, preserving `Cookie`, `Set-Cookie`, and `X-Requested-With` (CSRF).
     - Serves public static files and `galeria.html` normally.
 
+## Friendly Tailnet-Only Route (Link Bonito) & Infra Inventory
+
+- **Canonical friendly route (Tailscale-only):** `https://tenorio.fot.br/admin/`
+  - Legacy aliases inside the tailnet (`/admin`, `/painel`, `/painel.html`) return `301` to `/admin/`.
+  - Works over Tailscale split-DNS with zero Tailscale MagicDNS hostnames or raw IPs in the URL; returns `404` outside the tailnet (public internet).
+- **Infra inventory:**
+  - Admin shell & assets: `infra/tailnet/admin/index.html`, `infra/tailnet/admin/dashboard.js`, `infra/tailnet/admin/dashboard.css`
+  - Split-DNS & vhost templates: `infra/tailnet/Corefile.template`, `infra/tailnet/nginx-tenorio-tailnet.conf.template`
+  - Deploy & preflight script: `scripts/deploy-tailnet-admin.sh`
+  - Automated verification: `scripts/test-admin-tailnet.mjs`, `scripts/test-dashboard.mjs`
+- **Host guard (defense-in-depth only):**
+  - `isLocalOrTailscaleHost` and `evaluateAdminAccessGuard` in `infra/tailnet/admin/dashboard.js` allow loopback and `100.64.0.0/10` (plus MagicDNS suffixes for helper tests), deny public hosts (`non_tailscale_host`), and deny unauthenticated access (`missing_session`).
+  - Real enforcement sits strictly at CoreDNS split-DNS + Nginx `TAILNET_IP:443` + server-side session/RBAC.
+- **Mobile viewport verification (`320px`, `375px`, `414px`, `768px`):**
+  - Static viewport/overflow/reduced-motion guards (`<meta name="viewport" content="width=device-width, initial-scale=1">`, `overflow-x: clip`, `min-width: 0`, `max-width: 100%`, `@media (max-width: 900px)`, `@media (max-width: 680px)`, `@media (prefers-reduced-motion: reduce)`) are verified in CI without real login or secrets.
+  - Live logged-in mobile verification inside the tailnet: **`PENDENTE NITRO`** (cloud runners have no tailnet access).
+
 ## Mandatory VPS Preconditions (Enforced by Preflight)
 
 `scripts/deploy-tailnet-admin.sh` runs three non-destructive preflight checks and aborts **before** modifying any file if any precondition is not met:

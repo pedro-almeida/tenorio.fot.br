@@ -10,9 +10,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -308,6 +311,59 @@ try {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 }
 
+// 9. Host guard contract, mobile viewport/overflow guards, and friendly route doc invariants
+const { isLocalOrTailscaleHost, evaluateAdminAccessGuard } = require(adminJsPath);
+assert.equal(isLocalOrTailscaleHost('localhost'), true);
+assert.equal(isLocalOrTailscaleHost('100.64.0.10'), true);
+assert.equal(isLocalOrTailscaleHost('100.63.0.1'), false);
+assert.equal(isLocalOrTailscaleHost('tenorio.fot.br'), false);
+assert.equal(
+  evaluateAdminAccessGuard({ hostname: 'tenorio.fot.br', user: { username: 'owner' } }).reason,
+  'non_tailscale_host'
+);
+assert.equal(
+  evaluateAdminAccessGuard({ hostname: '100.64.0.10', user: null }).reason,
+  'missing_session'
+);
+assert.equal(
+  evaluateAdminAccessGuard({ hostname: '100.64.0.10', user: { username: 'owner' } }).allowed,
+  true
+);
+
+assert.ok(
+  adminHtml.includes('<meta name="viewport" content="width=device-width, initial-scale=1">'),
+  'Admin shell must declare mobile viewport meta'
+);
+const adminCss = fs.readFileSync(adminCssPath, 'utf8');
+for (const guard of [
+  'overflow-x: clip;',
+  'min-width: 0;',
+  'max-width: 100%;',
+  '@media (max-width: 900px)',
+  '@media (max-width: 680px)',
+  '@media (prefers-reduced-motion: reduce)',
+]) {
+  assert.ok(adminCss.includes(guard), `Admin CSS must preserve mobile/a11y guard: ${guard}`);
+}
+
+const documentedHttpsUrls = Array.from(runbook.matchAll(/`(https:\/\/[^`\s]+)`/g), (m) => m[1]);
+const hasCanonicalAdminRoute = documentedHttpsUrls.some((rawUrl) => {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'tenorio.fot.br' &&
+      parsed.pathname === '/admin/' &&
+      parsed.search === '' &&
+      parsed.hash === ''
+    );
+  } catch {
+    return false;
+  }
+});
+assert.ok(hasCanonicalAdminRoute, 'Runbook must document canonical friendly route');
+assert.ok(runbook.includes('PENDENTE NITRO'), 'Runbook must mark live logged-in mobile proof as PENDENTE NITRO');
+
 console.log(
-  `OK: test-admin-tailnet passed (${publicTreeFiles.length} public files scanned, Nginx /admin/ file-alias regression blocked, 6 VPS preflight cases verified).`
+  `OK: test-admin-tailnet passed (${publicTreeFiles.length} public files scanned, Nginx /admin/ file-alias regression blocked, 6 VPS preflight cases verified, host guard + mobile viewport/doc invariants checked).`
 );
