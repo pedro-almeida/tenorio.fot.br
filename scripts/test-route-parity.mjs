@@ -113,15 +113,17 @@ for (const file of rootHtmlFiles) {
   anchorRe.lastIndex = 0;
   while ((match = anchorRe.exec(html)) !== null) {
     const rawHref = match[1].trim();
-    if (
-      !rawHref ||
-      rawHref.startsWith('#') ||
-      rawHref.startsWith('http://') ||
-      rawHref.startsWith('https://') ||
-      rawHref.startsWith('mailto:') ||
-      rawHref.startsWith('tel:') ||
-      rawHref.startsWith('javascript:')
-    ) {
+    if (!rawHref || rawHref.startsWith('#')) {
+      continue;
+    }
+
+    const schemeMatch = /^([a-z][a-z0-9+.-]*):/i.exec(rawHref);
+    if (schemeMatch) {
+      const scheme = schemeMatch[1].toLowerCase();
+      assert.ok(
+        scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel',
+        `${file}: disallowed URL scheme "${scheme}:" in href="${rawHref}"`
+      );
       continue;
     }
 
