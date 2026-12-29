@@ -346,7 +346,22 @@ for (const guard of [
   assert.ok(adminCss.includes(guard), `Admin CSS must preserve mobile/a11y guard: ${guard}`);
 }
 
-assert.ok(runbook.includes('https://tenorio.fot.br/admin/'), 'Runbook must document canonical friendly route');
+const documentedHttpsUrls = Array.from(runbook.matchAll(/`(https:\/\/[^`\s]+)`/g), (m) => m[1]);
+const hasCanonicalAdminRoute = documentedHttpsUrls.some((rawUrl) => {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'tenorio.fot.br' &&
+      parsed.pathname === '/admin/' &&
+      parsed.search === '' &&
+      parsed.hash === ''
+    );
+  } catch {
+    return false;
+  }
+});
+assert.ok(hasCanonicalAdminRoute, 'Runbook must document canonical friendly route');
 assert.ok(runbook.includes('PENDENTE NITRO'), 'Runbook must mark live logged-in mobile proof as PENDENTE NITRO');
 
 console.log(
