@@ -215,26 +215,18 @@ assert.ok(dashboardCss.includes('.btn-vault-remove'), 'dashboard.css must explic
 assert.ok(dashboardCss.includes('.vault-status-badge.is-error'), 'dashboard.css must style vault error badges');
 assert.ok(dashboardCss.includes('.vault-status-badge.is-unauthenticated'), 'dashboard.css must style vault unauthenticated badges');
 
-const adminIndexHtml = fs.readFileSync(path.join(repoRoot, 'admin/index.html'), 'utf8');
-assert.ok(!adminIndexHtml.includes('http-equiv="refresh"'), 'admin/index.html must not meta-refresh to an internal host');
-assert.ok(!/ts\.net/i.test(adminIndexHtml), 'admin/index.html must not expose any Tailscale host');
-assert.ok(adminIndexHtml.includes('href="/painel.html"'), 'admin/index.html must link to same-domain /painel.html');
-assert.ok(adminIndexHtml.includes('<meta name="robots" content="noindex, nofollow">'), 'admin/index.html must stay noindex, nofollow');
-assert.ok(adminIndexHtml.includes('<title>Admin — Tenório Fotografias</title>'), 'admin/index.html title must use Admin');
-assert.ok(adminIndexHtml.includes('>Admin</h1>'), 'admin/index.html heading must be Admin');
-assert.ok(!adminIndexHtml.includes('Painel administrativo'), 'admin/index.html must not retain Painel administrativo');
-assert.ok(adminIndexHtml.includes('>Abrir admin</a>'), 'admin/index.html primary button must be Abrir admin');
-assert.ok(!adminIndexHtml.includes('Abrir painel'), 'admin/index.html must not retain Abrir painel');
-assert.ok(adminIndexHtml.includes('admin-entry-back-link'), 'admin/index.html Voltar ao site link must carry admin-entry-back-link class');
+assert.equal(
+  fs.existsSync(path.join(repoRoot, 'admin/index.html')),
+  false,
+  'admin/index.html must not exist in public GitHub Pages repo (tailnet-only admin)'
+);
 assert.ok(dashboardCss.includes('.admin-entry-back-link'), 'dashboard.css must style .admin-entry-back-link for WCAG AA contrast');
 assert.ok(dashboardCss.includes(':root:not(.a11y-light) .admin-entry-back-link'), 'dashboard.css must override dark-mode :root:not(.a11y-light) .btn even without .studio-surface ancestor');
 assert.ok(dashboardCss.includes('.admin-entry-back-link:focus-visible'), 'dashboard.css must style .admin-entry-back-link:focus-visible');
 assert.ok(dashboardCss.includes('min-height: 44px;'), 'dashboard.css must enforce 44px minimum target height');
-const adminCssVer = adminIndexHtml.match(/dashboard\.css\?v=([^"']+)/)?.[1];
 const painelCssVer = painelHtml.match(/dashboard\.css\?v=([^"']+)/)?.[1];
-assert.ok(adminCssVer && adminCssVer !== '20261228-7', `admin/index.html dashboard.css version must be bumped past 20261228-7 (got ${adminCssVer})`);
-assert.equal(adminCssVer, painelCssVer, 'admin/index.html and painel.html must load the same dashboard.css version');
+assert.ok(painelCssVer && painelCssVer !== '20261228-7', `painel.html dashboard.css version must be bumped past 20261228-7 (got ${painelCssVer})`);
 
 console.log(
-  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and same-domain admin entry verified.'
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and removed public admin entry verified.'
 );
