@@ -191,6 +191,35 @@ for (const rel of trackedFiles) {
   assert.ok(!secretRe.test(content), `potential secret prefix detected in tracked file: ${rel}`);
 }
 
+// 10. Regression checks: 12-field honesty, error states, minimized configured cards, contrast, WhatsApp thread, and no Tailscale redirect in admin/index.html
+assert.ok(!painelHtml.includes('11 campos'), 'painel.html must not hardcode 11 campos');
+assert.ok(painelHtml.includes('12 campos fixos'), 'painel.html must reflect 12 fixed fields');
+assert.ok(painelHtml.includes('id="whatsapp-history-panel"'), 'WhatsApp history panel must exist');
+assert.ok(painelHtml.includes('id="whatsapp-draft-form"'), 'WhatsApp local draft form must exist');
+assert.ok(/id="whatsapp-send-toggle"[^>]*disabled/.test(painelHtml), 'WhatsApp send toggle must default OFF and disabled (fail-closed)');
+assert.ok(/id="btn-send-whatsapp-disabled"[^>]*disabled/.test(painelHtml), 'WhatsApp real send button must remain disabled');
+
+const dashboardJs = fs.readFileSync(path.join(repoRoot, 'assets/js/dashboard.js'), 'utf8');
+assert.ok(dashboardJs.includes('SEM SESSÃO ('), 'refreshVaultStatuses must surface explicit 401/403 SEM SESSÃO state');
+assert.ok(dashboardJs.includes('FALHA AO CONSULTAR'), 'refreshVaultStatuses must surface explicit FALHA AO CONSULTAR state');
+assert.ok(dashboardJs.includes('is-collapsed'), 'configured vault cards must collapse to badge-only state');
+assert.ok(dashboardJs.includes("editBtn.textContent = 'Editar'"), 'configured vault cards must require deliberate Editar click');
+assert.ok(dashboardJs.includes('Testar presença no cofre?'), 'Testar presença must require modal confirmation');
+assert.ok(dashboardJs.includes('updateVaultCounts'), 'vault counts must be dynamically derived from VAULT_FIXED_FIELDS');
+assert.ok(dashboardJs.includes('loadConversationHistory'), 'WhatsApp UI must support chronological conversation history view');
+
+const dashboardCss = fs.readFileSync(path.join(repoRoot, 'assets/css/dashboard.css'), 'utf8');
+assert.ok(dashboardCss.includes('#btn-logout'), 'dashboard.css must explicitly style #btn-logout for WCAG AA contrast');
+assert.ok(dashboardCss.includes('#btn-vault-test-readonly'), 'dashboard.css must explicitly style #btn-vault-test-readonly for WCAG AA contrast');
+assert.ok(dashboardCss.includes('.btn-vault-remove'), 'dashboard.css must explicitly style .btn-vault-remove for WCAG AA contrast');
+assert.ok(dashboardCss.includes('.vault-status-badge.is-error'), 'dashboard.css must style vault error badges');
+assert.ok(dashboardCss.includes('.vault-status-badge.is-unauthenticated'), 'dashboard.css must style vault unauthenticated badges');
+
+const adminIndexHtml = fs.readFileSync(path.join(repoRoot, 'admin/index.html'), 'utf8');
+assert.ok(!adminIndexHtml.includes('http-equiv="refresh"'), 'admin/index.html must not meta-refresh to an internal host');
+assert.ok(!/ts\.net/i.test(adminIndexHtml), 'admin/index.html must not expose any Tailscale host');
+assert.ok(adminIndexHtml.includes('href="/painel.html"'), 'admin/index.html must link to same-domain /painel.html');
+
 console.log(
-  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, and tracked git secret scan verified.'
+  'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, and same-domain admin entry verified.'
 );
