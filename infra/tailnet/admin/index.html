@@ -3,7 +3,7 @@
 [PT-BR]: Painel administrativo Pomelli V4 da Tenório Fotografias (WhatsApp sombra, Catálogo, Galerias, Trabalhos, Reservas, Rascunhos, Cofre e visão do fluxo do cliente) com tokens do estúdio, grade 8px e zero chamadas de IA automáticas.
 [EN-GB]: Pomelli V4 admin dashboard for Tenório Fotografias (WhatsApp shadow inbox, Catalog, Galleries, Jobs, Reservations, Drafts, Integrations Vault, and client flow preview) using studio tokens, strict 8px grid, and zero automatic AI calls.
 [AI-CTX]:
-@llm-context: Standalone static dashboard view at painel.html (does not modify WhatsApp-only index.html or main.js).
+@llm-context: Standalone tailnet-only admin shell at infra/tailnet/admin/index.html served at /admin/ (never in public root; does not modify WhatsApp-only index.html or main.js).
 @llm-invariant: Keeps all existing /api/ same-origin backend contracts, write-only AEAD vault, zero innerHTML, zero window.location.href, gates OFF, and zero secrets.
 @llm-ui: Pomelli V4 left-sidebar desktop / bottom-nav Android shell, high-contrast studio tokens, WCAG 2.1 AA, strict 8px grid, Svitlo modal/bottom-sheet.
 -->
@@ -14,11 +14,11 @@
   <title>Painel — Tenório Fotografias</title>
   <meta name="description" content="Painel privado da Tenório Fotografias: WhatsApp sombra, catálogo, galerias, trabalhos, reservas, rascunhos e cofre de integrações.">
   <meta name="robots" content="noindex, nofollow">
-  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261228-7">
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261228-8">
+  <link rel="icon" type="image/png" href="/assets/img/favicon.png?v=20261229-1">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg?v=20261229-1">
+  <link rel="stylesheet" href="/assets/css/style.css?v=20261229-1">
+  <link rel="stylesheet" href="/assets/css/studio-tokens.css?v=20261229-1">
+  <link rel="stylesheet" href="/admin/dashboard.css?v=20261229-1">
 </head>
 <body class="studio-surface v4-panel-body">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -30,7 +30,7 @@
         <a class="brand" href="https://tenorio.fot.br/" aria-label="Tenório Fotografias — Voltar ao site principal">
           <img
             class="brand-logo v4-brand-logo"
-            src="assets/img/logo-tenorio.webp"
+            src="/assets/img/logo-tenorio.webp"
             alt="Tenório Fotografias"
             width="560"
             height="146"
@@ -651,6 +651,6 @@
     </div>
   </div>
 
-  <script src="assets/js/dashboard.js?v=20261228-7"></script>
+  <script src="/admin/dashboard.js?v=20261229-1"></script>
 </body>
 </html>

@@ -2,14 +2,16 @@
 [PT-BR]: Guia de uso local do painel operacional painel.html (leitura e ações de escrita sintéticas para Svitanok, Mistse, revisões Svitlo, contas/categorias e lançamentos rápidos Hedla, sem backend novo e sem IA).
 [EN-GB]: Local usage guide for the operational dashboard painel.html (read views plus synthetic write actions for Svitanok, Mistse, Svitlo reviews, and Hedla accounts/categories/quick transactions, with no new backend scope and zero AI calls).
 [AI-CTX]:
-@llm-context: Operational documentation at docs/painel-local.md for painel.html and assets/js/dashboard.js.
+@llm-context: Operational documentation at docs/painel-local.md for infra/tailnet/admin/index.html and infra/tailnet/admin/dashboard.js.
 @llm-invariant: Documents synthetic-only identifiers, zero payments, zero innerHTML, zero AI calls, and existing localhost API endpoints only.
 @llm-workflow: Explains local startup, Svitanok/Mistse/Svitlo/Hedla quick-write actions, HTTP 400/404/409 inline error handling, deferred forms, and Node.js verification scripts.
 -->
 
-# Local Dashboard Usage (`painel.html`)
+# Local & Tailnet Dashboard Usage (`infra/tailnet/admin/index.html` -> `/admin/`)
 
-`painel.html` is a standalone, static, zero-framework operational dashboard for local testing against the existing Rust + PostgreSQL API (`http://127.0.0.1:8080` by default). It uses **synthetic identifiers only** and makes **zero AI calls**, **zero payment calls**, and **zero backend modifications**.
+> **Relocation note:** The admin shell (`painel.html`) and its admin-only assets (`dashboard.js`, `dashboard.css`) have been moved out of the public GitHub Pages tree into `infra/tailnet/admin/` and are served exclusively inside the tailnet at `/admin/` (with `/painel.html` redirecting `301 -> /admin/` inside the tailnet and returning `404` publicly). See [`docs/admin-tailnet.md`](admin-tailnet.md).
+
+`infra/tailnet/admin/index.html` is a standalone, static, zero-framework operational dashboard for testing against the existing Rust + PostgreSQL API. It uses **synthetic identifiers only** and makes **zero AI calls**, **zero payment calls**, and **zero backend modifications**.
 
 ## Scope
 

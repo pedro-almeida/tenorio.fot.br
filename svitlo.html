@@ -3,7 +3,7 @@
 [PT-BR]: Interface isolada do Svitlo para Acervo (fontes sintéticas e consentimento explícito), Diálogo com citações verificáveis (fonte, chunk, página/timestamp, hash SHA-256) e Bancada (notas, flashcards com revisão espaçada, quiz e jobs de áudio de estudo), com IA externa desligada por padrão.
 [EN-GB]: Standalone isolated Svitlo UI for Acervo (synthetic sources and explicit consent), Diálogo with verifiable citations (source, chunk, page/timestamp, SHA-256 hash), and Bancada (notes, spaced-repetition flashcards, quiz, and study-audio job records), with external AI OFF by default.
 [AI-CTX]:
-@llm-context: Standalone isolated operator view at svitlo.html (never modifies index.html or painel.html; talks solely to /api/svitlo/...).
+@llm-context: Standalone isolated operator view at svitlo.html (never modifies index.html; talks solely to /api/svitlo/...).
 @llm-invariant: Uses isolated svitlo_session cookie (zero SSO, zero shared tenorio_session), synthetic sources only, explicit unchecked AI/cloud consent, external AI OFF by default, zero innerHTML, zero window.location.href, zero external CDNs.
 @llm-ui: Follows Modelo B pure black/white IDV, local Chakra Petch typography, Fibonacci spacing, and WCAG 2.1 AA landmarks, labels, and live regions.
 -->
@@ -14,11 +14,10 @@
   <title>Svitlo — Acervo, Diálogo e Bancada de Estudos</title>
   <meta name="description" content="Caderno de fontes Svitlo com citações verificáveis (fonte, chunk, página ou timestamp, hash SHA-256), consentimento explícito e provedor de IA externa desligado por padrão.">
   <meta name="robots" content="noindex, nofollow">
-  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261228-7">
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/style.css?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261228-7">
-  <link rel="stylesheet" href="assets/css/dashboard.css?v=20261228-7">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261229-1">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261229-1">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261229-1">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261229-1">
 </head>
 <body class="studio-surface">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -310,10 +309,10 @@
 
   <footer class="site-footer" role="contentinfo">
     <div class="container footer-inner">
-      <p>Svitlo · Estudos isolados com consentimento explícito · <a href="painel.html">Painel</a> · <a href="privacidade.html">Privacidade</a></p>
+      <p>Svitlo · Estudos isolados com consentimento explícito · <a href="index.html">Site principal</a> · <a href="privacidade.html">Privacidade</a></p>
     </div>
   </footer>
 
-  <script src="assets/js/svitlo.js?v=20261228-7" defer></script>
+  <script src="assets/js/svitlo.js?v=20261229-1" defer></script>
 </body>
 </html>

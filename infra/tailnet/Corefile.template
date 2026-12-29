@@ -1,0 +1,31 @@
+# [PT-BR]: Modelo CoreDNS de split-DNS exclusivo para tailnet respondendo tenorio.fot.br e www para TAILNET_IP.
+# [EN-GB]: Tailnet-only CoreDNS split-DNS template answering tenorio.fot.br and www to TAILNET_IP.
+# [AI-CTX]:
+# @llm-context: Template at infra/tailnet/Corefile.template for Tailscale split-DNS.
+# @llm-invariant: Binds ONLY to TAILNET_IP (never 0.0.0.0); forwards all other queries upstream; zero real IPs or secrets.
+# @llm-security: Documents DoH, IPv6, and MagicDNS caveats so clients do not bypass tailnet split-DNS.
+
+# Replace TAILNET_IP with the private Tailscale IPv4 address of the DNS host.
+# Caveats:
+# - DoH (DNS-over-HTTPS) / DoT in browsers can bypass Tailscale split-DNS; disable browser Secure DNS for tenorio.fot.br or globally on admin devices.
+# - IPv6: if the node has a public AAAA record on the apex/www, return an empty NOERROR or ensure only the tailnet IPv4 answers inside the split-DNS zone so browsers do not fall back to public IPv6.
+# - MagicDNS: keep MagicDNS enabled in Tailscale and configure tenorio.fot.br as a Restricted Nameserver pointing strictly to TAILNET_IP.
+
+tenorio.fot.br:53 {
+    bind TAILNET_IP
+    template IN A tenorio.fot.br {
+        answer "{{ .Name }} 60 IN A TAILNET_IP"
+    }
+    template IN A www.tenorio.fot.br {
+        answer "{{ .Name }} 60 IN A TAILNET_IP"
+    }
+    # Prevent fallback to public AAAA records inside the tailnet.
+    template IN AAAA tenorio.fot.br {
+        rcode NOERROR
+    }
+    template IN AAAA www.tenorio.fot.br {
+        rcode NOERROR
+    }
+    forward . 1.1.1.1 9.9.9.9
+    errors
+}

@@ -1,0 +1,121 @@
+# [PT-BR]: Modelo de vhost Nginx exclusivo para tailnet atendendo tenorio.fot.br/admin, ativos do admin em /admin/... e /api/ somente em TAILNET_IP:443.
+# [EN-GB]: Tailnet-only Nginx vhost template serving tenorio.fot.br/admin, admin assets under /admin/..., and /api/ exclusively on TAILNET_IP:443.
+# [AI-CTX]:
+# @llm-context: Template at infra/tailnet/nginx-tenorio-tailnet.conf.template; zero real IPs, zero secrets, DNS-01 TLS placeholders.
+# @llm-invariant: Must bind ONLY to TAILNET_IP:443 (never 0.0.0.0 or [::]); serves /admin/ and /admin/* from infra/tailnet/admin/; redirects /painel.html to /admin/; proxies /api/ and /health to 127.0.0.1:8091; preserves auth/CSRF; sets no-store and noindex.
+# @llm-security: Blocks /infra/ over HTTP; any public vhost MUST deny /admin/, /painel.html, /infra/, and /api/v1/admin/ (webhook-only public API separation).
+
+server {
+    # Bind EXCLUSIVELY to the Tailscale interface IP placeholder.
+    # Replace TAILNET_IP with the node's private Tailscale IPv4 address at deploy time.
+    # NEVER bind 0.0.0.0:443 or [::]:443 for this vhost.
+    listen TAILNET_IP:443 ssl http2;
+    server_name tenorio.fot.br www.tenorio.fot.br;
+
+    # TLS certificates obtained via DNS-01 challenge (placeholders only).
+    ssl_certificate     /etc/letsencrypt/live/tenorio.fot.br/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tenorio.fot.br/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:TailnetSSL:10m;
+    ssl_session_timeout 10m;
+
+    # Static root pointing to the local tenorio.fot.br repository clone.
+    root /opt/tenorio/tenorio.fot.br;
+    index index.html;
+
+    # Default security headers across tailnet-served responses.
+    add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # Redirect legacy /painel and /painel.html to /admin/ inside the tailnet.
+    location = /painel {
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        return 301 /admin/;
+    }
+
+    location = /painel.html {
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        return 301 /admin/;
+    }
+
+    # Normalize /admin to /admin/.
+    location = /admin {
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        return 301 /admin/;
+    }
+
+    # Serve the admin shell at /admin/ from infra/tailnet/admin/index.html.
+    location = /admin/ {
+        alias /opt/tenorio/tenorio.fot.br/infra/tailnet/admin/index.html;
+        default_type text/html;
+
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+    }
+
+    # Serve admin-only assets (/admin/dashboard.css, /admin/dashboard.js) from infra/tailnet/admin/.
+    location ^~ /admin/ {
+        alias /opt/tenorio/tenorio.fot.br/infra/tailnet/admin/;
+        autoindex off;
+
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+    }
+
+    # Never expose raw /infra/ repository files over HTTP.
+    location ^~ /infra/ {
+        return 404;
+    }
+
+    # Same-origin backend health check used by /admin/dashboard.js.
+    location = /health {
+        proxy_pass http://127.0.0.1:8091/health;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # Proxy /api/ same-origin to the loopback-only backend service (127.0.0.1:8091).
+    # Preserves Cookie, Set-Cookie, Authorization, and X-Requested-With (CSRF).
+    location /api/ {
+        proxy_pass http://127.0.0.1:8091;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Requested-With $http_x_requested_with;
+        proxy_set_header Cookie $http_cookie;
+        proxy_pass_header Set-Cookie;
+
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+    }
+
+    # Serve public static assets and galeria.html normally inside the tailnet.
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+
+# IMPORTANT: On any PUBLIC Nginx vhost (e.g., webhook-only API endpoint),
+# explicitly deny all admin, infra, and vault routes:
+#   location /admin/              { return 404; }
+#   location = /painel.html       { return 404; }
+#   location ^~ /infra/           { return 404; }
+#   location /api/v1/admin/       { return 404; }
+#   location /api/v1/admin/vault/ { return 404; }
