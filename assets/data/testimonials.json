@@ -12,5 +12,21 @@
     "requireNameAuthorization": true,
     "requirePhotoAuthorization": true
   },
-  "items": []
+  "items": [
+    {
+      "id": "lara-emily-2026-12-09",
+      "authorized": true,
+      "source": "instagram_comment",
+      "text": "Grata por sua total dedicação e profissionalismo. Em cada foto, muita criatividade, paciência e delicadeza. A nossa família adorou.👏👏👏",
+      "service": "Comentário público no Instagram",
+      "attribution": "Lara Emily, comentário público no Instagram",
+      "date": "2026-12-09",
+      "authorizationDate": "2026-12-09",
+      "clientFirstName": "Lara Emily",
+      "nameAuthorized": true,
+      "photoAuthorized": false,
+      "photoSrc": null,
+      "sourceUrl": "https://www.instagram.com/p/DgsMi3_DBB4/c/18131819077667847/"
+    }
+  ]
 }

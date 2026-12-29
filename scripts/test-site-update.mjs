@@ -29,21 +29,39 @@ assert.strictEqual(arthur.consentDocumentRef, 'PENDENTE_CONFIRMACAO_PEDRO');
 assert.ok(consent.isAuthorizedForPortfolio(arthur), 'Arthur photo must pass portfolio consent gate');
 assert.ok(fs.existsSync(path.join(repoRoot, arthur.src)), 'formatura-arthur.webp must exist on disk');
 
-// 2. Testimonials: authorized-only, empty state fabricates nothing
+// 2. Testimonials: authorized-only, single approved Lara Emily entry without photo
 const testimonialsJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'assets/data/testimonials.json'), 'utf8'));
-assert.deepStrictEqual(testimonialsJson.items, [], 'No fabricated testimonials allowed');
+assert.strictEqual(testimonialsJson.items.length, 1, 'Only the approved Lara Emily testimonial must be published');
+const lara = testimonialsJson.items[0];
+assert.strictEqual(lara.id, 'lara-emily-2026-12-09');
+assert.strictEqual(lara.authorized, true);
+assert.strictEqual(lara.source, 'instagram_comment');
+assert.strictEqual(
+  lara.text,
+  'Grata por sua total dedicação e profissionalismo. Em cada foto, muita criatividade, paciência e delicadeza. A nossa família adorou.👏👏👏'
+);
+assert.strictEqual(lara.date, '2026-12-09');
+assert.strictEqual(lara.clientFirstName, 'Lara Emily');
+assert.strictEqual(lara.nameAuthorized, true);
+assert.strictEqual(lara.photoAuthorized, false);
+assert.strictEqual(lara.photoSrc, null);
+assert.strictEqual(lara.sourceUrl, 'https://www.instagram.com/p/DgsMi3_DBB4/c/18131819077667847/');
+
 const testimonials = require(path.join(repoRoot, 'assets/js/testimonials.js'));
+assert.deepStrictEqual(testimonials.PUBLISHED_TESTIMONIALS, testimonialsJson.items, 'PUBLISHED_TESTIMONIALS must match testimonials.json');
 const filtered = testimonials.filterAuthorizedTestimonials([
   { id: 'unauth', authorized: false, source: 'instagram_comment', text: 'Fake', service: 'Retrato' },
   { id: 'bad-src', authorized: true, source: 'unknown', text: 'Bad', service: 'Retrato' },
-  { id: 'anon', authorized: true, source: 'instagram_comment', text: 'Ótimo', service: 'Retrato', clientFirstName: 'Maria', nameAuthorized: false, photoSrc: 'x.webp', photoAuthorized: false },
-  { id: 'full', authorized: true, source: 'post_delivery_email', text: 'Excelente', service: 'Formatura', clientFirstName: 'Arthur', nameAuthorized: true, photoSrc: 'a.webp', photoAuthorized: true }
+  { id: 'anon', authorized: true, source: 'instagram_comment', text: 'Ótimo', service: 'Retrato', clientFirstName: 'Maria', nameAuthorized: false, photoSrc: 'x.webp', photoAuthorized: false, sourceUrl: 'javascript:alert(1)' },
+  { id: 'full', authorized: true, source: 'post_delivery_email', text: 'Excelente', service: 'Formatura', clientFirstName: 'Arthur', nameAuthorized: true, photoSrc: 'a.webp', photoAuthorized: true, sourceUrl: 'https://example.invalid/comment' }
 ]);
 assert.strictEqual(filtered.length, 2);
 assert.strictEqual(filtered[0].clientFirstName, null, 'Name must be hidden without nameAuthorized');
 assert.strictEqual(filtered[0].photoSrc, null, 'Photo must be hidden without photoAuthorized');
+assert.strictEqual(filtered[0].sourceUrl, null, 'Non-HTTPS sourceUrl must be stripped');
 assert.strictEqual(filtered[1].clientFirstName, 'Arthur');
 assert.strictEqual(filtered[1].photoSrc, 'a.webp');
+assert.strictEqual(filtered[1].sourceUrl, 'https://example.invalid/comment');
 
 // 3. i18n: 5 languages complete, DeepL MCP provenance, switcher persistence
 const i18nDoc = JSON.parse(fs.readFileSync(path.join(repoRoot, 'assets/data/i18n.json'), 'utf8'));
