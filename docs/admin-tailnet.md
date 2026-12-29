@@ -19,7 +19,7 @@
   - Admin shell and admin-only assets live under `infra/tailnet/admin/` (`index.html`, `dashboard.js`, `dashboard.css`).
   - CoreDNS ([`infra/tailnet/Corefile.template`](../infra/tailnet/Corefile.template)) bound strictly to `TAILNET_IP:53` resolves `tenorio.fot.br` and `www.tenorio.fot.br` to `TAILNET_IP`.
   - Nginx ([`infra/tailnet/nginx-tenorio-tailnet.conf.template`](../infra/tailnet/nginx-tenorio-tailnet.conf.template)) bound strictly to `TAILNET_IP:443`:
-    - Serves `/admin/` -> `infra/tailnet/admin/index.html` and `/admin/dashboard.css`, `/admin/dashboard.js` via directory `alias <REPO_DIR>/infra/tailnet/admin/; index index.html; default_type text/html; autoindex off;` with `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow, noarchive` (`301` from `/admin`, `/painel`, and `/painel.html`).
+    - Serves `/admin/` -> `infra/tailnet/admin/index.html` and `/admin/dashboard.css`, `/admin/dashboard.js` via `root <REPO_DIR>/infra/tailnet; index index.html; try_files $uri $uri/ =404; default_type text/html; autoindex off;` (zero `alias` directives, compatible with Nginx 1.18+) with `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow, noarchive` (`301` from `/admin`, `/painel`, and `/painel.html`).
     - Blocks `/infra/` over HTTP (`404`).
     - Proxies `/health` and `/api/` same-origin to `127.0.0.1:8091`, preserving `Cookie`, `Set-Cookie`, and `X-Requested-With` (CSRF).
     - Serves public static files and `galeria.html` normally.

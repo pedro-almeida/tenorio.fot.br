@@ -2,7 +2,7 @@
 # [EN-GB]: Tailnet-only Nginx vhost template serving tenorio.fot.br/admin, admin assets under /admin/..., and /api/ exclusively on TAILNET_IP:443.
 # [AI-CTX]:
 # @llm-context: Template at infra/tailnet/nginx-tenorio-tailnet.conf.template; zero real IPs, zero secrets, DNS-01 TLS placeholders.
-# @llm-invariant: Must bind ONLY to TAILNET_IP:443 (never 0.0.0.0 or [::]); serves /admin/ and /admin/* via directory alias infra/tailnet/admin/ + index index.html; redirects /painel.html to /admin/; proxies /api/ and /health to 127.0.0.1:8091; preserves auth/CSRF; sets no-store and noindex.
+# @llm-invariant: Must bind ONLY to TAILNET_IP:443 (never 0.0.0.0 or [::]); serves /admin/ and /admin/* via root .../infra/tailnet + index index.html + try_files (zero alias directives, compatible with nginx 1.18+); redirects /painel.html to /admin/; proxies /api/ and /health to 127.0.0.1:8091; preserves auth/CSRF; sets no-store and noindex.
 # @llm-security: Blocks /infra/ over HTTP; any public vhost MUST deny /admin/, /painel.html, /infra/, and /api/v1/admin/ (webhook-only public API separation).
 
 server {
@@ -50,13 +50,13 @@ server {
         return 301 /admin/;
     }
 
-    # Serve the admin shell (/admin/ -> index.html) and admin-only assets
-    # (/admin/dashboard.css, /admin/dashboard.js) from the infra/tailnet/admin/ directory.
-    # Never point an exact-match `/admin/` location `alias` at a file while `index` applies,
-    # or `ngx_http_index_module` appends the index filename to the file path (HTTP 500).
+    # Serve the admin shell (/admin/ -> infra/tailnet/admin/index.html) and admin-only
+    # assets (/admin/dashboard.css, /admin/dashboard.js) using `root` + `try_files`
+    # (never `alias`, avoiding nginx 1.18 alias+index path concatenation bugs).
     location ^~ /admin/ {
-        alias /opt/tenorio/tenorio.fot.br/infra/tailnet/admin/;
+        root /opt/tenorio/tenorio.fot.br/infra/tailnet;
         index index.html;
+        try_files $uri $uri/ =404;
         default_type text/html;
         autoindex off;
 
