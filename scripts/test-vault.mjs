@@ -246,6 +246,22 @@ assert.ok(/id="btn-send-whatsapp-disabled"[^>]*disabled/.test(painelHtml), 'What
 const dashboardJs = fs.readFileSync(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'), 'utf8');
 assert.ok(dashboardJs.includes('SEM SESSÃO ('), 'refreshVaultStatuses must surface explicit 401/403 SEM SESSÃO state');
 assert.ok(dashboardJs.includes('FALHA AO CONSULTAR'), 'refreshVaultStatuses must surface explicit FALHA AO CONSULTAR state');
+assert.ok(dashboardJs.includes('if (ctrl.state === \'CONFIGURED\')'), '401/error must not reset already CONFIGURED vault fields');
+assert.ok(dashboardJs.includes('registerSensitiveButton(saveBtn)'), 'vault saveBtn must be disabled without session');
+assert.ok(dashboardJs.includes('registerSensitiveButton(removeBtn)'), 'vault removeBtn must be disabled without session');
+assert.ok(dashboardJs.includes('registerSensitiveButton(testLinkBtn)'), 'vault testLinkBtn must be disabled without session');
+assert.ok(dashboardJs.includes('refreshVaultHook = refreshVaultStatuses'), 'vault refresh must be tied to unified session refresh');
+{
+  const { reconcileVaultErrorState } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
+  const sample = {};
+  for (let i = 1; i <= 8; i += 1) sample[`k${i}`] = 'CONFIGURED';
+  for (let i = 9; i <= 12; i += 1) sample[`k${i}`] = 'MISSING';
+  const reconciled = reconcileVaultErrorState(sample, { status: 401 });
+  assert.strictEqual(reconciled.configuredCount, 8, '401 must preserve all 8 CONFIGURED vault fields');
+  assert.strictEqual(reconciled.errorState, 'UNAUTHENTICATED');
+  for (let i = 1; i <= 8; i += 1) assert.strictEqual(reconciled.entries[`k${i}`], 'CONFIGURED');
+  for (let i = 9; i <= 12; i += 1) assert.strictEqual(reconciled.entries[`k${i}`], 'UNAUTHENTICATED');
+}
 assert.ok(dashboardJs.includes('is-collapsed'), 'configured vault cards must collapse to badge-only state');
 assert.ok(dashboardJs.includes("editBtn.textContent = 'Editar'"), 'configured vault cards must require deliberate Editar click');
 assert.ok(dashboardJs.includes('Testar presença no cofre?'), 'Testar presença must require modal confirmation');

@@ -344,7 +344,7 @@ const successCorrectMsg = formatStudyReviewSuccess(
   'Pergunta sintética?'
 );
 assert.ok(successCorrectMsg.includes('Acertou'));
-assert.ok(successCorrectMsg.includes('3 dia(s)'));
+assert.ok(successCorrectMsg.includes('3 dias'));
 assert.ok(successCorrectMsg.includes('2026-12-24'));
 
 const successFallbackMsg = formatStudyReviewSuccess(
@@ -354,7 +354,7 @@ const successFallbackMsg = formatStudyReviewSuccess(
   }
 );
 assert.ok(successFallbackMsg.includes('Errou'));
-assert.ok(successFallbackMsg.includes('1 dia(s)'));
+assert.ok(successFallbackMsg.includes('1 dia'));
 assert.ok(successFallbackMsg.includes('2026-12-22'));
 
 assert.ok(formatStudyReviewError(Object.assign(new Error('study card not found'), { status: 404 })).includes('HTTP 404'));
@@ -1182,7 +1182,6 @@ const {
 } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
 
 assert.deepStrictEqual(POSTPONE_ACCOUNTS, [
-  '@tenorio.fot.br',
   '@espectroipe',
   '@loading.psi',
   '@inhain_pedro'
@@ -1190,7 +1189,8 @@ assert.deepStrictEqual(POSTPONE_ACCOUNTS, [
 assert.deepStrictEqual(POSTPONE_APPROVAL_ORDER, ['image', 'text', 'account', 'schedule']);
 
 const inboundDraft = createPostponeFallbackDraft({ account: '@tenorio.fot.br', autoPublish: true });
-assert.strictEqual(inboundDraft.account, '@tenorio.fot.br');
+assert.strictEqual(inboundDraft.account, '');
+assert.strictEqual(inboundDraft.validAccount, false);
 assert.strictEqual(inboundDraft.inboundOnly, true);
 assert.strictEqual(inboundDraft.autoPublish, false);
 assert.strictEqual(inboundDraft.publishMode, 'MANUAL_ASSISTED_QUEUE');
@@ -1198,6 +1198,7 @@ assert.deepStrictEqual(inboundDraft.approvedOrder, ['image', 'text', 'account', 
 
 const espectroDraft = createPostponeFallbackDraft({ account: '@espectroipe' });
 assert.strictEqual(espectroDraft.account, '@espectroipe');
+assert.strictEqual(espectroDraft.validAccount, true);
 assert.strictEqual(espectroDraft.inboundOnly, false);
 assert.strictEqual(espectroDraft.autoPublish, false);
 
@@ -1205,6 +1206,22 @@ const unknownDraft = createPostponeFallbackDraft({ account: '@unauthorized' });
 assert.strictEqual(unknownDraft.account, '');
 assert.strictEqual(unknownDraft.validAccount, false);
 assert.strictEqual(unknownDraft.autoPublish, false);
+
+const {
+  formatPluralPtBr,
+  validateFutureScheduleDate
+} = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
+assert.strictEqual(formatPluralPtBr(0, 'dia', 'dias'), '0 dias');
+assert.strictEqual(formatPluralPtBr(1, 'dia', 'dias'), '1 dia');
+assert.strictEqual(formatPluralPtBr(5, 'dia', 'dias'), '5 dias');
+const fixedNow = Date.parse('2026-12-29T12:00:00Z');
+assert.strictEqual(validateFutureScheduleDate('', fixedNow).valid, true);
+assert.strictEqual(validateFutureScheduleDate('2026-12-29T11:00:00Z', fixedNow).valid, false);
+assert.strictEqual(validateFutureScheduleDate('2026-12-30T11:00:00Z', fixedNow).valid, true);
+assert.strictEqual(validateFutureScheduleDate('not-a-date', fixedNow).valid, false);
+assert.ok(!dashboardHtml.includes('<option value="@tenorio.fot.br">'), 'index.html must not offer @tenorio.fot.br as draft destination');
+assert.ok(dashboardJs.includes('tailscaleGuardNotice.hidden = true'), 'auth guard banner must hide when authenticated');
+assert.ok(dashboardJs.includes('syncSensitiveButtonsState(false)'), 'sensitive buttons must be disabled without session');
 
 // 11. Social draft UI IDs & sequential approval order enforcement
 const { validateSocialDraftStepOrder } = require(path.join(repoRoot, 'infra/tailnet/admin/dashboard.js'));
