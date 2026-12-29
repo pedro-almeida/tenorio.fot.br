@@ -453,6 +453,8 @@
 }
 
 /* Buttons — High Contrast WCAG AA */
+:root:not(.a11y-light) .studio-surface .admin-entry-back-link,
+.studio-surface .admin-entry-back-link,
 .studio-surface .btn,
 .studio-surface #btn-logout,
 .studio-surface #btn-vault-test-readonly {
@@ -471,6 +473,8 @@
   box-sizing: border-box;
 }
 
+:root:not(.a11y-light) .studio-surface .admin-entry-back-link:hover,
+.studio-surface .admin-entry-back-link:hover,
 .studio-surface .btn:hover,
 .studio-surface #btn-logout:hover,
 .studio-surface #btn-vault-test-readonly:hover {
@@ -478,6 +482,8 @@
   color: var(--studio-ink, #161514);
 }
 
+:root:not(.a11y-light) .studio-surface .admin-entry-back-link:focus-visible,
+.studio-surface .admin-entry-back-link:focus-visible,
 .studio-surface .btn:focus-visible,
 .studio-surface #btn-logout:focus-visible,
 .studio-surface #btn-vault-test-readonly:focus-visible {

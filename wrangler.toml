@@ -1,0 +1,23 @@
+# [PT-BR]: Configuração do Wrangler para o Cloudflare Worker tenorio-admin-proxy (proxy reverso de /api/v1/*).
+# [EN-GB]: Wrangler configuration for the tenorio-admin-proxy Cloudflare Worker (/api/v1/* reverse proxy).
+# [AI-CTX]:
+# @llm-context: Root wrangler.toml for cloudflare/admin-proxy-worker.js.
+# @llm-invariant: Zero secrets committed; ORIGIN_SECRET must be set manually via Wrangler secret binding.
+# @llm-security: Routes only tenorio.fot.br/api/v1/*; Worker enforces allowlist, no-store, and noindex.
+
+name = "tenorio-admin-proxy"
+main = "cloudflare/admin-proxy-worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "tenorio.fot.br/api/v1/*", zone_name = "tenorio.fot.br" }
+]
+
+[vars]
+ORIGIN_HOST = "api-admin.tenorio.fot.br"
+# ORIGIN_SECRET is NOT stored here. Set it manually via:
+# wrangler secret put ORIGIN_SECRET
+
+[observability]
+enabled = true
