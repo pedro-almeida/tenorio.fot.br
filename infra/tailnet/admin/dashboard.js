@@ -908,6 +908,14 @@
       },
       listVaultAudit() {
         return requestJson('/api/v1/admin/vault/audit', { method: 'GET' });
+      },
+      createInfinitePayTestLink(csrfToken) {
+        return requestJson('/api/v1/admin/vault/infinitepay/test-link', {
+          method: 'POST',
+          headers: {
+            'X-CSRF-Token': String(csrfToken || '')
+          }
+        });
       }
     };
   }
@@ -3448,6 +3456,118 @@
         card.appendChild(metaRow);
         card.appendChild(editBtn);
         card.appendChild(editorWrap);
+
+        if (def.integration === 'infinitepay' && def.fieldName === 'api_key') {
+          const testLinkBtn = doc.createElement('button');
+          testLinkBtn.type = 'button';
+          testLinkBtn.id = 'btn-vault-infinitepay-test-link';
+          testLinkBtn.className = 'btn btn-vault-test-link';
+          testLinkBtn.textContent = 'Gerar link de teste R$ 1,00';
+
+          const resultBox = doc.createElement('div');
+          resultBox.className = 'vault-test-link-result';
+          resultBox.hidden = true;
+
+          const urlCode = doc.createElement('code');
+          urlCode.className = 'vault-test-link-url';
+          urlCode.textContent = '';
+
+          const resultActions = doc.createElement('div');
+          resultActions.className = 'vault-field-actions';
+
+          let currentTestLinkUrl = '';
+
+          const copyBtn = doc.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn';
+          copyBtn.textContent = 'Copiar link';
+          copyBtn.addEventListener('click', async () => {
+            if (!currentTestLinkUrl) {
+              return;
+            }
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              try {
+                await navigator.clipboard.writeText(currentTestLinkUrl);
+                showVaultSuccess('Link de teste R$ 1,00 copiado para a área de transferência.');
+              } catch (_err) {
+                showVaultError('Não foi possível copiar o link automaticamente. Copie o endereço exibido.');
+              }
+            } else {
+              showVaultError('Cópia automática indisponível neste navegador. Copie o endereço exibido.');
+            }
+          });
+
+          const openLink = doc.createElement('a');
+          openLink.className = 'btn';
+          openLink.target = '_blank';
+          openLink.rel = 'noopener noreferrer';
+          openLink.textContent = 'Abrir link';
+
+          resultActions.appendChild(copyBtn);
+          resultActions.appendChild(openLink);
+          resultBox.appendChild(urlCode);
+          resultBox.appendChild(resultActions);
+
+          let inFlight = false;
+          const executeTestLink = async () => {
+            if (inFlight) {
+              return;
+            }
+            inFlight = true;
+            testLinkBtn.disabled = true;
+            testLinkBtn.textContent = 'Gerando link...';
+            try {
+              const client = typeof getClient === 'function' ? getClient() : apiClient;
+              const csrfToken = await resolveVaultCsrfToken();
+              if (!csrfToken) {
+                showVaultError('Não foi possível obter o token CSRF da sessão. Recarregue o painel.');
+                return;
+              }
+              const res = await client.createInfinitePayTestLink(csrfToken);
+              if (!res || !isValidHttpsUrl(res.url)) {
+                showVaultError('Resposta inválida ao gerar link de teste R$ 1,00.');
+                return;
+              }
+              currentTestLinkUrl = String(res.url).trim();
+              urlCode.textContent = currentTestLinkUrl;
+              openLink.href = currentTestLinkUrl;
+              resultBox.hidden = false;
+              showVaultSuccess('Link de teste R$ 1,00 gerado. Nenhum envio automático foi feito.');
+            } catch (err) {
+              showVaultError(formatInfinitePayTestLinkError(err));
+            } finally {
+              inFlight = false;
+              testLinkBtn.disabled = false;
+              testLinkBtn.textContent = 'Gerar link de teste R$ 1,00';
+            }
+          };
+
+          testLinkBtn.addEventListener('click', () => {
+            if (inFlight) {
+              return;
+            }
+            openVaultModal({
+              title: 'Gerar link de teste R$ 1,00?',
+              bodyText: 'Esta ação gera um link real de R$ 1,00 na InfinitePay para validação do proprietário. Nenhum envio automático será feito a clientes e os gates gerais permanecem desligados.',
+              destructive: true,
+              actions: [
+                { label: 'Cancelar', className: 'btn', onClick: closeVaultModal },
+                {
+                  label: 'Confirmar link R$ 1,00',
+                  className: 'btn btn-primary',
+                  onClick: async () => {
+                    closeVaultModal();
+                    await executeTestLink();
+                  }
+                }
+              ]
+            });
+          });
+
+          card.appendChild(testLinkBtn);
+          card.appendChild(resultBox);
+        }
+
         return card;
       };
 
@@ -3934,6 +4054,30 @@
     };
   }
 
+  function isValidHttpsUrl(rawUrl) {
+    const text = String(rawUrl || '').trim();
+    if (!text) {
+      return false;
+    }
+    try {
+      const parsed = new URL(text);
+      return parsed.protocol === 'https:';
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function formatInfinitePayTestLinkError(err) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    if (status === 429) {
+      return 'Aguarde o intervalo de segurança antes de gerar outro link de teste R$ 1,00 (HTTP 429).';
+    }
+    if (status === 403) {
+      return 'Endpoint de link de teste R$ 1,00 está desativado no servidor ou requer permissão de proprietário (HTTP 403).';
+    }
+    return formatFriendlyErrorPtBr(err);
+  }
+
   return {
     SHADOW_MODE_GATES,
     isOutboundSendAllowed,
@@ -3948,6 +4092,8 @@
     maskVaultStatus,
     redactVaultSecrets,
     buildVaultWritePayload,
+    isValidHttpsUrl,
+    formatInfinitePayTestLinkError,
     JOB_STATES,
     JOB_STATE_LABELS,
     NEXT_LINEAR_STATE,
