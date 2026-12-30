@@ -50,6 +50,12 @@ jobs:
         run: node scripts/test-vault.mjs
       - name: Run deploy toolkit allowlist parity tests
         run: node scripts/test-deploy-toolkit.mjs
+      - name: Run anti-tracker guard and simulated fixture tests
+        run: node scripts/test-anti-tracker.mjs
+      - name: Run default-OFF compliance flags and draft isolation tests
+        run: node scripts/test-compliance-flags.mjs
+      - name: Run public artifact leak guard and simulated leak fixtures
+        run: node scripts/test-public-leak-guard.mjs
 
   rust-backend:
     runs-on: ubuntu-latest

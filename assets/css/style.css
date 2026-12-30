@@ -253,4 +253,8 @@ h3{font-size:1.22rem;line-height:1.2}
 }
 #portfolio{padding-bottom:var(--sp6)}
 #pacotes{padding-top:var(--sp6)}
+.skeleton-placeholder[hidden]{display:none!important}
+.skeleton-placeholder{margin-block:var(--sp5);padding:var(--sp4) var(--sp5);border:1px dashed var(--line);background:var(--surface);color:var(--ink);font-size:.92rem;line-height:1.45}
+.skeleton-placeholder p{margin:0}
+.site-footer .skeleton-placeholder{background:var(--dark-surface);border-color:var(--line);color:#F7F4EF}
 
