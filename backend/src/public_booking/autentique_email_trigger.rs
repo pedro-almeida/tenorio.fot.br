@@ -94,6 +94,50 @@ pub fn evaluate_email_trigger(input: EmailTriggerInput<'_>) -> EmailTriggerDecis
     }
 }
 
+pub const AUTENTIQUE_EMAIL_SENDER: &str = "nao-responder@autentique.com.br";
+pub const AUTENTIQUE_DOCUMENT_LINK_PREFIX: &str = "https://painel.autentique.com.br/documentos/";
+const AUTENTIQUE_DOCUMENT_ID_LEN: usize = 48;
+
+/// Extracts a document ID from an untrusted Autentique notification email link.
+///
+/// Extracting an ID never changes state and does not replace the `Signed` check
+/// against the Autentique API enforced by [`evaluate_email_trigger`].
+///
+/// Precedence (fail-closed):
+/// 1. `gate_enabled == false` -> `None` (even when sender, subject, and link are valid).
+/// 2. `sender` must match [`AUTENTIQUE_EMAIL_SENDER`] byte-for-byte
+///    (no trim, no case-folding, no display name).
+/// 3. `subject_matches == false` -> `None` (subject matching is caller-supplied boolean).
+/// 4. `candidate_link` must be strictly
+///    `https://painel.autentique.com.br/documentos/<48 lowercase ASCII hex>` and nothing else.
+pub fn extract_document_id_from_email_link<'a>(
+    gate_enabled: bool,
+    sender: &str,
+    subject_matches: bool,
+    candidate_link: &'a str,
+) -> Option<&'a str> {
+    if !gate_enabled {
+        return None;
+    }
+    if sender.as_bytes() != AUTENTIQUE_EMAIL_SENDER.as_bytes() {
+        return None;
+    }
+    if !subject_matches {
+        return None;
+    }
+    let id = candidate_link.strip_prefix(AUTENTIQUE_DOCUMENT_LINK_PREFIX)?;
+    if id.len() != AUTENTIQUE_DOCUMENT_ID_LEN {
+        return None;
+    }
+    if !id
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return None;
+    }
+    Some(id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,5 +279,178 @@ mod tests {
             EmailTriggerDecision::NoChange(NoChangeReason::ApiAuthError)
         );
         assert!(!decision.allows_state_change());
+    }
+
+    const SYNTHETIC_HEX_48: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn valid_link() -> String {
+        format!("{AUTENTIQUE_DOCUMENT_LINK_PREFIX}{SYNTHETIC_HEX_48}")
+    }
+
+    #[test]
+    fn extractor_case1_valid_complete_returns_synthetic_id() {
+        let link = valid_link();
+        assert_eq!(
+            extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+            Some(SYNTHETIC_HEX_48)
+        );
+    }
+
+    #[test]
+    fn extractor_case2_gate_false_returns_none_even_when_valid() {
+        let link = valid_link();
+        assert_eq!(
+            extract_document_id_from_email_link(false, AUTENTIQUE_EMAIL_SENDER, true, &link),
+            None
+        );
+    }
+
+    #[test]
+    fn extractor_case3_non_exact_or_lookalike_sender_returns_none() {
+        let link = valid_link();
+        let bad_senders = [
+            "Nao-Responder@autentique.com.br",
+            " nao-responder@autentique.com.br",
+            "nao-responder@autentique.com.br ",
+            "Autentique <nao-responder@autentique.com.br>",
+            "nao-responder@autentique.com.br.evil.example",
+            "nao-responder@sub.autentique.com.br",
+            "nao-responder@autentlque.com.br",
+            "noreply@autentique.com.br",
+            "",
+        ];
+        for sender in bad_senders {
+            assert_eq!(
+                extract_document_id_from_email_link(true, sender, true, &link),
+                None,
+                "sender {sender:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn extractor_case4_subject_matches_false_returns_none() {
+        let link = valid_link();
+        assert_eq!(
+            extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, false, &link),
+            None
+        );
+    }
+
+    #[test]
+    fn extractor_case5_host_lookalike_returns_none() {
+        let bad_hosts = [
+            format!("https://sub.painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("https://evil-painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("https://painel.autentique.com.br.evil.example/documentos/{SYNTHETIC_HEX_48}"),
+            format!("https://painel-autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("https://api.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+        ];
+        for link in bad_hosts {
+            assert_eq!(
+                extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+                None,
+                "lookalike host {link:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn extractor_case6_http_and_other_schemes_return_none() {
+        let bad_schemes = [
+            format!("http://painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("HTTPS://painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("ftp://painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+        ];
+        for link in bad_schemes {
+            assert_eq!(
+                extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+                None,
+                "scheme {link:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn extractor_case7_query_string_returns_none() {
+        let link = format!("{}?utm=1", valid_link());
+        assert_eq!(
+            extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+            None
+        );
+    }
+
+    #[test]
+    fn extractor_case8_fragment_returns_none() {
+        let link = format!("{}#assinar", valid_link());
+        assert_eq!(
+            extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+            None
+        );
+    }
+
+    #[test]
+    fn extractor_case9_extra_slash_trailing_slash_or_segment_returns_none() {
+        let bad_paths = [
+            format!("https://painel.autentique.com.br//documentos/{SYNTHETIC_HEX_48}"),
+            format!("https://painel.autentique.com.br/documentos//{SYNTHETIC_HEX_48}"),
+            format!("{}/", valid_link()),
+            format!("{}/assinado.pdf", valid_link()),
+        ];
+        for link in bad_paths {
+            assert_eq!(
+                extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+                None,
+                "path {link:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn extractor_case10_wrong_length_or_uppercase_hex_returns_none() {
+        let id_47 = &SYNTHETIC_HEX_48[..47];
+        let id_49 = format!("{SYNTHETIC_HEX_48}0");
+        let id_upper = SYNTHETIC_HEX_48.to_ascii_uppercase();
+        let id_non_hex = format!("{}g", &SYNTHETIC_HEX_48[..47]);
+        for bad_id in [
+            id_47,
+            id_49.as_str(),
+            id_upper.as_str(),
+            id_non_hex.as_str(),
+        ] {
+            let link = format!("{AUTENTIQUE_DOCUMENT_LINK_PREFIX}{bad_id}");
+            assert_eq!(
+                extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+                None,
+                "id {bad_id:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn extractor_case11_ambiguous_links_return_none() {
+        let base = valid_link();
+        let ambiguous = [
+            format!("https://user@painel.autentique.com.br/documentos/{SYNTHETIC_HEX_48}"),
+            format!("https://painel.autentique.com.br:443/documentos/{SYNTHETIC_HEX_48}"),
+            format!(
+                "https://painel.autentique.com.br/documentos/%30{}",
+                &SYNTHETIC_HEX_48[1..]
+            ),
+            format!("https://painel.autentique.com.br\\documentos\\{SYNTHETIC_HEX_48}"),
+            format!(" {base}"),
+            format!("{base} "),
+            format!("{base}\n"),
+            format!("{base} {base}"),
+            format!("{base}{SYNTHETIC_HEX_48}"),
+        ];
+        for link in ambiguous {
+            assert_eq!(
+                extract_document_id_from_email_link(true, AUTENTIQUE_EMAIL_SENDER, true, &link),
+                None,
+                "ambiguous link {link:?} must be rejected"
+            );
+        }
     }
 }
