@@ -18,13 +18,8 @@ use crate::public_booking::providers::{
     ParsedSignatureWebhook, ProviderError, SignatureProvider, SignerRole,
 };
 
-// TODO(verify-doc): Confirm exact Autentique v2 webhook HMAC HTTP header name
-// (`x-autentique-signature` vs `x-hub-signature-256`) and whether live deliveries prefix `sha256=`.
-pub const AUTENTIQUE_SIGNATURE_HEADERS: &[&str] = &[
-    "x-autentique-signature",
-    "x-hub-signature-256",
-    "x-webhook-signature",
-];
+// Autentique v2 webhook HMAC-SHA256 header: raw hex digest, no `sha256=` prefix.
+pub const AUTENTIQUE_SIGNATURE_HEADERS: &[&str] = &["x-autentique-signature"];
 
 pub struct AutentiqueAdapter {
     enabled: bool,
@@ -230,7 +225,13 @@ impl SignatureProvider for AutentiqueAdapter {
         let secret = self.webhook_secret.as_deref().ok_or_else(|| {
             ProviderError::Misconfigured("AUTENTIQUE_WEBHOOK_SECRET is not configured".to_string())
         })?;
-        if verify_hmac_sha256_constant_time(secret.as_bytes(), raw_body, signature_header) {
+        let Some(trimmed) = signature_header
+            .map(str::trim)
+            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        else {
+            return Err(ProviderError::InvalidSignature);
+        };
+        if verify_hmac_sha256_constant_time(secret.as_bytes(), raw_body, Some(trimmed)) {
             Ok(())
         } else {
             Err(ProviderError::InvalidSignature)
@@ -312,4 +313,120 @@ pub fn parse_autentique_webhook_json(
         event_kind: raw_event,
         target_status,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::public_booking::providers::hmac_sha256;
+    use axum::http::{HeaderMap, HeaderName, HeaderValue};
+
+    const DUMMY_SECRET: &str = "dummy-autentique-webhook-secret-for-unit-tests";
+    const SAMPLE_BODY: &[u8] = br#"{"event":{"id":"evt_1","type":"document.finished","data":{"id":"doc_1"}}}"#;
+
+    fn test_adapter(enabled: bool) -> AutentiqueAdapter {
+        let mut cfg = PublicBookingConfig::default();
+        cfg.autentique_enabled = enabled;
+        cfg.autentique_webhook_secret = Some(DUMMY_SECRET.to_string());
+        AutentiqueAdapter::from_config(&cfg).expect("build test AutentiqueAdapter")
+    }
+
+    fn valid_raw_hex(body: &[u8]) -> String {
+        hex::encode(hmac_sha256(DUMMY_SECRET.as_bytes(), body))
+    }
+
+    fn extract_signature(headers: &HeaderMap) -> Option<&str> {
+        AUTENTIQUE_SIGNATURE_HEADERS.iter().find_map(|name| {
+            headers
+                .get(*name)
+                .and_then(|val| val.to_str().ok())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+    }
+
+    fn headers_with(name: &'static str, value: &str) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        map.insert(
+            HeaderName::from_static(name),
+            HeaderValue::from_str(value).expect("valid header value"),
+        );
+        map
+    }
+
+    #[test]
+    fn case1_accepts_x_autentique_signature_with_valid_raw_hex() {
+        let adapter = test_adapter(true);
+        let sig = valid_raw_hex(SAMPLE_BODY);
+        let headers = headers_with("x-autentique-signature", &sig);
+        let extracted = extract_signature(&headers);
+        assert_eq!(extracted, Some(sig.as_str()));
+        assert!(adapter
+            .verify_webhook_signature(SAMPLE_BODY, extracted)
+            .is_ok());
+    }
+
+    #[test]
+    fn case2_rejects_sha256_prefixed_valid_hex() {
+        let adapter = test_adapter(true);
+        let raw = valid_raw_hex(SAMPLE_BODY);
+        for prefixed in [format!("sha256={raw}"), format!("SHA256={raw}")] {
+            let headers = headers_with("x-autentique-signature", &prefixed);
+            let res = adapter.verify_webhook_signature(SAMPLE_BODY, extract_signature(&headers));
+            assert!(matches!(res, Err(ProviderError::InvalidSignature)));
+        }
+    }
+
+    #[test]
+    fn case3_rejects_alias_headers_even_with_valid_hex() {
+        let adapter = test_adapter(true);
+        let raw = valid_raw_hex(SAMPLE_BODY);
+        for alias in ["x-hub-signature-256", "x-webhook-signature"] {
+            let headers = headers_with(alias, &raw);
+            let extracted = extract_signature(&headers);
+            assert!(extracted.is_none(), "alias {alias} must not be extracted");
+            let res = adapter.verify_webhook_signature(SAMPLE_BODY, extracted);
+            assert!(matches!(res, Err(ProviderError::InvalidSignature)));
+        }
+    }
+
+    #[test]
+    fn case4_rejects_missing_signature_header() {
+        let adapter = test_adapter(true);
+        let headers = HeaderMap::new();
+        let res = adapter.verify_webhook_signature(SAMPLE_BODY, extract_signature(&headers));
+        assert!(matches!(res, Err(ProviderError::InvalidSignature)));
+    }
+
+    #[test]
+    fn case5_rejects_invalid_or_malformed_signature() {
+        let adapter = test_adapter(true);
+        let wrong_hex = "0".repeat(64);
+        let bad_values = [
+            wrong_hex.as_str(),
+            "not-hex-at-all",
+            "abcd1234",
+            "",
+            "   ",
+            "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        ];
+        for bad in bad_values {
+            let headers = headers_with("x-autentique-signature", bad);
+            let res = adapter.verify_webhook_signature(SAMPLE_BODY, extract_signature(&headers));
+            assert!(
+                matches!(res, Err(ProviderError::InvalidSignature)),
+                "expected InvalidSignature for {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn case6_gate_false_stays_disabled_even_with_valid_signature() {
+        let adapter = test_adapter(false);
+        let sig = valid_raw_hex(SAMPLE_BODY);
+        let headers = headers_with("x-autentique-signature", &sig);
+        let res = adapter.verify_webhook_signature(SAMPLE_BODY, extract_signature(&headers));
+        assert!(matches!(res, Err(ProviderError::Disabled(_))));
+        assert!(!PublicBookingConfig::default().autentique_enabled);
+    }
 }
