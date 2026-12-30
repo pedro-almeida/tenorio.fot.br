@@ -20,7 +20,15 @@
     catalogApiUrl: 'https://www.espectroipe.com.br/projeto',
     catalogTimeoutMs: 2500,
     bookingApiUrl: '',
-    bookingTimeoutMs: 4000
+    bookingTimeoutMs: 4000,
+    ageGuardianSkeletonEnabled: false,
+    publicIdentificationSkeletonEnabled: false,
+    publicIdentificationParams: {
+      legalName: '',
+      taxId: '',
+      address: '',
+      email: ''
+    }
   };
   if (typeof window !== 'undefined') {
     window.TENORIO_SITE_CONFIG = SITE_CONFIG;
@@ -573,10 +581,53 @@
     });
   }
 
+  function resolveComplianceFlags(config, loc) {
+    var activeConfig = config || SITE_CONFIG;
+    var hostname = loc && typeof loc.hostname === 'string' ? loc.hostname : '';
+    var search = loc && typeof loc.search === 'string' ? loc.search : '';
+    var isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    var ageGuardianEnabled = Boolean(activeConfig.ageGuardianSkeletonEnabled);
+    if (!ageGuardianEnabled && isLocalHost && /(?:^\?|&)local_flag_age_guardian=1(?:&|$)/.test(search)) {
+      ageGuardianEnabled = true;
+    }
+    return {
+      ageGuardianSkeletonEnabled: ageGuardianEnabled,
+      publicIdentificationSkeletonEnabled: Boolean(activeConfig.publicIdentificationSkeletonEnabled)
+    };
+  }
+
+  function hydrateComplianceSkeletons(config, doc, loc) {
+    if (!doc || typeof doc.getElementById !== 'function') return;
+    var activeConfig = config || SITE_CONFIG;
+    var activeLoc = loc || (typeof window !== 'undefined' ? window.location : null);
+    var flags = resolveComplianceFlags(activeConfig, activeLoc);
+    if (typeof window !== 'undefined') {
+      window.TENORIO_COMPLIANCE_FLAGS = flags;
+    }
+    var ageEl = doc.getElementById('skeleton-age-guardian');
+    if (ageEl) ageEl.hidden = !flags.ageGuardianSkeletonEnabled;
+    var idEl = doc.getElementById('skeleton-public-id');
+    if (idEl) {
+      idEl.hidden = !flags.publicIdentificationSkeletonEnabled;
+      if (flags.publicIdentificationSkeletonEnabled) {
+        var params = activeConfig.publicIdentificationParams || {};
+        var legalName = String(params.legalName || '').trim() || '[PENDENTE]';
+        var taxId = String(params.taxId || '').trim() || '[PENDENTE]';
+        var address = String(params.address || '').trim() || '[PENDENTE]';
+        var email = String(params.email || '').trim() || '[PENDENTE]';
+        var p = idEl.querySelector('p');
+        if (p) {
+          p.textContent = '[PLACEHOLDER INTERNO — FLAG OFF EM PRODUÇÃO] Identificação pública: razão social ' + legalName + ' · documento ' + taxId + ' · endereço ' + address + ' · e-mail ' + email + '.';
+        }
+      }
+    }
+  }
+
   if (typeof document !== 'undefined') {
     document.addEventListener('DOMContentLoaded', function () {
       hydratePublicLinks(); initPortfolio(); initAiModal(); initFormPreselection(); initQuoteForm();
       attachImageFallbacks(document);
+      hydrateComplianceSkeletons(SITE_CONFIG, document, typeof window !== 'undefined' ? window.location : null);
       loadPublicCatalog(SITE_CONFIG, document);
     });
   }
@@ -586,7 +637,9 @@
       validatePublicCatalogPayload: validatePublicCatalogPayload,
       applyCatalogToDom: applyCatalogToDom, loadPublicCatalog: loadPublicCatalog,
       catalogEndpoint: catalogEndpoint, buildWhatsAppUrl: buildWhatsAppUrl, buildQuoteMessage: buildQuoteMessage,
-      attachImageFallbacks: attachImageFallbacks
+      attachImageFallbacks: attachImageFallbacks,
+      resolveComplianceFlags: resolveComplianceFlags,
+      hydrateComplianceSkeletons: hydrateComplianceSkeletons
     };
   }
 })();

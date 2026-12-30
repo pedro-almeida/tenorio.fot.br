@@ -19,7 +19,8 @@
 | --- | ---: | --- |
 | `Já existe` | 14 | Verificado no repositório com arquivo, rota ou comando executável |
 | `Falta` | 4 | Ausência verificada no repositório; requer implementação ou documentação |
-| `Não se aplica` | 6 | Verificado que o recurso/fluxo não existe na arquitetura atual |
+| `LACUNA` | 1 | Lacuna explícita sem política definida (item 14); aguarda decisão de Pedro sem inventar regra |
+| `Não se aplica` | 5 | Verificado que o recurso/fluxo não existe na arquitetura atual |
 | `Aguardando aprovação` | 11 | Depende de aprovação de Pedro (dados/regras) e/ou revisão jurídica |
 | **Total** | **35** | **100% dos itens auditados** |
 
@@ -49,7 +50,7 @@
 | # | Item | Status | Evidência no repositório | Próximo passo / Bloqueio |
 | --- | --- | --- | --- | --- |
 | 13 | Política de reembolso com direito de arrependimento de 7 dias (quando houver venda/cobrança) | `Aguardando aprovação` | O site não realiza cobrança online (`index.html`), mas divulga pacotes pagos. Rascunho `termos.html` (seção 4) contém `[PENDENTE: POLÍTICA DE REEMBOLSO APROVADA]`. | Pedro definir regra de cancelamento/sinal/reembolso (7 dias CDC) e advogado(a) revisar. |
-| 14 | Cancelamento fácil e sem fricção (quando houver assinatura/serviço recorrente) | `Não se aplica` | `index.html:260-300` oferece apenas pacotes pontuais (`Essencial`, `Completo`, `Premium`); não há assinatura ou cobrança recorrente no front-end nem em `backend/`. | Reavaliar apenas se houver plano recorrente futuro. |
+| 14 | Cancelamento fácil de ensaio e sem fricção (e eventual serviço recorrente) | `LACUNA` | **LACUNA explícita:** `index.html:260-300` oferece apenas pacotes pontuais (`Essencial`, `Completo`, `Premium`), sem assinatura recorrente, mas não há política nem fluxo formal de cancelamento/remarcação fácil de ensaio definido no repositório. Nenhuma política foi inventada. | Pedro definir regra de cancelamento/remarcação de ensaio e submeter à revisão jurídica antes de publicar qualquer cláusula. |
 | 15 | Transparência de preços sem taxa escondida | `Já existe` | `index.html` exibe valores exatos no Pix e no cartão para todos os pacotes (`Essencial`, `Completo`, `Premium`) e foto extra, sincronizados com o catálogo público sem vazar tabelas internas. | Manter consistência entre pacotes exibidos, contrato e documentação interna. |
 | 16 | Ausência de cronômetro falso (falsa urgência) | `Já existe` | Inspeção e busca (`rg`) em `index.html`, `galeria.html`, `painel.html`, `404.html` e `assets/js/*.js` confirmam ausência total de contadores regressivos ou urgência artificial. | Preservar regra de honestidade literal. |
 | 17 | Ausência de avaliações ou depoimentos falsos | `Já existe` | Inspeção de `index.html` confirma ausência de depoimentos fabricados, notas em estrelas ou avaliações fictícias. | Se incluir depoimentos reais no futuro, exigir autorização documentada. |
@@ -119,4 +120,54 @@ Levantamento objetivo de todos os recursos externos, fontes, mídias, dependênc
 - **Separação estrita:** `espectroipe.com.br/projeto` permanece somente com rotas públicas `GET`. `painel.html` e `/api/v1/*` (`tenorio-projeto` em `127.0.0.1:8091`) devem ser expostos exclusivamente em `<TAILSCALE_IP>` / `<TAILSCALE_HOST>` via Nginx + Tailscale.
 - **Gate explícito Postpone:** manter `POSTPONE_ENABLED=false` e `POSTPONE_AUTO_PUBLISH=false` em `/etc/tenorio-projeto.env` até confirmação expressa de Pedro de que o plano Postpone suporta API GraphQL.
 - **Sem ação autônoma:** comandos executados manualmente por `obi-two` (`sudo` com senha digitada por Pedro). Sem alterações de DNS, sem merge automático, sem ativação de travas de agendamento público.
+
+---
+
+## Reconciliação Interna — Issue `#124` (Somente Leitura / Zero Dados Reais Novos)
+
+> **Escopo:** esta seção consolida a reconciliação dos itens **10, 14, 23, 29, 30 e 35**, o rascunho isolado de arrependimento (`NÃO PUBLICAR`) e o plano de rollback simples. **Não publica** aviso de desenvolvimento, termos jurídicos de produção, política de privacidade nem gerador de contratos.
+
+### 1. Reconciliação do Item 35 (Pacote Pré-Jurídico)
+
+- Contagem reconciliada: `14` (`Já existe`) + `4` (`Falta`) + `1` (`LACUNA` — item 14) + `5` (`Não se aplica`) + `11` (`Aguardando aprovação`) = **35 itens**.
+- Rascunho isolado de arrependimento/cancelamento: [`docs/rascunho-interno/arrependimento-nao-publicar.md`](rascunho-interno/arrependimento-nao-publicar.md) — marcado **NÃO PUBLICAR**, fora do build público e sem links em páginas públicas ou `sitemap.xml`.
+- Guard automatizado anti-tracker: [`scripts/test-anti-tracker.mjs`](../scripts/test-anti-tracker.mjs) (sem adicionar pixel, analytics, cookie de anúncio ou banner em produção).
+- Esqueletos com feature flags sempre `false` por padrão e em produção: `#skeleton-age-guardian` e `#skeleton-public-id` em `index.html`, controlados por `SITE_CONFIG` em `assets/js/main.js` e verificados por [`scripts/test-compliance-flags.mjs`](../scripts/test-compliance-flags.mjs).
+
+### 2. Item 14 — Cancelamento Fácil de Ensaio (`LACUNA`)
+
+- **Status:** `LACUNA` explícita.
+- **Motivo:** não há política aprovada de cancelamento/remarcação fácil de ensaio fotográfico no repositório. Nenhuma regra comercial foi inventada neste PR.
+
+### 3. Item 23 — Inventário de Logs de Acesso (Somente Leitura / Read-Only)
+
+> **Apenas inventário:** nenhuma configuração de coleta, rotação ou retenção de logs foi alterada.
+
+| Camada / Componente | O que existe hoje no repositório | Coleta / Retenção alterada? |
+| --- | --- | --- |
+| Front-end estático (`index.html`, `galeria.html`, `404.html`, etc.) | Zero analytics, zero pixels, zero cookies de rastreamento, zero envio de logs de visitante (`scripts/test-anti-tracker.mjs`). | Não (read-only) |
+| Hospedagem estática (`CNAME`: `tenorio.fot.br`) | GitHub Pages (logs de acesso do provedor não configuráveis pelo repositório). | Não (read-only) |
+| Proxy Cloudflare (`cloudflare/admin-proxy-worker.js`) | Define `Cache-Control: no-store` e `X-Robots-Tag: noindex`; não persiste payload ou PII em banco. | Não (read-only) |
+| Backend Rust (`backend/src/`) | Cookies de sessão `HttpOnly; SameSite=Lax; Secure`, tokens SHA-256, cabeçalhos `nosniff`/`no-referrer`/`DENY` e redaction de PII em logs. | Não (read-only) |
+| Política formal de retenção (Marco Civil) | `[PENDENTE: DEFINIR PRAZOS E ARQUITETURA COM INFRA E ADVOGADO(A)]`. | Não (read-only) |
+
+### 4. Itens 10, 29 e 30 — Checklist Interno de Operadores e Licenças (Sem Dados Reais Novos)
+
+- **Item 10 (Operadores / DPAs — `Falta`):**
+  - `[PENDENTE]` GitHub Pages — verificar termos/DPA aplicáveis à hospedagem estática.
+  - `[PENDENTE]` Cloudflare (se utilizado como proxy) — verificar DPA e configuração de retenção.
+  - `[PENDENTE]` WhatsApp / Meta (quando houver atendimento externo) — verificar termos aplicáveis.
+  - `[PENDENTE]` Provedores externos desativados por padrão (`Autentique`, `InfinitePay`, `Google Calendar`, `OpenAI-compatible`) — exigem DPA antes de qualquer ativação.
+- **Item 29 (Licença de Fontes — `Falta`):**
+  - Fontes locais em `assets/fonts/`: `ChakraPetch-Regular.ttf` e `ChakraPetch-Bold.ttf` (servidas via `@font-face`, zero CDN externo).
+  - `[PENDENTE]` Adicionar arquivo oficial `OFL.txt` (SIL Open Font License 1.1) em `assets/fonts/`.
+- **Item 30 (Licenças de Código Aberto e Dependências — `Falta`):**
+  - Front-end estático: zero dependências npm/CDN (`package.json` ausente).
+  - Backend Rust (`backend/Cargo.toml` / `backend/Cargo.lock`): `[PENDENTE]` executar `cargo-audit`, `cargo-deny` e `cargo-license` quando disponíveis em ambiente com acesso aos advisories.
+
+### 5. Rollback Simples
+
+- **Opção 1 (instantânea, sem código):** manter `ageGuardianSkeletonEnabled: false` e `publicIdentificationSkeletonEnabled: false` em `SITE_CONFIG` (`assets/js/main.js`) e não passar `?local_flag_age_guardian=1` em ambiente local.
+- **Opção 2 (reverter PR):** executar `git revert <commit-do-pr>` em branch derivada de `main` e abrir PR de reversão. Como o rascunho `docs/rascunho-interno/arrependimento-nao-publicar.md` é isolado e nenhum dado ou coleta de log foi alterado, o rollback não afeta dados nem produção.
+
 
