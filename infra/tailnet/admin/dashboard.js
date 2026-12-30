@@ -179,6 +179,21 @@
     return parsed.toISOString();
   }
 
+  function buildDefaultFutureDateTimes(nowMs) {
+    const refMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+    const hourMs = 60 * 60 * 1000;
+    const startMs = Math.ceil(refMs / hourMs) * hourMs + hourMs;
+    const endMs = startMs + 2 * hourMs;
+    const toLocalInputValue = (ms) => new Date(ms).toISOString().slice(0, 16);
+    const start = toLocalInputValue(startMs);
+    const end = toLocalInputValue(endMs);
+    return {
+      scheduledAt: start,
+      startAt: start,
+      endAt: end
+    };
+  }
+
   function buildCreateJobPayload(fields, nowMs) {
     const src = fields && typeof fields === 'object' ? fields : {};
     const jobCode = String(src.job_code || '').trim();
@@ -1245,16 +1260,14 @@
     let refreshVaultHook = null;
     let refreshWhatsappHook = null;
     let syncVaultButtonsHook = null;
+    let syncActionButtonsHook = null;
 
     const SENSITIVE_BUTTON_IDS = [
       'btn-vault-test-readonly',
-      'btn-create-job',
-      'btn-create-reservation',
       'btn-create-account',
       'btn-create-category',
       'btn-create-transaction',
-      'btn-save-whatsapp-draft',
-      'btn-social-draft-add'
+      'btn-save-whatsapp-draft'
     ];
     for (const id of SENSITIVE_BUTTON_IDS) {
       const btn = doc.getElementById(id);
@@ -1272,6 +1285,7 @@
       sensitiveButtons.forEach((btn) => {
         if (btn) btn.disabled = disabled;
       });
+      if (syncActionButtonsHook) syncActionButtonsHook();
       if (syncVaultButtonsHook) syncVaultButtonsHook();
     }
 
@@ -1455,15 +1469,78 @@
     if (financeTxDate && !financeTxDate.value) {
       financeTxDate.value = activeDate;
     }
+    const defaultFuture = buildDefaultFutureDateTimes();
     if (jobCreateScheduledAt && !jobCreateScheduledAt.value) {
-      jobCreateScheduledAt.value = `${activeDate}T10:00`;
+      jobCreateScheduledAt.value = defaultFuture.scheduledAt;
     }
     if (bookingCreateStartAt && !bookingCreateStartAt.value) {
-      bookingCreateStartAt.value = `${activeDate}T10:00`;
+      bookingCreateStartAt.value = defaultFuture.startAt;
     }
     if (bookingCreateEndAt && !bookingCreateEndAt.value) {
-      bookingCreateEndAt.value = `${activeDate}T12:00`;
+      bookingCreateEndAt.value = defaultFuture.endAt;
     }
+
+    const galShadowInputForSync = doc.getElementById('gallery-shadow-id-input');
+    const btnLoadGalleryShadowForSync = doc.getElementById('btn-load-gallery-shadow');
+    const socialDraftTextForSync = doc.getElementById('social-draft-text');
+    const btnSocialDraftAddForSync = doc.getElementById('btn-social-draft-add');
+    const socialApproveForSync = [
+      doc.getElementById('social-approve-image'),
+      doc.getElementById('social-approve-text'),
+      doc.getElementById('social-approve-account'),
+      doc.getElementById('social-approve-schedule')
+    ];
+
+    function syncActionButtonsState() {
+      const authed = Boolean(sessionState.authenticated);
+      if (btnLoadGalleryShadowForSync) {
+        const hasGalId = Boolean(galShadowInputForSync && String(galShadowInputForSync.value || '').trim());
+        btnLoadGalleryShadowForSync.disabled = !authed || !hasGalId;
+      }
+      if (btnCreateJob) {
+        const check = buildCreateJobPayload({
+          job_code: jobCreateCode ? jobCreateCode.value : '',
+          title: jobCreateTitle ? jobCreateTitle.value : '',
+          scheduled_at: jobCreateScheduledAt ? jobCreateScheduledAt.value : ''
+        });
+        btnCreateJob.disabled = !authed || Boolean(check.error);
+      }
+      if (btnCreateReservation) {
+        const check = buildCreateReservationPayload({
+          resource_id: bookingCreateResourceId ? bookingCreateResourceId.value : '',
+          holder_id: bookingCreateHolderId ? bookingCreateHolderId.value : '',
+          title: bookingCreateTitle ? bookingCreateTitle.value : '',
+          start_at: bookingCreateStartAt ? bookingCreateStartAt.value : '',
+          end_at: bookingCreateEndAt ? bookingCreateEndAt.value : ''
+        });
+        btnCreateReservation.disabled = !authed || Boolean(check.error);
+      }
+      if (btnSocialDraftAddForSync) {
+        const hasCaption = Boolean(socialDraftTextForSync && String(socialDraftTextForSync.value || '').trim());
+        const allApproved = socialApproveForSync.every((el) => Boolean(el && el.checked));
+        btnSocialDraftAddForSync.disabled = !authed || !hasCaption || !allApproved;
+      }
+    }
+    syncActionButtonsHook = syncActionButtonsState;
+    for (const el of [
+      galShadowInputForSync,
+      jobCreateCode,
+      jobCreateTitle,
+      jobCreateScheduledAt,
+      bookingCreateResourceId,
+      bookingCreateHolderId,
+      bookingCreateTitle,
+      bookingCreateStartAt,
+      bookingCreateEndAt,
+      socialDraftTextForSync,
+      ...socialApproveForSync
+    ]) {
+      if (el) {
+        el.addEventListener('input', syncActionButtonsState);
+        el.addEventListener('change', syncActionButtonsState);
+      }
+    }
+    syncActionButtonsState();
 
     function getClient() {
       return createDashboardApiClient(getSameOriginBaseUrl());
@@ -1493,6 +1570,7 @@
         }
         bookingCreateResourceId.appendChild(opt);
       }
+      syncActionButtonsState();
     }
 
     function syncReservationSelect() {
@@ -2392,7 +2470,7 @@
           store.setJobCreateError(formatJobActionError(err));
           renderJobs();
         } finally {
-          if (btnCreateJob) btnCreateJob.disabled = false;
+          syncActionButtonsState();
         }
       });
     }
@@ -2425,7 +2503,7 @@
           store.setBookingActionError(formatBookingActionError(err, 'create'));
           renderBooking();
         } finally {
-          if (btnCreateReservation) btnCreateReservation.disabled = false;
+          syncActionButtonsState();
         }
       });
     }
@@ -2677,6 +2755,7 @@
               const nextEl = approveEls[POSTPONE_APPROVAL_ORDER[j]];
               if (nextEl) nextEl.checked = false;
             }
+            syncActionButtonsState();
             return;
           }
           const check = validateSocialDraftStepOrder(readApprovals());
@@ -2686,6 +2765,7 @@
           } else if (errorBox) {
             errorBox.hidden = true;
           }
+          syncActionButtonsState();
         });
       });
 
@@ -2729,6 +2809,7 @@
         for (const step of POSTPONE_APPROVAL_ORDER) {
           if (approveEls[step]) approveEls[step].checked = false;
         }
+        syncActionButtonsState();
         showSocialStatus('Rascunho adicionado à fila manual assistida (sem envio automático).');
       });
     }
@@ -3050,7 +3131,7 @@
       // DEPOIS — Demais integrações
       { group: 'depois', integration: 'infinitepay', integrationTitle: 'InfinitePay', fieldName: 'handle', label: 'InfinitePay Handle', whereToGet: 'InfinitePay → App ou painel web → Seu identificador público (handle/InfiniteTag).' },
       { group: 'depois', integration: 'infinitepay', integrationTitle: 'InfinitePay', fieldName: 'api_key', label: 'Chave da API InfinitePay', whereToGet: 'InfinitePay → Conta Web ou App → Configurações do Checkout → ligar "Habilitar checkout integrado" → criar API Key na mesma conta CNPJ do handle pedroluisalmeida. A chave começa com inchk_, aparece uma vez só — cole direto aqui e nunca mande pelo chat. Somente escrita (nunca exibida após salvar).' },
-      { group: 'depois', integration: 'autentique', integrationTitle: 'Autentique', fieldName: 'api_token', label: 'Autentique Token', whereToGet: 'Autentique → Configurações → API → Gerar token de acesso.' },
+      { group: 'depois', integration: 'autentique', integrationTitle: 'Autentique', fieldName: 'api_token', label: 'Autentique Token', whereToGet: 'Autentique → Configurações → API → Gerar token de acesso. Checklist documental do webhook: campos reais Nome, URL (POST /api/booking/webhooks/autentique), formato JSON, escopo Documento e evento document.finished (sem campo "inativo"). Autenticação Pro desativada e sem segredo por enquanto. No backend, a rota POST /api/booking/webhooks/autentique mantém TODO de header HMAC e gate AUTENTIQUE_ENABLED=false (zero alteração de backend).' },
       { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'client_id', label: 'Calendar ID', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → OAuth 2.0 Client ID.' },
       { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'client_secret', label: 'Calendar Segredo', whereToGet: 'Google Cloud Console → APIs e serviços → Credenciais → Chave secreta do cliente OAuth.' },
       { group: 'depois', integration: 'google_calendar', integrationTitle: 'Google Calendar', fieldName: 'refresh_token', label: 'Calendar Refresh', whereToGet: 'OAuth 2.0 Playground ou fluxo de consentimento com escopo Google Calendar (offline).' },
@@ -3202,6 +3283,7 @@
 
       const vaultStatusMeta = doc.getElementById('vault-status-meta');
       const cardControlMap = new Map();
+      let vaultLoaded = false;
 
       const updateVaultCounts = (statusErrorLabel = '') => {
         if (!vaultStatusMeta) return;
@@ -3210,6 +3292,14 @@
         cardControlMap.forEach((ctrl) => {
           if (ctrl.state === 'CONFIGURED') configuredCount += 1;
         });
+        if (!vaultLoaded && !statusErrorLabel) {
+          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (carregando status…). A API exibe apenas CONFIGURADO, FALTANDO ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.`;
+          return;
+        }
+        if (!vaultLoaded && statusErrorLabel) {
+          vaultStatusMeta.textContent = `${total} campos fixos somente escrita (status não confirmado · ${statusErrorLabel}). Não foi possível confirmar os campos no cofre.`;
+          return;
+        }
         const configuredText = `${configuredCount}/${total} ${configuredCount === 1 ? 'configurado' : 'configurados'}`;
         if (statusErrorLabel) {
           vaultStatusMeta.textContent = `${total} campos fixos somente escrita (${configuredText} · ${statusErrorLabel}). Os campos já confirmados foram preservados; não foi possível confirmar o restante.`;
@@ -3227,9 +3317,11 @@
       const applyCardState = (ctrl, nextState, badgeText) => {
         ctrl.state = nextState;
         const isConfigured = nextState === 'CONFIGURED';
+        const isLoading = nextState === 'LOADING';
         const isError = nextState === 'ERROR';
         const isUnauth = nextState === 'UNAUTHENTICATED';
         ctrl.badge.textContent = badgeText;
+        ctrl.badge.classList.toggle('is-loading', isLoading);
         ctrl.badge.classList.toggle('is-configured', isConfigured);
         ctrl.badge.classList.toggle('is-missing', nextState === 'MISSING');
         ctrl.badge.classList.toggle('is-error', isError);
@@ -3332,6 +3424,7 @@
               applyCardState(ctrl, 'MISSING', 'FALTANDO');
             }
           });
+          vaultLoaded = true;
           updateVaultCounts();
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
@@ -3404,8 +3497,8 @@
         });
 
         const badge = doc.createElement('span');
-        badge.className = 'vault-status-badge is-missing';
-        badge.textContent = 'FALTANDO';
+        badge.className = 'vault-status-badge is-loading';
+        badge.textContent = 'CARREGANDO';
         badgeMap.set(`${def.integration}:${def.fieldName}`, badge);
 
         metaRow.appendChild(whereBtn);
@@ -3549,7 +3642,7 @@
           cancelEditBtn,
           saveBtn,
           removeBtn,
-          state: 'MISSING',
+          state: 'LOADING',
           editing: false
         };
         cardControlMap.set(`${def.integration}:${def.fieldName}`, ctrl);
@@ -3559,6 +3652,13 @@
         });
 
         editBtn.addEventListener('click', () => {
+          cardControlMap.forEach((other) => {
+            if (other !== ctrl && other.editing) {
+              other.editing = false;
+              if (other.input) other.input.value = '';
+              applyCardState(other, other.state, other.badge.textContent);
+            }
+          });
           ctrl.editing = true;
           applyCardState(ctrl, ctrl.state, ctrl.badge.textContent);
           input.focus();
@@ -3603,8 +3703,10 @@
           copyBtn.type = 'button';
           copyBtn.className = 'btn';
           copyBtn.textContent = 'Copiar link';
+          copyBtn.hidden = true;
+          copyBtn.disabled = true;
           copyBtn.addEventListener('click', async () => {
-            if (!currentTestLinkUrl) {
+            if (!currentTestLinkUrl || !isValidHttpsUrl(currentTestLinkUrl)) {
               return;
             }
             if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -3624,6 +3726,7 @@
           openLink.target = '_blank';
           openLink.rel = 'noopener noreferrer';
           openLink.textContent = 'Abrir link';
+          openLink.hidden = true;
 
           resultActions.appendChild(copyBtn);
           resultActions.appendChild(openLink);
@@ -3647,6 +3750,14 @@
               }
               const res = await client.createInfinitePayTestLink(csrfToken);
               if (!res || !isValidHttpsUrl(res.url)) {
+                currentTestLinkUrl = '';
+                urlCode.textContent = '';
+                urlCode.removeAttribute('title');
+                openLink.removeAttribute('href');
+                copyBtn.hidden = true;
+                copyBtn.disabled = true;
+                openLink.hidden = true;
+                resultBox.hidden = true;
                 showVaultError('Resposta inválida ao gerar link de teste R$ 1,00.');
                 return;
               }
@@ -3654,6 +3765,9 @@
               urlCode.textContent = currentTestLinkUrl;
               urlCode.title = currentTestLinkUrl;
               openLink.href = currentTestLinkUrl;
+              copyBtn.hidden = false;
+              copyBtn.disabled = false;
+              openLink.hidden = false;
               resultBox.hidden = false;
               showVaultSuccess('Link de teste R$ 1,00 gerado. Nenhum envio automático foi feito.');
             } catch (err) {
@@ -4307,6 +4421,7 @@
     filterCategoriesByKind,
     verifyAccountLedgerConservation,
     toUtcIsoTimestamp,
+    buildDefaultFutureDateTimes,
     buildCreateJobPayload,
     buildCreateReservationPayload,
     buildStudyReviewPayload,

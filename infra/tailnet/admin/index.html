@@ -250,7 +250,7 @@
                 <div class="panel-controls v4-inline-search">
                   <label for="gallery-shadow-id-input" class="sr-only">ID da galeria</label>
                   <input id="gallery-shadow-id-input" type="text" placeholder="ID da galeria" autocomplete="off">
-                  <button class="btn" id="btn-load-gallery-shadow" type="button" title="Requer ID da galeria">Consultar (requer ID)</button>
+                  <button class="btn" id="btn-load-gallery-shadow" type="button" title="Requer sessão ativa e ID da galeria" disabled>Consultar (requer ID)</button>
                   <a class="btn" href="https://tenorio.fot.br/galeria.html">Abrir galeria</a>
                 </div>
               </div>
@@ -332,7 +332,7 @@
                 </div>
 
                 <div class="panel-form-actions">
-                  <button class="btn btn-primary" id="btn-create-job" type="submit" title="Requer código, título e data/hora futura">Criar trabalho</button>
+                  <button class="btn btn-primary" id="btn-create-job" type="submit" title="Requer sessão ativa, código, título e data/hora futura" disabled>Criar trabalho</button>
                 </div>
               </form>
 
@@ -413,7 +413,7 @@
                 </div>
 
                 <div class="panel-form-actions">
-                  <button class="btn btn-primary" id="btn-create-reservation" type="submit" title="Requer recurso, identificador, título e horário futuro">Criar reserva</button>
+                  <button class="btn btn-primary" id="btn-create-reservation" type="submit" title="Requer sessão ativa, recurso, identificador, título e horário futuro" disabled>Criar reserva</button>
                 </div>
               </form>
 
@@ -551,7 +551,7 @@
                 </fieldset>
 
                 <div class="panel-form-actions">
-                  <button class="btn btn-primary" id="btn-social-draft-add" type="submit" title="Requer legenda e as 4 aprovações em ordem">Adicionar à fila manual</button>
+                  <button class="btn btn-primary" id="btn-social-draft-add" type="submit" title="Requer sessão ativa, legenda e as 4 aprovações em ordem" disabled>Adicionar à fila manual</button>
                 </div>
               </form>
 
@@ -573,7 +573,7 @@
                   <p class="kicker">Acesso exclusivo do proprietário · Sessão autenticada · AEAD</p>
                   <h2 id="vault-titulo">Cofre de integrações</h2>
                   <p class="panel-meta" id="vault-status-meta">
-                    12 campos fixos somente escrita (0/12 configurados). A API exibe apenas <strong>CONFIGURADO</strong>, <strong>FALTANDO</strong> ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.
+                    12 campos fixos somente escrita (carregando status…). A API exibe apenas <strong>CONFIGURADO</strong>, <strong>FALTANDO</strong> ou erro explícito de consulta. Todos os portões de envio, cobrança e publicação permanecem desligados.
                   </p>
                 </div>
                 <div class="panel-controls">

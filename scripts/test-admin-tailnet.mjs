@@ -364,6 +364,22 @@ const hasCanonicalAdminRoute = documentedHttpsUrls.some((rawUrl) => {
 assert.ok(hasCanonicalAdminRoute, 'Runbook must document canonical friendly route');
 assert.ok(runbook.includes('PENDENTE NITRO'), 'Runbook must mark live logged-in mobile proof as PENDENTE NITRO');
 
+// Issue #121 UI polish: explicit [hidden] enforcement and neutral vault loading badge
+assert.ok(
+  adminCss.includes('.v4-panel-body [hidden]') && adminCss.includes('display: none !important;'),
+  'Admin CSS must enforce display: none !important for [hidden] elements'
+);
+assert.ok(
+  adminCss.includes('.vault-field-editor[hidden]') &&
+    adminCss.includes('.vault-test-link-result[hidden]') &&
+    adminCss.includes('.studio-surface .btn[hidden]'),
+  'Admin CSS must hide collapsed vault editors, test-link result box, and hidden buttons'
+);
+assert.ok(
+  adminCss.includes('.vault-status-badge.is-loading'),
+  'Admin CSS must define neutral loading badge style for vault fields'
+);
+
 console.log(
   `OK: test-admin-tailnet passed (${publicTreeFiles.length} public files scanned, Nginx /admin/ file-alias regression blocked, 6 VPS preflight cases verified, host guard + mobile viewport/doc invariants checked).`
 );
