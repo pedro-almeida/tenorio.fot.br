@@ -43,6 +43,11 @@ pub fn public_booking_routes() -> Router<AppState> {
             "/api/booking/webhooks/infinitepay",
             post(infinitepay_webhook),
         )
+        .merge(
+            crate::public_booking::webhook_test::webhook_test_routes_with_state(
+                crate::public_booking::webhook_test::WebhookTestState::from_env(),
+            ),
+        )
 }
 
 fn extract_idempotency_header(headers: &HeaderMap) -> Option<&str> {
