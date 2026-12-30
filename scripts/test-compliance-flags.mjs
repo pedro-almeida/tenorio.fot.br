@@ -96,14 +96,17 @@ mainJs.hydrateComplianceSkeletons(mainJs.SITE_CONFIG, localDoc, { hostname: 'loc
 assert.strictEqual(localDoc.ageEl.hidden, false, 'age skeleton must show locally with query flag');
 assert.strictEqual(localDoc.idEl.hidden, true, 'public ID skeleton must stay hidden locally');
 
-// 5. Verify isolated withdrawal draft is marked NÃO PUBLICAR, has no real PII/CNPJ/CPF, and is unlinked publicly
-const draftRel = 'docs/rascunho-interno/arrependimento-nao-publicar.md';
-const draftPath = path.join(repoRoot, draftRel);
-assert.ok(fs.existsSync(draftPath), `Missing isolated draft: ${draftRel}`);
-const draftContent = fs.readFileSync(draftPath, 'utf8');
-assert.match(draftContent, /NÃO PUBLICAR/, 'Draft must be explicitly marked NÃO PUBLICAR');
-assert.doesNotMatch(draftContent, /\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/, 'Draft must not contain a CNPJ');
-assert.doesNotMatch(draftContent, /\d{3}\.\d{3}\.\d{3}-\d{2}/, 'Draft must not contain a CPF');
+// 5. Verify internal docs (NÃO PUBLICAR draft and checklist) are REMOVED from the legacy Pages root
+// and NOT referenced by any public artifact.
+const removedInternalPaths = [
+  'docs/rascunho-interno/arrependimento-nao-publicar.md',
+  'docs/rascunho-interno',
+  'docs/checklist-lancamento.md'
+];
+for (const rel of removedInternalPaths) {
+  const full = path.join(repoRoot, rel);
+  assert.ok(!fs.existsSync(full), `Internal doc must NOT exist in legacy Pages root: ${rel}`);
+}
 
 const publicArtifacts = [
   'index.html',
@@ -123,9 +126,11 @@ for (const rel of publicArtifacts) {
   if (!fs.existsSync(full)) continue;
   const content = fs.readFileSync(full, 'utf8');
   assert.ok(
-    !content.includes('arrependimento-nao-publicar') && !content.includes('rascunho-interno'),
-    `Public file ${rel} must NOT reference the internal NÃO PUBLICAR draft`
+    !content.includes('arrependimento-nao-publicar') &&
+      !content.includes('rascunho-interno') &&
+      !content.includes('checklist-lancamento'),
+    `Public file ${rel} must NOT reference removed internal docs`
   );
 }
 
-console.log('OK: compliance flags, hidden skeletons, local-only override, and NÃO PUBLICAR draft isolation verified.');
+console.log('OK: compliance flags, hidden skeletons, local-only override, and internal docs removal verified.');
