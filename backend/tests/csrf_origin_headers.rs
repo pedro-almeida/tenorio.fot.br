@@ -505,7 +505,7 @@ async fn webhook_test_case7_65_hex_secret_without_origin_returns_403() {
 async fn webhook_test_case8_uppercase_or_non_hex_secret_without_origin_returns_403() {
     let upper = SYNTHETIC_SECRET_64.to_ascii_uppercase();
     let non_hex = format!("{}g", &SYNTHETIC_SECRET_64[..63]);
-    for bad in [upper.as_str(), non_hex.as_str()] {
+    for (idx, bad) in [upper.as_str(), non_hex.as_str()].into_iter().enumerate() {
         let res = csrf_test_app()
             .oneshot(
                 Request::builder()
@@ -516,7 +516,7 @@ async fn webhook_test_case8_uppercase_or_non_hex_secret_without_origin_returns_4
             )
             .await
             .unwrap();
-        assert_eq!(res.status(), StatusCode::FORBIDDEN, "secret={bad}");
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "case index {idx}");
     }
 }
 
@@ -527,29 +527,32 @@ async fn webhook_test_case9_trailing_slash_extra_segment_or_lookalike_path_retur
         format!("{}/extra", webhook_test_path(SYNTHETIC_SECRET_64)),
         format!("/api/booking/webhooks/autentique-test-lookalike/{SYNTHETIC_SECRET_64}"),
     ];
-    for path in bad_paths {
+    for (idx, path) in bad_paths.iter().enumerate() {
         let res = csrf_test_app()
             .oneshot(
                 Request::builder()
                     .method(Method::POST)
-                    .uri(&path)
+                    .uri(path)
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(res.status(), StatusCode::FORBIDDEN, "path={path}");
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "case index {idx}");
     }
 }
 
 #[tokio::test]
 async fn webhook_test_case10_existing_webhook_exceptions_and_normal_post_regression() {
     let app = csrf_test_app();
-    for path in [
+    for (idx, path) in [
         "/api/booking/webhooks/autentique",
         "/api/booking/webhooks/infinitepay",
         "/api/v1/whatsapp/webhook",
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         // Without Origin/Referer => passes CSRF (200)
         let ok_res = app
             .clone()
@@ -562,7 +565,7 @@ async fn webhook_test_case10_existing_webhook_exceptions_and_normal_post_regress
             )
             .await
             .unwrap();
-        assert_eq!(ok_res.status(), StatusCode::OK, "path={path}");
+        assert_eq!(ok_res.status(), StatusCode::OK, "case index {idx}");
 
         // With foreign Origin => 403
         let deny_res = app
@@ -577,7 +580,7 @@ async fn webhook_test_case10_existing_webhook_exceptions_and_normal_post_regress
             )
             .await
             .unwrap();
-        assert_eq!(deny_res.status(), StatusCode::FORBIDDEN, "path={path}");
+        assert_eq!(deny_res.status(), StatusCode::FORBIDDEN, "case index {idx}");
     }
 
     // Normal POST route without Origin/Referer => 403
