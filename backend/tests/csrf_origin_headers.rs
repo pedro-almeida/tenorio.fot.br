@@ -339,3 +339,260 @@ fn webhook_parsers_reject_oversized_bodies() {
     let oversized_wa = vec![b' '; 512 * 1024 + 1];
     assert!(parse_cloud_api_webhook(&oversized_wa).is_err());
 }
+
+const SYNTHETIC_SECRET_64: &str =
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn webhook_test_path(secret: &str) -> String {
+    format!("/api/booking/webhooks/autentique-test/{secret}")
+}
+
+fn csrf_test_app() -> Router {
+    Router::new()
+        .route(
+            "/api/booking/webhooks/autentique-test/{secret}",
+            post(|| async { StatusCode::OK }).put(|| async { StatusCode::OK }),
+        )
+        .route(
+            "/api/booking/webhooks/autentique-test/{secret}/",
+            post(|| async { StatusCode::OK }),
+        )
+        .route(
+            "/api/booking/webhooks/autentique-test/{secret}/extra",
+            post(|| async { StatusCode::OK }),
+        )
+        .route(
+            "/api/booking/webhooks/autentique-test-lookalike/{secret}",
+            post(|| async { StatusCode::OK }),
+        )
+        .route(
+            "/api/booking/webhooks/autentique",
+            post(|| async { StatusCode::OK }),
+        )
+        .route(
+            "/api/booking/webhooks/infinitepay",
+            post(|| async { StatusCode::OK }),
+        )
+        .route(
+            "/api/v1/whatsapp/webhook",
+            post(|| async { StatusCode::OK }),
+        )
+        .route("/api/v1/auth/login", post(|| async { StatusCode::OK }))
+        .layer(middleware::from_fn(csrf_origin_guard))
+}
+
+#[tokio::test]
+async fn webhook_test_case1_valid_64_lower_hex_without_origin_or_referer_passes_csrf() {
+    let res = csrf_test_app()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(webhook_test_path(SYNTHETIC_SECRET_64))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn webhook_test_case2_foreign_origin_returns_403() {
+    let res = csrf_test_app()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(webhook_test_path(SYNTHETIC_SECRET_64))
+                .header(header::ORIGIN, "https://evil.example")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn webhook_test_case3_allowlisted_origin_passes_csrf() {
+    let res = csrf_test_app()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(webhook_test_path(SYNTHETIC_SECRET_64))
+                .header(header::ORIGIN, DEFAULT_ALLOWED_ORIGIN)
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+}
+
+#[test]
+fn webhook_test_case4_foreign_referer_without_origin_matches_existing_webhook_behavior() {
+    let allowed = default_allowed();
+    let mut foreign_ref = HeaderMap::new();
+    foreign_ref.insert(
+        header::REFERER,
+        HeaderValue::from_static("https://evil.example/from"),
+    );
+    let existing = validate_mutation_origin_and_csrf(
+        &Method::POST,
+        "/api/booking/webhooks/autentique",
+        &foreign_ref,
+        &allowed,
+    );
+    let test_ep = validate_mutation_origin_and_csrf(
+        &Method::POST,
+        &webhook_test_path(SYNTHETIC_SECRET_64),
+        &foreign_ref,
+        &allowed,
+    );
+    // Existing webhook exceptions bypass Referer when Origin is absent.
+    assert!(existing.is_ok());
+    assert!(test_ep.is_ok());
+}
+
+#[tokio::test]
+async fn webhook_test_case5_non_post_mutable_method_without_origin_returns_403() {
+    let res = csrf_test_app()
+        .oneshot(
+            Request::builder()
+                .method(Method::PUT)
+                .uri(webhook_test_path(SYNTHETIC_SECRET_64))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn webhook_test_case6_63_hex_secret_without_origin_returns_403() {
+    let secret_63 = &SYNTHETIC_SECRET_64[..63];
+    let res = csrf_test_app()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(webhook_test_path(secret_63))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn webhook_test_case7_65_hex_secret_without_origin_returns_403() {
+    let secret_65 = format!("{SYNTHETIC_SECRET_64}a");
+    let res = csrf_test_app()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(webhook_test_path(&secret_65))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn webhook_test_case8_uppercase_or_non_hex_secret_without_origin_returns_403() {
+    let upper = SYNTHETIC_SECRET_64.to_ascii_uppercase();
+    let non_hex = format!("{}g", &SYNTHETIC_SECRET_64[..63]);
+    for (idx, bad) in [upper.as_str(), non_hex.as_str()].into_iter().enumerate() {
+        let res = csrf_test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(webhook_test_path(bad))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "case index {idx}");
+    }
+}
+
+#[tokio::test]
+async fn webhook_test_case9_trailing_slash_extra_segment_or_lookalike_path_returns_403() {
+    let bad_paths = [
+        format!("{}/", webhook_test_path(SYNTHETIC_SECRET_64)),
+        format!("{}/extra", webhook_test_path(SYNTHETIC_SECRET_64)),
+        format!("/api/booking/webhooks/autentique-test-lookalike/{SYNTHETIC_SECRET_64}"),
+    ];
+    for (idx, path) in bad_paths.iter().enumerate() {
+        let res = csrf_test_app()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "case index {idx}");
+    }
+}
+
+#[tokio::test]
+async fn webhook_test_case10_existing_webhook_exceptions_and_normal_post_regression() {
+    let app = csrf_test_app();
+    for (idx, path) in [
+        "/api/booking/webhooks/autentique",
+        "/api/booking/webhooks/infinitepay",
+        "/api/v1/whatsapp/webhook",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Without Origin/Referer => passes CSRF (200)
+        let ok_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok_res.status(), StatusCode::OK, "case index {idx}");
+
+        // With foreign Origin => 403
+        let deny_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(path)
+                    .header(header::ORIGIN, "https://evil.example")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(deny_res.status(), StatusCode::FORBIDDEN, "case index {idx}");
+    }
+
+    // Normal POST route without Origin/Referer => 403
+    let normal_res = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/auth/login")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(normal_res.status(), StatusCode::FORBIDDEN);
+}

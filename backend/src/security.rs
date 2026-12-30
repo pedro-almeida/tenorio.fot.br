@@ -27,8 +27,22 @@ pub const WEBHOOK_EXCEPTION_PATHS: &[&str] = &[
     "/api/v1/whatsapp/webhook",
 ];
 
+pub const WEBHOOK_TEST_PATH_PREFIX: &str = "/api/booking/webhooks/autentique-test/";
+const WEBHOOK_TEST_SECRET_HEX_LEN: usize = 64;
+
+fn is_autentique_webhook_test_path(path: &str) -> bool {
+    let Some(secret) = path.strip_prefix(WEBHOOK_TEST_PATH_PREFIX) else {
+        return false;
+    };
+    secret.len() == WEBHOOK_TEST_SECRET_HEX_LEN
+        && secret
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub fn is_webhook_exception(method: &Method, path: &str) -> bool {
-    *method == Method::POST && WEBHOOK_EXCEPTION_PATHS.contains(&path)
+    *method == Method::POST
+        && (WEBHOOK_EXCEPTION_PATHS.contains(&path) || is_autentique_webhook_test_path(path))
 }
 
 pub fn is_safe_method(method: &Method) -> bool {
@@ -143,6 +157,26 @@ fn validate_content_type_for_mutation(headers: &HeaderMap) -> Result<(), ApiErro
     Ok(())
 }
 
+fn validate_origin_header(
+    origin_val: &HeaderValue,
+    allowed_origins: &HashSet<String>,
+) -> Result<(), ApiError> {
+    let raw_origin = origin_val
+        .to_str()
+        .map_err(|_| ApiError::Forbidden("invalid Origin header".to_string()))?;
+    let Some(normalized) = normalize_exact_origin(raw_origin) else {
+        return Err(ApiError::Forbidden(
+            "Origin header is not permitted".to_string(),
+        ));
+    };
+    if !allowed_origins.contains(&normalized) {
+        return Err(ApiError::Forbidden(
+            "Origin header is not in ALLOWED_ORIGINS".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Validates layered CSRF/Origin rules on state-changing requests.
 pub fn validate_mutation_origin_and_csrf(
     method: &Method,
@@ -150,7 +184,14 @@ pub fn validate_mutation_origin_and_csrf(
     headers: &HeaderMap,
     allowed_origins: &HashSet<String>,
 ) -> Result<(), ApiError> {
-    if is_safe_method(method) || is_webhook_exception(method, path) {
+    if is_safe_method(method) {
+        return Ok(());
+    }
+
+    if is_webhook_exception(method, path) {
+        if let Some(origin_val) = headers.get(header::ORIGIN) {
+            validate_origin_header(origin_val, allowed_origins)?;
+        }
         return Ok(());
     }
 
@@ -170,19 +211,7 @@ pub fn validate_mutation_origin_and_csrf(
 
     // Layer (b) & (c): Exact Origin match, or Referer origin fallback when Origin is absent.
     if let Some(origin_val) = headers.get(header::ORIGIN) {
-        let raw_origin = origin_val
-            .to_str()
-            .map_err(|_| ApiError::Forbidden("invalid Origin header".to_string()))?;
-        let Some(normalized) = normalize_exact_origin(raw_origin) else {
-            return Err(ApiError::Forbidden(
-                "Origin header is not permitted".to_string(),
-            ));
-        };
-        if !allowed_origins.contains(&normalized) {
-            return Err(ApiError::Forbidden(
-                "Origin header is not in ALLOWED_ORIGINS".to_string(),
-            ));
-        }
+        validate_origin_header(origin_val, allowed_origins)?;
     } else if let Some(referer_val) = headers.get(header::REFERER) {
         let raw_referer = referer_val
             .to_str()
