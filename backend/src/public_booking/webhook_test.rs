@@ -13,11 +13,11 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use axum::body::{to_bytes, Body};
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::{ConnectInfo, Path, Request};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::Router;
+use axum::{Extension, Router};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -305,12 +305,19 @@ impl WebhookTestState {
 }
 
 pub fn webhook_test_routes(state: WebhookTestState) -> Router {
+    webhook_test_routes_with_state(state)
+}
+
+pub fn webhook_test_routes_with_state<S>(state: WebhookTestState) -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
     Router::new()
         .route(
             AUTENTIQUE_WEBHOOK_TEST_PATH,
             post(handle_webhook_test).fallback(generic_not_found),
         )
-        .with_state(state)
+        .layer(Extension(state))
 }
 
 pub async fn generic_not_found() -> Response {
@@ -413,7 +420,7 @@ fn extract_client_ip(req: &Request<Body>) -> String {
 }
 
 async fn handle_webhook_test(
-    State(state): State<WebhookTestState>,
+    Extension(state): Extension<WebhookTestState>,
     Path(path_secret): Path<String>,
     req: Request<Body>,
 ) -> Response {
