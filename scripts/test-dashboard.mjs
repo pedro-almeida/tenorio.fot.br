@@ -37,6 +37,7 @@ const {
   filterCategoriesByKind,
   verifyAccountLedgerConservation,
   toUtcIsoTimestamp,
+  buildDefaultFutureDateTimes,
   buildCreateJobPayload,
   buildCreateReservationPayload,
   buildStudyReviewPayload,
@@ -1495,6 +1496,55 @@ assert.ok(
   dashboardJs.includes('refreshWhatsappHook = loadWhatsappShadow') &&
     dashboardJs.includes('tasks.push(refreshWhatsappHook())'),
   'refreshAll() must auto-load WhatsApp shadow inbox on login'
+);
+
+// Issue #121 Bug 2: Default future datetimes (scheduledAt/startAt > now, endAt > startAt)
+const refNowMs = Date.parse('2026-12-30T15:35:00.000Z');
+const futureDefaults = buildDefaultFutureDateTimes(refNowMs);
+const defaultSchedMs = Date.parse(toUtcIsoTimestamp(futureDefaults.scheduledAt));
+const defaultStartMs = Date.parse(toUtcIsoTimestamp(futureDefaults.startAt));
+const defaultEndMs = Date.parse(toUtcIsoTimestamp(futureDefaults.endAt));
+assert.ok(defaultSchedMs > refNowMs, 'Default job scheduledAt must be strictly in the future');
+assert.ok(defaultStartMs > refNowMs, 'Default booking startAt must be strictly in the future');
+assert.ok(defaultEndMs > defaultStartMs, 'Default booking endAt must be strictly after startAt');
+assert.strictEqual(
+  buildCreateJobPayload(
+    { job_code: 'syn-121', title: 'Ensaio futuro', scheduled_at: futureDefaults.scheduledAt },
+    refNowMs
+  ).error,
+  undefined,
+  'Default job scheduledAt must pass buildCreateJobPayload future check'
+);
+assert.strictEqual(
+  buildCreateReservationPayload(
+    {
+      resource_id: 'res-1',
+      holder_id: 'holder-1',
+      title: 'Reserva futura',
+      start_at: futureDefaults.startAt,
+      end_at: futureDefaults.endAt
+    },
+    refNowMs
+  ).error,
+  undefined,
+  'Default booking startAt/endAt must pass buildCreateReservationPayload future and order checks'
+);
+
+// Issue #121 Bug 3: Create/query buttons disabled by default until auth + requirements are met
+for (const btnId of [
+  'btn-load-gallery-shadow',
+  'btn-create-job',
+  'btn-create-reservation',
+  'btn-social-draft-add'
+]) {
+  const btnTagMatch = dashboardHtml.match(new RegExp(`<button[^>]*id="${btnId}"[^>]*>`));
+  assert.ok(btnTagMatch, `index.html must contain button #${btnId}`);
+  assert.ok(/\bdisabled\b/.test(btnTagMatch[0]), `Button #${btnId} must start disabled in HTML`);
+}
+assert.ok(
+  dashboardJs.includes('function syncActionButtonsState()') &&
+    dashboardJs.includes('if (syncActionButtonsHook) syncActionButtonsHook();'),
+  'dashboard.js must gate conditional create/query buttons through syncActionButtonsState()'
 );
 
 console.log(

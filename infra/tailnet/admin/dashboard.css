@@ -18,6 +18,13 @@
   overflow-x: clip;
 }
 
+.v4-panel-body [hidden],
+.vault-field-editor[hidden],
+.vault-test-link-result[hidden],
+.studio-surface .btn[hidden] {
+  display: none !important;
+}
+
 .v4-app-shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
@@ -855,6 +862,12 @@
   white-space: nowrap;
   border: 1px solid var(--studio-line-strong, #161514);
   color: var(--studio-ink, #161514);
+  background-color: var(--studio-surface-subtle, #f3f1ed);
+}
+
+.vault-status-badge.is-loading {
+  border-color: var(--studio-line, #dad6cf);
+  color: var(--studio-ink-muted, #524f4a);
   background-color: var(--studio-surface-subtle, #f3f1ed);
 }
 

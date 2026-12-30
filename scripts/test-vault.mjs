@@ -369,6 +369,48 @@ assert.ok(
 );
 assert.ok(!/\.innerHTML\b/.test(dashboardJs), 'dashboard.js must not use innerHTML');
 
+// 12. Issue #121 vault UI polish: single open editor, hidden copy/open links, neutral loading, Autentique checklist
+assert.ok(
+  dashboardJs.includes('cardControlMap.forEach((other) =>') &&
+    dashboardJs.includes('if (other !== ctrl && other.editing)'),
+  'Bug 1: vault editBtn click must close any other open editor so max 1 is open'
+);
+assert.ok(
+  dashboardJs.includes('copyBtn.hidden = true;') &&
+    dashboardJs.includes('copyBtn.disabled = true;') &&
+    dashboardJs.includes('openLink.hidden = true;'),
+  'Bug 4: copy/open link controls must start hidden until a valid HTTPS URL is returned'
+);
+assert.ok(
+  !painelHtml.includes('(0/12 configurados)') &&
+    painelHtml.includes('(carregando status…)'),
+  'Bug 5: index.html must show neutral loading text instead of 0/12 before vault API response'
+);
+assert.ok(
+  dashboardJs.includes('let vaultLoaded = false;') &&
+    dashboardJs.includes("state: 'LOADING'") &&
+    dashboardJs.includes("badge.textContent = 'CARREGANDO'") &&
+    dashboardJs.includes('vaultLoaded = true;'),
+  'Bug 5: vault must start in LOADING state and only render X/12 after API response'
+);
+for (const expectedText of [
+  'Nome',
+  'URL (POST /api/booking/webhooks/autentique)',
+  'JSON',
+  'Documento',
+  'document.finished',
+  'sem campo "inativo"',
+  'Autenticação Pro desativada',
+  'sem segredo',
+  'TODO de header HMAC',
+  'AUTENTIQUE_ENABLED=false'
+]) {
+  assert.ok(
+    dashboardJs.includes(expectedText),
+    `Autentique documentary checklist must include: ${expectedText}`
+  );
+}
+
 console.log(
   'OK: Front 4 admin integrations vault policy, 6 integrations, AEAD envelope migration schema, write-only password UI, status masking, secret redaction (logs/HTTP/SDK), CSRF/step-up headers, separated backup doc, tracked git secret scan, 12-field honesty, minimized cards, contrast, WhatsApp thread, InfinitePay R$ 1,00 test-link UI, URL overflow containment, and tailnet-only admin relocation verified.'
 );
