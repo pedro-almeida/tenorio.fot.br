@@ -42,7 +42,7 @@ const DUPLICATE_BODY: &str = r#"{"status":"duplicate"}"#;
 
 pub type ClockFn = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct WebhookTestConfig {
     pub enabled: bool,
     pub path_secret: Option<Zeroizing<[u8; 32]>>,
@@ -56,16 +56,6 @@ impl fmt::Debug for WebhookTestConfig {
             .field("path_secret_configured", &self.path_secret.is_some())
             .field("hmac_secret_configured", &self.hmac_secret.is_some())
             .finish()
-    }
-}
-
-impl Default for WebhookTestConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            path_secret: None,
-            hmac_secret: None,
-        }
     }
 }
 
