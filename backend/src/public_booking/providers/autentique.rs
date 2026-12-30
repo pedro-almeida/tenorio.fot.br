@@ -322,7 +322,8 @@ mod tests {
     use axum::http::{HeaderMap, HeaderName, HeaderValue};
 
     const DUMMY_SECRET: &str = "dummy-autentique-webhook-secret-for-unit-tests";
-    const SAMPLE_BODY: &[u8] = br#"{"event":{"id":"evt_1","type":"document.finished","data":{"id":"doc_1"}}}"#;
+    const SAMPLE_BODY: &[u8] =
+        br#"{"event":{"id":"evt_1","type":"document.finished","data":{"id":"doc_1"}}}"#;
 
     fn test_adapter(enabled: bool) -> AutentiqueAdapter {
         let mut cfg = PublicBookingConfig::default();
