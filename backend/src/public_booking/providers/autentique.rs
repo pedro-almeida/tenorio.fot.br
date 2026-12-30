@@ -326,9 +326,11 @@ mod tests {
         br#"{"event":{"id":"evt_1","type":"document.finished","data":{"id":"doc_1"}}}"#;
 
     fn test_adapter(enabled: bool) -> AutentiqueAdapter {
-        let mut cfg = PublicBookingConfig::default();
-        cfg.autentique_enabled = enabled;
-        cfg.autentique_webhook_secret = Some(DUMMY_SECRET.to_string());
+        let cfg = PublicBookingConfig {
+            autentique_enabled: enabled,
+            autentique_webhook_secret: Some(DUMMY_SECRET.to_string()),
+            ..Default::default()
+        };
         AutentiqueAdapter::from_config(&cfg).expect("build test AutentiqueAdapter")
     }
 
