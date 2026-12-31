@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
@@ -525,13 +525,38 @@ impl PublicBookingService {
         self.ensure_autentique_enabled()?;
         let now = self.now();
 
-        let sig_header = AUTENTIQUE_SIGNATURE_HEADERS.iter().find_map(|name| {
-            headers
-                .get(*name)
-                .and_then(|val| val.to_str().ok())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-        });
+        if !is_allowed_json_content_type(headers) {
+            self.logger.warn(
+                "autentique_webhook_content_type_rejected",
+                None,
+                "rejected webhook with unsupported content type",
+            );
+            return Err(ApiError::BadRequest(
+                "invalid webhook content type".to_string(),
+            ));
+        }
+
+        if raw_body.len()
+            > crate::public_booking::providers::autentique::MAX_AUTENTIQUE_WEBHOOK_BYTES
+        {
+            self.logger.warn(
+                "autentique_webhook_oversized_rejected",
+                None,
+                "rejected webhook exceeding maximum allowed payload size",
+            );
+            return Err(ApiError::BadRequest(
+                "webhook payload exceeds maximum allowed size".to_string(),
+            ));
+        }
+
+        let sig_header = extract_single_autentique_signature(headers).map_err(|_| {
+            self.logger.warn(
+                "autentique_webhook_signature_rejected",
+                None,
+                "rejected webhook with duplicate signature headers",
+            );
+            ApiError::Unauthorized("invalid webhook signature".to_string())
+        })?;
 
         if let Err(err) = self
             .signature_provider
@@ -546,6 +571,9 @@ impl PublicBookingService {
                 ProviderError::InvalidSignature => {
                     ApiError::Unauthorized("invalid webhook signature".to_string())
                 }
+                ProviderError::Misconfigured(_) => ApiError::ServiceUnavailable(
+                    "webhook authentication is unavailable".to_string(),
+                ),
                 other => map_provider_error(other),
             });
         }
@@ -553,7 +581,17 @@ impl PublicBookingService {
         let parsed = self
             .signature_provider
             .parse_webhook_event(raw_body)
-            .map_err(map_provider_error)?;
+            .map_err(|err| match err {
+                ProviderError::MalformedWebhook(_) => {
+                    self.logger.warn(
+                        "autentique_webhook_malformed_rejected",
+                        None,
+                        "rejected malformed webhook payload",
+                    );
+                    ApiError::BadRequest("invalid webhook payload".to_string())
+                }
+                other => map_provider_error(other),
+            })?;
 
         let payload_hash = sha256_hex(raw_body);
         let dedup_key = parsed.event_id.clone().unwrap_or_else(|| {
@@ -1049,4 +1087,49 @@ fn map_provider_error(err: ProviderError) -> ApiError {
             ApiError::ServiceUnavailable("external provider request failed".to_string())
         }
     }
+}
+
+fn is_allowed_json_content_type(headers: &HeaderMap) -> bool {
+    let Some(raw) = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let mut parts = raw.split(';');
+    let Some(media_type) = parts.next().map(str::trim) else {
+        return false;
+    };
+    if !media_type.eq_ignore_ascii_case("application/json") {
+        return false;
+    }
+    match (parts.next(), parts.next()) {
+        (None, None) => true,
+        (Some(param), None) => {
+            let Some((key, val)) = param.trim().split_once('=') else {
+                return false;
+            };
+            key.trim().eq_ignore_ascii_case("charset")
+                && val.trim().trim_matches('"').eq_ignore_ascii_case("utf-8")
+        }
+        _ => false,
+    }
+}
+
+fn extract_single_autentique_signature(headers: &HeaderMap) -> Result<Option<&str>, ()> {
+    let mut found: Option<&str> = None;
+    for name in AUTENTIQUE_SIGNATURE_HEADERS {
+        let mut values = headers.get_all(*name).iter();
+        let Some(first) = values.next() else {
+            continue;
+        };
+        if values.next().is_some() {
+            return Err(());
+        }
+        if found.is_some() {
+            return Err(());
+        }
+        found = first.to_str().ok().map(str::trim).filter(|s| !s.is_empty());
+    }
+    Ok(found)
 }

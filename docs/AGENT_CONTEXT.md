@@ -69,5 +69,6 @@ node scripts/test-graphify-local.mjs
 
 - **Migrations `0012`–`0016` Rollback Runbook:** [`docs/runbooks/rollback-migrations-0012-0016.md`](runbooks/rollback-migrations-0012-0016.md) (strict reverse order `0016 -> 0015 -> 0014 -> 0013 -> 0012`, verified by `node scripts/test-rollback-0012-0016.mjs`).
 - **Public Booking Specification:** [`docs/specs/public-booking-flow.spec.md`](specs/public-booking-flow.spec.md).
+- **Autentique Final Webhook Decision (ADR 0001, `#133`):** [`docs/decisions/0001-autentique-final-webhook-endpoint.md`](decisions/0001-autentique-final-webhook-endpoint.md) (all gates remain `false`).
 - **Launch Checklist:** [`docs/checklist-lancamento.md`](checklist-lancamento.md).
 - **Sellable Local Demo & Revenue Plan:** [`docs/MRIYA2_ARCHITECTURE.md#8-sellable-local-demo-package-plan--revenue-next-steps`](MRIYA2_ARCHITECTURE.md#8-sellable-local-demo-package-plan--revenue-next-steps).

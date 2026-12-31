@@ -246,11 +246,12 @@ impl SignatureProvider for AutentiqueAdapter {
     }
 }
 
+pub const MAX_AUTENTIQUE_WEBHOOK_BYTES: usize = 256 * 1024;
+
 /// Shared JSON parser for Autentique webhook events (used by both live adapter and mock tests).
 pub fn parse_autentique_webhook_json(
     raw_body: &[u8],
 ) -> Result<ParsedSignatureWebhook, ProviderError> {
-    const MAX_AUTENTIQUE_WEBHOOK_BYTES: usize = 256 * 1024;
     if raw_body.len() > MAX_AUTENTIQUE_WEBHOOK_BYTES {
         return Err(ProviderError::MalformedWebhook(
             "webhook payload exceeds maximum allowed size".to_string(),
@@ -258,6 +259,11 @@ pub fn parse_autentique_webhook_json(
     }
     let payload: Value = serde_json::from_slice(raw_body)
         .map_err(|_| ProviderError::MalformedWebhook("invalid JSON body".to_string()))?;
+    if !payload.is_object() {
+        return Err(ProviderError::MalformedWebhook(
+            "webhook payload must be a JSON object".to_string(),
+        ));
+    }
 
     // TODO(verify-doc): Confirm exact Autentique v2 webhook envelope JSON paths for
     // `event.id`, `event.type`, `document_id`, and multi-signer completion flag when
