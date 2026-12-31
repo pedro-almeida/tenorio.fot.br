@@ -39,8 +39,9 @@ function clone(value) {
 test('manifest schema covers all frozen sections in every supported locale', () => {
   validateManifest(manifest, sourceTexts);
   assert.equal(manifest.entries.length, 55);
-  assert.ok(manifest.entries.every((entry) => entry.status === 'pending'));
-  assert.ok(manifest.entries.every((entry) => entry.voice === null && entry.provider === null));
+  assert.ok(manifest.entries.every((entry) => entry.status === 'ready' || entry.status === 'pending'));
+  assert.ok(manifest.entries.filter((entry) => entry.status === 'ready').every((entry) => entry.voice && entry.provider && entry.audioPath && entry.audioSha256));
+  assert.ok(manifest.entries.filter((entry) => entry.status === 'pending').every((entry) => entry.voice === null && entry.provider === null && entry.audioPath === null && entry.audioSha256 === null));
   assert.ok(manifest.entries.some((entry) => entry.id === 'home' && entry.sourceRef === 'index.html'));
   for (const file of [
     'assets/data/voice-manifest.json',
@@ -94,6 +95,9 @@ test('ready entries require an existing MP3 with a matching byte hash', () => {
     fs.writeFileSync(file, bytes);
 
     const ready = clone(manifest);
+    for (const item of ready.entries) {
+      Object.assign(item, { status: 'pending', audioPath: null, audioSha256: null, voice: null, provider: null });
+    }
     const entry = ready.entries.find((item) => item.id === 'inicio' && item.locale === 'pt-BR');
     Object.assign(entry, {
       status: 'ready',
@@ -117,7 +121,9 @@ test('ready entries require an existing MP3 with a matching byte hash', () => {
 test('pending entries do not need an audio file and require null audio/voice metadata', () => {
   validateManifest(manifest, sourceTexts);
   const invalid = clone(manifest);
-  invalid.entries[0].audioPath = 'assets/audio/voice/pt-BR/inicio.mp3';
+  const pendingEntry = invalid.entries.find((entry) => entry.status === 'pending');
+  assert.ok(pendingEntry, 'expected at least one pending entry in manifest');
+  pendingEntry.audioPath = 'assets/audio/voice/pt-BR/inicio.mp3';
   assert.throws(() => validateManifest(invalid, sourceTexts), /pending audioPath must be null/);
 });
 
