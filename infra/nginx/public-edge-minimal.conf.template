@@ -1,0 +1,105 @@
+# [PT-BR]: Modelo sanitizado de borda pública mínima Nginx (api-admin/site) para persistência no deploy, sem segredos e com validação viva pendente.
+# [EN-GB]: Sanitized minimal public-edge Nginx template (api-admin/site) for deploy persistence, with zero secrets and live config validation pending.
+# [AI-CTX]:
+# @llm-context: Template at infra/nginx/public-edge-minimal.conf.template paired with docs/runbooks/nginx-public-edge-persist.md (issue #132).
+# @llm-invariant: Placeholders ONLY (zero real IPs, hostnames, paths, tokens, or credentials); explicit public IP listeners (no wildcard listen 80/443); zero alias directives; final webhook endpoint remains disabled/commented out; all safety gates remain false.
+# @llm-security: Denies /admin/, /admin, /painel.html, /painel, /infra/, /api/v1/admin/, and /api/v1/admin/vault/ with 404; api-admin defaults to 404 with no-store and noindex.
+
+# ==============================================================================
+# PENDING LIVE CONFIG VALIDATION (Issue #132)
+# Do NOT copy this template verbatim into /etc/nginx/sites-enabled/.
+# Replace EVERY <PLACEHOLDER> ONLY after inspecting the validated live VPS
+# Nginx configuration. This file intentionally invents zero live values.
+#
+# Placeholders to confirm from live config:
+#   <PUBLIC_IPV4>       Public IPv4 bound by the live edge (NOT 0.0.0.0 / *)
+#   <PUBLIC_IPV6>       Public IPv6 bound by the live edge (remove line if IPv4-only)
+#   <PUBLIC_SITE_HOST>  Public site hostname(s) (confirm live apex/www split)
+#   <API_ADMIN_HOST>    Minimal public edge hostname (confirm live DNS/ingress)
+#   <TLS_CERT_PATH>     Existing TLS fullchain PEM path on the live host
+#   <TLS_KEY_PATH>      Existing TLS privkey PEM path on the live host
+#   <SITE_WEB_ROOT>     Static public root directory on the live host
+#   <BACKEND_BIND_ADDR> Loopback backend bind (repo convention: verify live port)
+# ==============================================================================
+
+# --- Public site vhost (minimal static edge) ---
+server {
+    # Bind explicitly to public interface IPs so the tailnet-only vhost
+    # (TAILNET_IP:443 in infra/tailnet/nginx-tenorio-tailnet.conf.template)
+    # never collides with wildcard listeners.
+    listen <PUBLIC_IPV4>:443 ssl http2;
+    listen [<PUBLIC_IPV6>]:443 ssl http2;
+    server_name <PUBLIC_SITE_HOST>;
+
+    ssl_certificate     <TLS_CERT_PATH>;
+    ssl_certificate_key <TLS_KEY_PATH>;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    root <SITE_WEB_ROOT>;
+    index index.html;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Never expose admin, infra, or vault routes on the public site edge.
+    location = /admin               { return 404; }
+    location ^~ /admin/             { return 404; }
+    location = /painel              { return 404; }
+    location = /painel.html         { return 404; }
+    location ^~ /infra/             { return 404; }
+    location ^~ /api/v1/admin/      { return 404; }
+    location ^~ /api/v1/admin/vault/ { return 404; }
+
+    # Default static file serving; unknown paths return 404.
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+
+# --- Minimal public api-admin edge vhost (default-deny 404) ---
+server {
+    listen <PUBLIC_IPV4>:443 ssl http2;
+    listen [<PUBLIC_IPV6>]:443 ssl http2;
+    server_name <API_ADMIN_HOST>;
+
+    ssl_certificate     <TLS_CERT_PATH>;
+    ssl_certificate_key <TLS_KEY_PATH>;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    add_header Cache-Control "no-store" always;
+    add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # Explicitly deny all admin, infra, and vault routes on the public edge.
+    location = /admin                { return 404; }
+    location ^~ /admin/              { return 404; }
+    location = /painel               { return 404; }
+    location = /painel.html          { return 404; }
+    location ^~ /infra/              { return 404; }
+    location ^~ /api/v1/admin/       { return 404; }
+    location ^~ /api/v1/admin/vault/ { return 404; }
+
+    # DISABLED / BLOCKED BY ISSUE #132 (do NOT uncomment before live config validation
+    # and explicit owner approval; keep AUTENTIQUE_WEBHOOK_TEST_ENABLED=false):
+    #
+    # location ^~ /api/booking/webhooks/autentique-test/ {
+    #     access_log off;
+    #     client_max_body_size 64k;
+    #     proxy_pass http://<BACKEND_BIND_ADDR>;
+    #     proxy_http_version 1.1;
+    #     proxy_set_header Host $host;
+    #     proxy_set_header X-Real-IP $remote_addr;
+    #     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    #     proxy_set_header X-Forwarded-Proto https;
+    #     add_header Cache-Control "no-store" always;
+    #     add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
+    #     add_header X-Content-Type-Options "nosniff" always;
+    #     add_header Referrer-Policy "no-referrer" always;
+    # }
+
+    # Fail closed: every other path on the minimal api-admin edge returns 404.
+    location / {
+        return 404;
+    }
+}

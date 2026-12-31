@@ -56,6 +56,8 @@ jobs:
         run: node scripts/test-compliance-flags.mjs
       - name: Run public artifact leak guard and simulated leak fixtures
         run: node scripts/test-public-leak-guard.mjs
+      - name: Run minimal public-edge Nginx persistence and gate guards
+        run: node scripts/test-nginx-public-edge.mjs
 
   rust-backend:
     runs-on: ubuntu-latest
