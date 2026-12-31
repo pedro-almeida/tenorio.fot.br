@@ -2953,6 +2953,8 @@
       const waEmpty = doc.getElementById('whatsapp-shadow-empty');
       const waList = doc.getElementById('whatsapp-shadow-list');
 
+      const waSearchInput = doc.getElementById('whatsapp-shadow-search');
+      const waNoResults = doc.getElementById('whatsapp-shadow-no-results');
       const waHistoryPanel = doc.getElementById('whatsapp-history-panel');
       const waHistoryTitle = doc.getElementById('whatsapp-history-title');
       const waHistoryMeta = doc.getElementById('whatsapp-history-meta');
@@ -2969,6 +2971,8 @@
       const waSendDisabledBtn = doc.getElementById('btn-send-whatsapp-disabled');
       const waLocalDrafts = createWhatsappLocalDraftStore();
       let activeConversationId = '';
+      let loadedConversations = [];
+      let hasLoadedInbox = false;
 
       if (waSendToggle) {
         waSendToggle.checked = false;
@@ -3001,11 +3005,97 @@
         });
       }
 
+      const syncSelectedConversationState = () => {
+        if (!waList) return;
+        const buttons = waList.querySelectorAll('.wa-conv-item');
+        buttons.forEach((btn) => {
+          const isSelected = btn.getAttribute('data-conversation-id') === activeConversationId && activeConversationId !== '';
+          btn.classList.toggle('is-selected', isSelected);
+          btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        });
+      };
+
+      const renderConversationList = () => {
+        const query = waSearchInput ? waSearchInput.value : '';
+        const filtered = filterWhatsappConversations(loadedConversations, query);
+        const hasQuery = String(query || '').trim().length > 0;
+
+        if (waList) {
+          waList.textContent = '';
+          filtered.forEach((conv) => {
+            const itemBtn = doc.createElement('button');
+            itemBtn.type = 'button';
+            itemBtn.className = 'wa-conv-item';
+            itemBtn.setAttribute('data-conversation-id', conv.id);
+            const isSelected = conv.id === activeConversationId && activeConversationId !== '';
+            if (isSelected) itemBtn.classList.add('is-selected');
+            itemBtn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+            const avatar = doc.createElement('span');
+            avatar.className = 'wa-conv-avatar';
+            avatar.setAttribute('aria-hidden', 'true');
+            avatar.textContent = conv.avatarInitials || getWhatsappContactInitials(conv.displayLabel);
+
+            const main = doc.createElement('span');
+            main.className = 'wa-conv-main';
+
+            const header = doc.createElement('span');
+            header.className = 'wa-conv-header';
+
+            const title = doc.createElement('span');
+            title.className = 'wa-conv-title';
+            title.textContent = conv.displayLabel;
+
+            const timeInfo = formatWhatsappConversationTime(conv.lastInboundAt, conv.updatedAt);
+            const timeEl = doc.createElement('time');
+            timeEl.className = 'wa-conv-time';
+            if (timeInfo.iso) timeEl.setAttribute('datetime', timeInfo.iso);
+            timeEl.setAttribute('title', timeInfo.title);
+            timeEl.setAttribute('aria-label', timeInfo.title);
+            timeEl.textContent = timeInfo.label;
+
+            header.appendChild(title);
+            header.appendChild(timeEl);
+
+            const code = doc.createElement('span');
+            code.className = 'wa-conv-code';
+            code.textContent = conv.maskedCode;
+
+            const meta = doc.createElement('span');
+            meta.className = 'wa-conv-meta';
+            meta.textContent = `Status: ${conv.status} · Rascunhos pendentes: ${conv.pendingDraftCount} · Somente leitura`;
+
+            main.appendChild(header);
+            main.appendChild(code);
+            main.appendChild(meta);
+
+            itemBtn.appendChild(avatar);
+            itemBtn.appendChild(main);
+            itemBtn.addEventListener('click', () => loadConversationHistory(conv));
+            waList.appendChild(itemBtn);
+          });
+          waList.hidden = filtered.length === 0;
+        }
+
+        if (waNoResults) {
+          waNoResults.hidden = !(hasLoadedInbox && loadedConversations.length > 0 && hasQuery && filtered.length === 0);
+        }
+
+        if (waEmpty) {
+          const emptyP = waEmpty.querySelector('p');
+          if (hasLoadedInbox && emptyP) {
+            emptyP.textContent = 'Nenhuma conversa recebida no momento.';
+          }
+          waEmpty.hidden = loadedConversations.length > 0;
+        }
+      };
+
       const loadConversationHistory = async (conv) => {
         if (!waHistoryPanel) return;
         activeConversationId = conv.id;
+        syncSelectedConversationState();
         waHistoryPanel.hidden = false;
-        if (waHistoryTitle) waHistoryTitle.textContent = `Histórico — ${conv.displayLabel} (${conv.id})`;
+        if (waHistoryTitle) waHistoryTitle.textContent = `Histórico — ${conv.displayLabel} (${conv.maskedCode})`;
         if (waHistoryMeta) waHistoryMeta.textContent = `Status: ${conv.status} · Ordem cronológica · Envio bloqueado.`;
         if (waHistoryLoading) waHistoryLoading.hidden = false;
         if (waHistoryError) waHistoryError.hidden = true;
@@ -3047,6 +3137,14 @@
         waCloseHistoryBtn.addEventListener('click', () => {
           waHistoryPanel.hidden = true;
           activeConversationId = '';
+          syncSelectedConversationState();
+        });
+      }
+
+      if (waSearchInput) {
+        waSearchInput.addEventListener('input', () => {
+          if (!hasLoadedInbox) return;
+          renderConversationList();
         });
       }
 
@@ -3074,42 +3172,21 @@
         if (waLoading) waLoading.hidden = false;
         if (waError) waError.hidden = true;
         if (waEmpty) waEmpty.hidden = true;
+        if (waNoResults) waNoResults.hidden = true;
         if (waList) waList.hidden = true;
         try {
           const client = typeof getClient === 'function' ? getClient() : apiClient;
           const payload = await client.listWhatsappConversations({});
           const snapshot = normalizeWhatsappShadowInbox(payload);
-          if (waList) {
-            waList.textContent = '';
-            snapshot.conversations.forEach((conv) => {
-              const card = doc.createElement('article');
-              card.className = 'panel-card';
-              const title = doc.createElement('h3');
-              title.textContent = `${conv.displayLabel} (${conv.id})`;
-              const meta = doc.createElement('p');
-              meta.className = 'panel-meta';
-              meta.textContent = `Status: ${conv.status} · Rascunhos pendentes: ${conv.pendingDraftCount} · Aprovação humana obrigatória · Somente leitura`;
-              const openBtn = doc.createElement('button');
-              openBtn.type = 'button';
-              openBtn.className = 'btn';
-              openBtn.textContent = 'Ver histórico';
-              openBtn.addEventListener('click', () => loadConversationHistory(conv));
-              card.appendChild(title);
-              card.appendChild(meta);
-              card.appendChild(openBtn);
-              waList.appendChild(card);
-            });
-            waList.hidden = snapshot.conversations.length === 0;
-          }
-          if (waEmpty) {
-            const emptyP = waEmpty.querySelector('p');
-            if (emptyP) emptyP.textContent = 'Nenhuma conversa recebida no momento.';
-            waEmpty.hidden = snapshot.conversations.length > 0;
-          }
+          loadedConversations = snapshot.conversations;
+          hasLoadedInbox = true;
+          renderConversationList();
           if (waStatus) {
             waStatus.textContent = `Modo sombra (somente leitura): ${snapshot.count} conversa(s) recebida(s). Envio WhatsApp desligado.`;
           }
         } catch (err) {
+          loadedConversations = [];
+          hasLoadedInbox = false;
           if (waErrorText) waErrorText.textContent = formatFriendlyErrorPtBr(err);
           if (waError) waError.hidden = false;
         } finally {
@@ -4134,10 +4211,117 @@
   }
 
   function maskWhatsappIdentifier(raw) {
-    const digits = String(raw || '').replace(/\D+/g, '');
+    const text = String(raw || '').trim();
+    if (!text) return 'contato-oculto';
+    if (/^[•*]{4,}\d{0,4}$/.test(text)) {
+      return text;
+    }
+    const digits = text.replace(/\D+/g, '');
     if (!digits) return 'contato-oculto';
     if (digits.length <= 4) return '••••';
     return `••••${digits.slice(-4)}`;
+  }
+
+  function getWhatsappContactInitials(title) {
+    const text = String(title || '').trim();
+    const words = text.match(/\p{L}+/gu) || [];
+    if (words.length >= 2) {
+      return `${words[0][0]}${words[1][0]}`.toLocaleUpperCase('pt-BR');
+    }
+    if (words.length === 1) {
+      return words[0].slice(0, 2).toLocaleUpperCase('pt-BR');
+    }
+    return 'WA';
+  }
+
+  function formatWhatsappConversationTime(lastInboundAt, updatedAt, options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const inboundRaw = lastInboundAt ? String(lastInboundAt).trim() : '';
+    const updatedRaw = updatedAt ? String(updatedAt).trim() : '';
+    const chosenRaw = inboundRaw || updatedRaw;
+    const source = inboundRaw ? 'last_inbound_at' : updatedRaw ? 'updated_at' : '';
+    if (!chosenRaw) {
+      return {
+        label: '—',
+        title: 'Sem horário registrado',
+        iso: '',
+        source: ''
+      };
+    }
+
+    const parsedMs = Date.parse(chosenRaw);
+    if (!Number.isFinite(parsedMs)) {
+      return {
+        label: '—',
+        title: 'Sem horário registrado',
+        iso: '',
+        source: ''
+      };
+    }
+
+    const date = new Date(parsedMs);
+    const nowInput = opts.now ? new Date(opts.now) : new Date();
+    const now = Number.isFinite(nowInput.getTime()) ? nowInput : new Date();
+    const timeZone = typeof opts.timeZone === 'string' && opts.timeZone.trim() ? opts.timeZone.trim() : undefined;
+
+    const getParts = (target) => {
+      const formatter = new Intl.DateTimeFormat('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        ...(timeZone ? { timeZone } : {})
+      });
+      const map = {};
+      formatter.formatToParts(target).forEach((part) => {
+        if (part.type !== 'literal') map[part.type] = part.value;
+      });
+      return map;
+    };
+
+    const parts = getParts(date);
+    const nowParts = getParts(now);
+    const sameDay = parts.year === nowParts.year && parts.month === nowParts.month && parts.day === nowParts.day;
+    const sameYear = parts.year === nowParts.year;
+
+    const label = sameDay
+      ? `${parts.hour}:${parts.minute}`
+      : sameYear
+        ? `${parts.day}/${parts.month}`
+        : `${parts.day}/${parts.month}/${parts.year}`;
+
+    const fullDate = `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+    const prefix = source === 'last_inbound_at' ? 'Última mensagem recebida em' : 'Atualizada em';
+
+    return {
+      label,
+      title: `${prefix} ${fullDate}`,
+      iso: date.toISOString(),
+      source
+    };
+  }
+
+  function normalizeSearchText(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function filterWhatsappConversations(conversations, query) {
+    const list = Array.isArray(conversations) ? conversations : [];
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) return list.slice();
+    return list.filter((conv) => {
+      if (!conv || typeof conv !== 'object') return false;
+      const haystack = normalizeSearchText(
+        [conv.displayLabel, conv.maskedCode, conv.status].filter(Boolean).join(' ')
+      );
+      return haystack.includes(normalizedQuery);
+    });
   }
 
   function normalizeWhatsappShadowInbox(payload) {
@@ -4154,7 +4338,13 @@
       const id = String(item.conversation_id || item.id || `wa-shadow-${idx + 1}`);
       const maskedRaw = typeof item.wa_id_masked === 'string' ? item.wa_id_masked.trim() : '';
       const rawPhone = item.wa_id || item.phone || item.from || '';
-      const masked = maskedRaw || maskWhatsappIdentifier(rawPhone);
+      const maskedCode = maskWhatsappIdentifier(maskedRaw || rawPhone);
+      const rawContactName = String(item.contact_name || item.display_name || item.profile_name || '').trim();
+      const safeContactName = rawContactName && !/\d{6,}/.test(rawContactName) ? rawContactName : '';
+      const displayLabel = safeContactName || `Conversa ${maskedCode}`;
+      const avatarInitials = getWhatsappContactInitials(displayLabel);
+      const lastInboundAt = item.last_inbound_at ? String(item.last_inbound_at).trim() : '';
+      const updatedAt = item.updated_at ? String(item.updated_at).trim() : '';
       const pendingDraftCount = Number.isFinite(Number(item.pending_draft_count))
         ? Number(item.pending_draft_count)
         : Array.isArray(item.drafts)
@@ -4162,7 +4352,13 @@
           : 0;
       return {
         id,
-        displayLabel: `Conversa ${masked}`,
+        displayLabel,
+        maskedCode,
+        avatarInitials,
+        lastInboundAt,
+        updatedAt,
+        lastActivityAt: lastInboundAt || updatedAt,
+        lastActivitySource: lastInboundAt ? 'last_inbound_at' : updatedAt ? 'updated_at' : '',
         status: String(item.status || item.opt_in_status || 'shadow-read-only'),
         pendingDraftCount,
         readOnly: true,
@@ -4388,6 +4584,10 @@
     isOutboundSendAllowed,
     normalizeCatalogSnapshot,
     normalizeGalleryShadowSnapshot,
+    maskWhatsappIdentifier,
+    getWhatsappContactInitials,
+    formatWhatsappConversationTime,
+    filterWhatsappConversations,
     normalizeWhatsappShadowInbox,
     normalizeWhatsappConversationDetail,
     createWhatsappLocalDraftStore,
