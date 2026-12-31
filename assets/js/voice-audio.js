@@ -15,7 +15,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var MANIFEST_URL = 'assets/data/voice-manifest.json?v=20261231-1';
+  var MANIFEST_URL = 'assets/data/voice-manifest.json?v=20261231-2';
   var AUDIO_PREFIX = 'assets/audio/voice/';
 
   function normalizeText(text) {
@@ -128,6 +128,9 @@
         if (!windowRef || url.origin !== windowRef.location.origin || url.pathname.indexOf('/' + AUDIO_PREFIX) === -1) {
           fallback(requestToken, text);
           return;
+        }
+        if (typeof entry.audioSha256 === 'string' && /^[a-f0-9]{64}$/i.test(entry.audioSha256)) {
+          url.searchParams.set('v', entry.audioSha256.toLowerCase());
         }
 
         try {
