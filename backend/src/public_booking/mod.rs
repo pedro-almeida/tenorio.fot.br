@@ -18,4 +18,3 @@ pub mod routes;
 pub mod ruleset;
 pub mod service;
 pub mod store;
-pub mod webhook_test;

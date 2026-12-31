@@ -82,29 +82,6 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
     }
 
-    # Stateless Autentique webhook test endpoint: disable access logging so the
-    # path secret never reaches disk logs, and cap request bodies at 64 KiB.
-    location ^~ /api/booking/webhooks/autentique-test/ {
-        access_log off;
-        client_max_body_size 64k;
-
-        proxy_pass http://127.0.0.1:8091;
-        proxy_http_version 1.1;
-
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Requested-With $http_x_requested_with;
-        proxy_set_header Cookie $http_cookie;
-        proxy_pass_header Set-Cookie;
-
-        add_header Cache-Control "no-store" always;
-        add_header X-Robots-Tag "noindex, nofollow, noarchive" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "no-referrer" always;
-    }
-
     # Proxy /api/ same-origin to the loopback-only backend service (127.0.0.1:8091).
     # Preserves Cookie, Set-Cookie, Authorization, and X-Requested-With (CSRF).
     location /api/ {

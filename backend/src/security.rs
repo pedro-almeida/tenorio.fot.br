@@ -27,22 +27,8 @@ pub const WEBHOOK_EXCEPTION_PATHS: &[&str] = &[
     "/api/v1/whatsapp/webhook",
 ];
 
-pub const WEBHOOK_TEST_PATH_PREFIX: &str = "/api/booking/webhooks/autentique-test/";
-const WEBHOOK_TEST_SECRET_HEX_LEN: usize = 64;
-
-fn is_autentique_webhook_test_path(path: &str) -> bool {
-    let Some(secret) = path.strip_prefix(WEBHOOK_TEST_PATH_PREFIX) else {
-        return false;
-    };
-    secret.len() == WEBHOOK_TEST_SECRET_HEX_LEN
-        && secret
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
 pub fn is_webhook_exception(method: &Method, path: &str) -> bool {
-    *method == Method::POST
-        && (WEBHOOK_EXCEPTION_PATHS.contains(&path) || is_autentique_webhook_test_path(path))
+    *method == Method::POST && WEBHOOK_EXCEPTION_PATHS.contains(&path)
 }
 
 pub fn is_safe_method(method: &Method) -> bool {

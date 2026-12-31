@@ -8,7 +8,7 @@
 */
 
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -20,6 +20,7 @@ use crate::public_booking::models::{
     PublicBookingStatusResponse, SlotAvailabilityQuery, SlotAvailabilityResponse,
     WebhookAckResponse,
 };
+use crate::public_booking::providers::autentique::MAX_AUTENTIQUE_WEBHOOK_BYTES;
 use crate::routes::AppState;
 
 pub const PUBLIC_BOOKING_CONFIG_PATH: &str = "/api/booking/config";
@@ -38,15 +39,13 @@ pub fn public_booking_routes() -> Router<AppState> {
             "/api/booking/holds/{booking_id}/checkout",
             post(create_booking_checkout),
         )
-        .route("/api/booking/webhooks/autentique", post(autentique_webhook))
+        .route(
+            "/api/booking/webhooks/autentique",
+            post(autentique_webhook).layer(DefaultBodyLimit::max(MAX_AUTENTIQUE_WEBHOOK_BYTES)),
+        )
         .route(
             "/api/booking/webhooks/infinitepay",
             post(infinitepay_webhook),
-        )
-        .merge(
-            crate::public_booking::webhook_test::webhook_test_routes_with_state(
-                crate::public_booking::webhook_test::WebhookTestState::from_env(),
-            ),
         )
 }
 
