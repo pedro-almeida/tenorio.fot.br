@@ -264,7 +264,7 @@ async fn rejects_unsupported_content_type_oversized_body_and_non_post_methods() 
         );
     }
 
-    // Oversized body (> 256 KiB) rejected by route DefaultBodyLimit
+    // Oversized body (> 64 KiB (65537 bytes)) rejected by route DefaultBodyLimit
     let oversized = vec![b'a'; MAX_AUTENTIQUE_WEBHOOK_BYTES + 1];
     let over_req = Request::builder()
         .method(Method::POST)
@@ -287,5 +287,38 @@ async fn rejects_unsupported_content_type_oversized_body_and_non_post_methods() 
             .expect("build method req");
         let (status, _) = send(&app, req).await;
         assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    }
+}
+/// Builds a valid event JSON payload of exactly `size` bytes by padding
+/// an ignored `pad` field, so boundary sizes can be exercised.
+fn sized_event(size: usize) -> String {
+    let prefix = format!(
+        r#"{{"event":{{"id":"evt-syn-{size}","type":"document.finished"}},"document_id":"doc-syn-{size}","pad":""#
+    );
+    let suffix = r#""}"#;
+    assert!(size > prefix.len() + suffix.len());
+    let pad = "a".repeat(size - prefix.len() - suffix.len());
+    format!("{prefix}{pad}{suffix}")
+}
+
+#[tokio::test]
+async fn body_limit_boundary_65535_65536_65537_without_content_length() {
+    assert_eq!(MAX_AUTENTIQUE_WEBHOOK_BYTES, 65536);
+    let (app, _) = build_app(enabled_config(Some(FAKE_SECRET)));
+    for (size, expected) in [
+        (65535, StatusCode::OK),
+        (65536, StatusCode::OK),
+        (65537, StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        let payload = sized_event(size);
+        assert_eq!(payload.len(), size);
+        let sig = sign_raw_hex(payload.as_bytes());
+        let req = post_json(&payload, Some(&sig));
+        assert!(
+            req.headers().get(header::CONTENT_LENGTH).is_none(),
+            "size={size} must not send Content-Length"
+        );
+        let (status, _) = send(&app, req).await;
+        assert_eq!(status, expected, "size={size}");
     }
 }
