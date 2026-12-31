@@ -1962,11 +1962,9 @@ async fn infinitepay_webhook_requires_active_payment_check_and_handles_refusal_m
         .sig_mock
         .set_contract_check_status(&doc_id, ContractCheckStatus::FullySigned);
     let aut_wh = json!({
-        "event": {
-            "id": "syn-aut-evt-136-001",
-            "type": "signature.accepted",
-            "data": { "object": { "document": doc_id } }
-        }
+        "id": "syn-aut-evt-136-001",
+        "event": "document.finished",
+        "document_id": doc_id
     })
     .to_string();
     let aut_sig = sign_autentique_body(&aut_wh);
