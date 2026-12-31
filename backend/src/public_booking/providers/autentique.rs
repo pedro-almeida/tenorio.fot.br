@@ -14,8 +14,9 @@ use serde_json::{json, Value};
 
 use crate::public_booking::models::{ContractStatus, PublicBookingConfig};
 use crate::public_booking::providers::{
-    verify_hmac_sha256_constant_time, ContractCreationOutput, ContractCreationRequest,
-    ParsedSignatureWebhook, ProviderError, SignatureProvider, SignerRole,
+    verify_hmac_sha256_constant_time, ContractCheckOutput, ContractCheckStatus,
+    ContractCreationOutput, ContractCreationRequest, ParsedSignatureWebhook, ProviderError,
+    SignatureProvider, SignerRole,
 };
 
 // Autentique v2 webhook HMAC-SHA256 header: raw hex digest, no `sha256=` prefix.
@@ -212,6 +213,58 @@ impl SignatureProvider for AutentiqueAdapter {
         })
     }
 
+    async fn check_contract_status(
+        &self,
+        document_id: &str,
+    ) -> Result<ContractCheckOutput, ProviderError> {
+        if !self.enabled {
+            return Err(ProviderError::Disabled(
+                "AUTENTIQUE_ENABLED is false".to_string(),
+            ));
+        }
+        let api_key = self.api_key.as_deref().ok_or_else(|| {
+            ProviderError::Misconfigured("AUTENTIQUE_API_KEY is not configured".to_string())
+        })?;
+        let trimmed_id = document_id.trim();
+        if trimmed_id.is_empty() {
+            return Err(ProviderError::Upstream("missing document id".to_string()));
+        }
+
+        let body = json!({
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed_at rejected_at } } }",
+            "variables": { "id": trimmed_id }
+        });
+
+        let response = self
+            .client
+            .post(&self.api_url)
+            .header("Authorization", format!("Bearer {api_key}"))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| {
+                if err.is_timeout() {
+                    ProviderError::Upstream("Autentique status query timed out".to_string())
+                } else {
+                    ProviderError::Upstream("Autentique status query failed".to_string())
+                }
+            })?;
+
+        let status = response.status();
+        if !status.is_success() {
+            return Err(ProviderError::Upstream(format!(
+                "Autentique status query returned HTTP {}",
+                status.as_u16()
+            )));
+        }
+
+        let payload: Value = response.json().await.map_err(|_| {
+            ProviderError::Upstream("Autentique status response was not valid JSON".to_string())
+        })?;
+
+        parse_autentique_contract_check(&payload)
+    }
+
     fn verify_webhook_signature(
         &self,
         raw_body: &[u8],
@@ -244,6 +297,66 @@ impl SignatureProvider for AutentiqueAdapter {
     ) -> Result<ParsedSignatureWebhook, ProviderError> {
         parse_autentique_webhook_json(raw_body)
     }
+}
+
+/// Parses an Autentique GraphQL `document(id)` response into an authoritative
+/// `ContractCheckOutput`, reusing the same full-signature invariants as
+/// `crate::autentique::parse_fully_signed` (`!signatures.is_empty()`, all signed, none rejected).
+pub fn parse_autentique_contract_check(
+    payload: &Value,
+) -> Result<ContractCheckOutput, ProviderError> {
+    if payload.get("errors").is_some() {
+        return Err(ProviderError::Upstream(
+            "Autentique GraphQL returned errors".to_string(),
+        ));
+    }
+    let Some(signatures) = payload
+        .pointer("/data/document/signatures")
+        .and_then(Value::as_array)
+    else {
+        return Ok(ContractCheckOutput {
+            status: ContractCheckStatus::Inconclusive,
+            signer_count: 0,
+            signed_count: 0,
+            rejected_count: 0,
+        });
+    };
+
+    let signer_count = signatures.len();
+    if signer_count == 0 {
+        return Ok(ContractCheckOutput {
+            status: ContractCheckStatus::Inconclusive,
+            signer_count: 0,
+            signed_count: 0,
+            rejected_count: 0,
+        });
+    }
+
+    let mut signed_count = 0usize;
+    let mut rejected_count = 0usize;
+    for sig in signatures {
+        if sig.get("rejected_at").is_some_and(|v| !v.is_null()) {
+            rejected_count += 1;
+        }
+        if sig.get("signed_at").is_some_and(|v| !v.is_null()) {
+            signed_count += 1;
+        }
+    }
+
+    let status = if rejected_count > 0 {
+        ContractCheckStatus::Refused
+    } else if signed_count == signer_count {
+        ContractCheckStatus::FullySigned
+    } else {
+        ContractCheckStatus::Pending
+    };
+
+    Ok(ContractCheckOutput {
+        status,
+        signer_count,
+        signed_count,
+        rejected_count,
+    })
 }
 
 pub const MAX_AUTENTIQUE_WEBHOOK_BYTES: usize = 64 * 1024;

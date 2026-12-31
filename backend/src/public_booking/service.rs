@@ -15,6 +15,10 @@ use uuid::Uuid;
 
 use crate::catalog::store::CatalogStore;
 use crate::error::ApiError;
+use crate::public_booking::autentique_polling::{
+    AdaptivePollScheduler, AutentiquePollReport, AUTENTIQUE_POLL_MAX_BATCH_SIZE,
+    AUTENTIQUE_POLL_MAX_IN_FLIGHT,
+};
 use crate::public_booking::models::{
     min_acceptable_payment_amount_cents, resolve_package_pricing, BookingStatus, ContractStatus,
     CreateBookingHoldRequest, ExpirationSweepReport, PackageCode, PaymentStatus,
@@ -31,8 +35,8 @@ use crate::public_booking::providers::calendar::{
 };
 use crate::public_booking::providers::infinitepay::InfinitePayAdapter;
 use crate::public_booking::providers::{
-    CheckoutLinkRequest, ContractCreationRequest, ContractSigner, PaymentCheckRequest,
-    PaymentProvider, ProviderError, SignatureProvider, SignerRole,
+    CheckoutLinkRequest, ContractCheckStatus, ContractCreationRequest, ContractSigner,
+    PaymentCheckRequest, PaymentProvider, ProviderError, SignatureProvider, SignerRole,
 };
 use crate::public_booking::redaction::{sha256_hex, BookingLogger, StderrBookingLogSink};
 use crate::public_booking::store::{
@@ -51,6 +55,8 @@ pub struct PublicBookingService {
     calendar_provider: Arc<dyn CalendarProvider>,
     logger: BookingLogger,
     clock: ClockFn,
+    poll_scheduler: Arc<tokio::sync::Mutex<AdaptivePollScheduler>>,
+    autentique_check_permit: Arc<tokio::sync::Semaphore>,
 }
 
 impl Default for PublicBookingService {
@@ -82,6 +88,10 @@ impl PublicBookingService {
             calendar_provider,
             logger,
             clock: Arc::new(Utc::now),
+            poll_scheduler: Arc::new(tokio::sync::Mutex::new(AdaptivePollScheduler::new())),
+            autentique_check_permit: Arc::new(tokio::sync::Semaphore::new(
+                AUTENTIQUE_POLL_MAX_IN_FLIGHT,
+            )),
         }
     }
 
@@ -108,6 +118,10 @@ impl PublicBookingService {
             calendar_provider,
             logger,
             clock: Arc::new(Utc::now),
+            poll_scheduler: Arc::new(tokio::sync::Mutex::new(AdaptivePollScheduler::new())),
+            autentique_check_permit: Arc::new(tokio::sync::Semaphore::new(
+                AUTENTIQUE_POLL_MAX_IN_FLIGHT,
+            )),
         }
     }
 
@@ -601,62 +615,156 @@ impl PublicBookingService {
             )
         });
 
-        let outcome = self
+        // Fast idempotency check before any lookup or upstream API confirmation.
+        if self
             .store
-            .apply_signature_webhook(
-                crate::public_booking::store::SignatureWebhookUpdate {
-                    dedup_key: &dedup_key,
-                    document_id: &parsed.document_id,
-                    event_kind: &parsed.event_kind,
-                    target_status: parsed.target_status,
-                    payload_sha256: &payload_hash,
-                    hold_deposit_ttl_hours: self.config.hold_deposit_ttl_hours,
-                },
-                now,
-            )
-            .await?;
-
-        let mut final_booking = outcome.booking;
-        if !outcome.duplicate {
-            if let Some(record) = final_booking.take() {
-                final_booking = Some(
-                    self.finalize_calendar_sync_if_confirmed(record, now)
-                        .await?,
-                );
-            }
-        }
-
-        let booking_id = final_booking.as_ref().map(|b| b.booking_id);
-        let booking_status = final_booking.as_ref().map(|b| b.booking_status);
-
-        if let Some(reason) = outcome.alert_reason {
-            self.logger.alert(
-                "booking_manual_review_alert",
-                booking_id,
-                &format!("source=autentique_webhook reason={reason}"),
-            );
-        } else if outcome.duplicate {
+            .has_webhook_event(WebhookProvider::Autentique, &dedup_key)
+            .await?
+        {
+            let existing_booking = self
+                .store
+                .get_booking_by_autentique_document_id(&parsed.document_id)
+                .await?;
+            let booking_id = existing_booking.as_ref().map(|b| b.booking_id);
+            let booking_status = existing_booking.as_ref().map(|b| b.booking_status);
             self.logger.info(
                 "autentique_webhook_duplicate_ignored",
                 booking_id,
                 &format!("event_kind={}", parsed.event_kind),
             );
-        } else {
-            self.logger.info(
-                "autentique_webhook_processed",
-                booking_id,
-                &format!(
-                    "event_kind={} next_status={:?}",
-                    parsed.event_kind,
-                    booking_status.map(|s| s.as_str())
-                ),
-            );
+            return Ok(WebhookAckResponse {
+                received: true,
+                duplicate: true,
+                booking_status,
+            });
         }
+
+        let Some(booking) = self
+            .store
+            .get_booking_by_autentique_document_id(&parsed.document_id)
+            .await?
+        else {
+            let duplicate = self
+                .store
+                .record_unverified_signature_webhook(
+                    &dedup_key,
+                    None,
+                    &parsed.event_kind,
+                    &payload_hash,
+                    "unmatched_document",
+                    now,
+                )
+                .await?;
+            self.logger.info(
+                "autentique_webhook_unmatched_document",
+                None,
+                &format!("event_kind={} duplicate={duplicate}", parsed.event_kind),
+            );
+            return Ok(WebhookAckResponse {
+                received: true,
+                duplicate,
+                booking_status: None,
+            });
+        };
+
+        // Never regress an already signed contract on duplicate or out-of-order events.
+        if booking.contract_status == ContractStatus::Signed {
+            let duplicate = self
+                .store
+                .record_unverified_signature_webhook(
+                    &dedup_key,
+                    Some(booking.booking_id),
+                    &parsed.event_kind,
+                    &payload_hash,
+                    "already_signed",
+                    now,
+                )
+                .await?;
+            self.logger.info(
+                "autentique_webhook_already_signed",
+                Some(booking.booking_id),
+                &format!("event_kind={} duplicate={duplicate}", parsed.event_kind),
+            );
+            return Ok(WebhookAckResponse {
+                received: true,
+                duplicate,
+                booking_status: Some(booking.booking_status),
+            });
+        }
+
+        // Security invariant (issue #134): NEVER transition state from webhook payload alone.
+        // When AUTENTIQUE_POLLING_ENABLED=false, do not issue any outbound API check either;
+        // record the webhook for idempotency and leave booking state unchanged.
+        if !self.config.autentique_polling_enabled {
+            let duplicate = self
+                .store
+                .record_unverified_signature_webhook(
+                    &dedup_key,
+                    Some(booking.booking_id),
+                    &parsed.event_kind,
+                    &payload_hash,
+                    "deferred_unverified_gate_off",
+                    now,
+                )
+                .await?;
+            self.logger.info(
+                "autentique_webhook_deferred_gate_off",
+                Some(booking.booking_id),
+                &format!("event_kind={} duplicate={duplicate}", parsed.event_kind),
+            );
+            return Ok(WebhookAckResponse {
+                received: true,
+                duplicate,
+                booking_status: Some(booking.booking_status),
+            });
+        }
+
+        // Webhook acts strictly as a wake-up trigger to accelerate active API confirmation.
+        {
+            let mut scheduler = self.poll_scheduler.lock().await;
+            scheduler.schedule_immediate(booking.booking_id, booking.created_at, now);
+        }
+
+        // Enforce strictly at most 1 in-flight Autentique verification at a time.
+        let Ok(_permit) = self.autentique_check_permit.try_acquire() else {
+            let duplicate = self
+                .store
+                .record_unverified_signature_webhook(
+                    &dedup_key,
+                    Some(booking.booking_id),
+                    &parsed.event_kind,
+                    &payload_hash,
+                    "deferred_in_flight",
+                    now,
+                )
+                .await?;
+            self.logger.info(
+                "autentique_webhook_deferred_in_flight",
+                Some(booking.booking_id),
+                &format!("event_kind={} duplicate={duplicate}", parsed.event_kind),
+            );
+            return Ok(WebhookAckResponse {
+                received: true,
+                duplicate,
+                booking_status: Some(booking.booking_status),
+            });
+        };
+
+        let result = self
+            .verify_and_apply_contract_status(
+                &booking,
+                &dedup_key,
+                &parsed.event_kind,
+                &payload_hash,
+                "autentique_webhook",
+                now,
+            )
+            .await?;
 
         Ok(WebhookAckResponse {
             received: true,
-            duplicate: outcome.duplicate,
-            booking_status,
+            duplicate: result.duplicate,
+            booking_status: Some(result.booking_status),
         })
     }
 
@@ -1031,6 +1139,323 @@ impl PublicBookingService {
         }
         Ok(report)
     }
+
+    /// Runs one adaptive polling cycle over pending Autentique contracts.
+    /// No-op when `AUTENTIQUE_ENABLED` or `AUTENTIQUE_POLLING_ENABLED` is `false`.
+    pub async fn run_autentique_poll_cycle(&self) -> Result<AutentiquePollReport, ApiError> {
+        self.run_autentique_poll_cycle_at(self.now()).await
+    }
+
+    pub async fn run_autentique_poll_cycle_at(
+        &self,
+        now: DateTime<Utc>,
+    ) -> Result<AutentiquePollReport, ApiError> {
+        if !(self.config.autentique_enabled && self.config.autentique_polling_enabled) {
+            return Ok(AutentiquePollReport::disabled(now));
+        }
+
+        // Enforce strictly at most 1 in-flight verification cycle at a time.
+        let Ok(_permit) = self.autentique_check_permit.try_acquire() else {
+            return Ok(AutentiquePollReport::skipped_in_flight(now));
+        };
+
+        let pending = self.store.list_pending_contract_bookings(100).await?;
+        let candidates: Vec<(Uuid, DateTime<Utc>)> = pending
+            .iter()
+            .map(|b| (b.booking_id, b.created_at))
+            .collect();
+
+        let due_ids = {
+            let scheduler = self.poll_scheduler.lock().await;
+            scheduler.select_due_batch(&candidates, now, AUTENTIQUE_POLL_MAX_BATCH_SIZE)
+        };
+
+        let mut report = AutentiquePollReport {
+            disabled: false,
+            skipped_in_flight: false,
+            candidates_found: candidates.len(),
+            checked_count: 0,
+            transitioned_count: 0,
+            pending_count: 0,
+            inconclusive_count: 0,
+            error_count: 0,
+            polled_at: now,
+        };
+
+        for booking_id in due_ids {
+            let Some(booking) = pending.iter().find(|b| b.booking_id == booking_id) else {
+                continue;
+            };
+            let Some(ref document_id) = booking.autentique_document_id else {
+                continue;
+            };
+            let dedup_key = format!("poll:{document_id}");
+            let payload_hash = sha256_hex(dedup_key.as_bytes());
+            report.checked_count += 1;
+
+            let outcome = self
+                .verify_and_apply_contract_status(
+                    booking,
+                    &dedup_key,
+                    "polling.check",
+                    &payload_hash,
+                    "autentique_poll",
+                    now,
+                )
+                .await?;
+            match outcome.kind {
+                VerificationOutcomeKind::Transitioned => report.transitioned_count += 1,
+                VerificationOutcomeKind::Pending => report.pending_count += 1,
+                VerificationOutcomeKind::Inconclusive => report.inconclusive_count += 1,
+                VerificationOutcomeKind::Error => report.error_count += 1,
+            }
+        }
+
+        if report.checked_count > 0 {
+            self.logger.info(
+                "autentique_poll_cycle_completed",
+                None,
+                &format!(
+                    "candidates={} checked={} transitioned={} pending={} inconclusive={} errors={}",
+                    report.candidates_found,
+                    report.checked_count,
+                    report.transitioned_count,
+                    report.pending_count,
+                    report.inconclusive_count,
+                    report.error_count,
+                ),
+            );
+        }
+
+        Ok(report)
+    }
+
+    pub async fn autentique_next_poll_at(&self, booking_id: Uuid) -> Option<DateTime<Utc>> {
+        let scheduler = self.poll_scheduler.lock().await;
+        scheduler.entry(booking_id).map(|e| e.next_check_at)
+    }
+
+    /// Queries the Autentique API directly and only transitions booking/contract state
+    /// when the API authoritatively confirms a terminal status (FullySigned / Refused / Expired).
+    /// Partial signatures, pending, inconclusive responses, timeouts, or API errors never
+    /// change state and are rescheduled via the adaptive backoff policy.
+    async fn verify_and_apply_contract_status(
+        &self,
+        booking: &PublicBookingRecord,
+        dedup_key: &str,
+        event_kind: &str,
+        payload_hash: &str,
+        source: &'static str,
+        now: DateTime<Utc>,
+    ) -> Result<ContractVerificationResult, ApiError> {
+        let Some(ref document_id) = booking.autentique_document_id else {
+            return Ok(ContractVerificationResult {
+                kind: VerificationOutcomeKind::Inconclusive,
+                duplicate: false,
+                booking_status: booking.booking_status,
+            });
+        };
+
+        let check = match self
+            .signature_provider
+            .check_contract_status(document_id)
+            .await
+        {
+            Ok(check) => check,
+            Err(_) => {
+                let next_interval = {
+                    let mut scheduler = self.poll_scheduler.lock().await;
+                    scheduler.record_error_or_inconclusive(
+                        booking.booking_id,
+                        booking.created_at,
+                        now,
+                    )
+                };
+                let duplicate = if source == "autentique_webhook" {
+                    self.store
+                        .record_unverified_signature_webhook(
+                            dedup_key,
+                            Some(booking.booking_id),
+                            event_kind,
+                            payload_hash,
+                            "deferred_api_error",
+                            now,
+                        )
+                        .await?
+                } else {
+                    false
+                };
+                self.logger.warn(
+                    "autentique_contract_check_error",
+                    Some(booking.booking_id),
+                    &format!("source={source} next_interval_secs={next_interval}"),
+                );
+                return Ok(ContractVerificationResult {
+                    kind: VerificationOutcomeKind::Error,
+                    duplicate,
+                    booking_status: booking.booking_status,
+                });
+            }
+        };
+
+        let target_status = match check.status {
+            ContractCheckStatus::FullySigned => ContractStatus::Signed,
+            ContractCheckStatus::Refused => ContractStatus::Refused,
+            ContractCheckStatus::Expired => ContractStatus::Expired,
+            ContractCheckStatus::Pending => {
+                let next_interval = {
+                    let mut scheduler = self.poll_scheduler.lock().await;
+                    scheduler.record_pending(booking.booking_id, booking.created_at, now)
+                };
+                let duplicate = if source == "autentique_webhook" {
+                    self.store
+                        .record_unverified_signature_webhook(
+                            dedup_key,
+                            Some(booking.booking_id),
+                            event_kind,
+                            payload_hash,
+                            "deferred_pending",
+                            now,
+                        )
+                        .await?
+                } else {
+                    false
+                };
+                self.logger.info(
+                    "autentique_contract_check_pending",
+                    Some(booking.booking_id),
+                    &format!(
+                        "source={source} signer_count={} signed_count={} next_interval_secs={next_interval}",
+                        check.signer_count, check.signed_count
+                    ),
+                );
+                return Ok(ContractVerificationResult {
+                    kind: VerificationOutcomeKind::Pending,
+                    duplicate,
+                    booking_status: booking.booking_status,
+                });
+            }
+            ContractCheckStatus::Inconclusive => {
+                let next_interval = {
+                    let mut scheduler = self.poll_scheduler.lock().await;
+                    scheduler.record_error_or_inconclusive(
+                        booking.booking_id,
+                        booking.created_at,
+                        now,
+                    )
+                };
+                let duplicate = if source == "autentique_webhook" {
+                    self.store
+                        .record_unverified_signature_webhook(
+                            dedup_key,
+                            Some(booking.booking_id),
+                            event_kind,
+                            payload_hash,
+                            "deferred_inconclusive",
+                            now,
+                        )
+                        .await?
+                } else {
+                    false
+                };
+                self.logger.warn(
+                    "autentique_contract_check_inconclusive",
+                    Some(booking.booking_id),
+                    &format!(
+                        "source={source} signer_count={} next_interval_secs={next_interval}",
+                        check.signer_count
+                    ),
+                );
+                return Ok(ContractVerificationResult {
+                    kind: VerificationOutcomeKind::Inconclusive,
+                    duplicate,
+                    booking_status: booking.booking_status,
+                });
+            }
+        };
+
+        // Authoritative API transition using deterministic dedup key so polls and webhooks stay idempotent.
+        let apply_dedup_key = if source == "autentique_poll" {
+            format!("poll:{document_id}:{}", target_status.as_str())
+        } else {
+            dedup_key.to_string()
+        };
+
+        let outcome = self
+            .store
+            .apply_signature_webhook(
+                crate::public_booking::store::SignatureWebhookUpdate {
+                    dedup_key: &apply_dedup_key,
+                    document_id,
+                    event_kind,
+                    target_status,
+                    payload_sha256: payload_hash,
+                    hold_deposit_ttl_hours: self.config.hold_deposit_ttl_hours,
+                },
+                now,
+            )
+            .await?;
+
+        let mut final_booking = outcome.booking;
+        if !outcome.duplicate {
+            if let Some(record) = final_booking.take() {
+                final_booking = Some(
+                    self.finalize_calendar_sync_if_confirmed(record, now)
+                        .await?,
+                );
+            }
+        }
+
+        {
+            let mut scheduler = self.poll_scheduler.lock().await;
+            scheduler.remove(booking.booking_id);
+        }
+
+        let booking_status = final_booking
+            .as_ref()
+            .map(|b| b.booking_status)
+            .unwrap_or(booking.booking_status);
+
+        if let Some(reason) = outcome.alert_reason {
+            self.logger.alert(
+                "booking_manual_review_alert",
+                Some(booking.booking_id),
+                &format!("source={source} reason={reason}"),
+            );
+        } else if !outcome.duplicate {
+            self.logger.info(
+                "autentique_contract_verified",
+                Some(booking.booking_id),
+                &format!(
+                    "source={source} target_status={} signer_count={} signed_count={} rejected_count={} next_status={}",
+                    target_status.as_str(),
+                    check.signer_count,
+                    check.signed_count,
+                    check.rejected_count,
+                    booking_status.as_str(),
+                ),
+            );
+        }
+
+        Ok(ContractVerificationResult {
+            kind: VerificationOutcomeKind::Transitioned,
+            duplicate: outcome.duplicate,
+            booking_status,
+        })
+    }
+}
+
+enum VerificationOutcomeKind {
+    Transitioned,
+    Pending,
+    Inconclusive,
+    Error,
+}
+
+struct ContractVerificationResult {
+    kind: VerificationOutcomeKind,
+    duplicate: bool,
+    booking_status: BookingStatus,
 }
 
 fn normalize_optional_idem_key(raw: Option<&str>) -> Result<Option<String>, ApiError> {

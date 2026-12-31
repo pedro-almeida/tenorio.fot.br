@@ -8,6 +8,7 @@
 */
 
 pub mod autentique_email_trigger;
+pub mod autentique_polling;
 pub mod contract_generator;
 pub mod delivery_email;
 pub mod models;

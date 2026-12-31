@@ -36,7 +36,7 @@ use tenorio_zorya_backend::public_booking::providers::mocks::{
     MockPaymentProvider, MockSignatureProvider,
 };
 use tenorio_zorya_backend::public_booking::providers::{
-    hmac_sha256, CheckoutLinkRequest, PaymentCheckOutput, SignerRole,
+    hmac_sha256, CheckoutLinkRequest, ContractCheckStatus, PaymentCheckOutput, SignerRole,
 };
 use tenorio_zorya_backend::public_booking::redaction::{BookingLogger, CapturedBookingLogSink};
 use tenorio_zorya_backend::public_booking::service::PublicBookingService;
@@ -92,6 +92,7 @@ fn enabled_test_config(pix_discount_bps: Option<i32>) -> PublicBookingConfig {
     PublicBookingConfig {
         booking_public_enabled: true,
         autentique_enabled: true,
+        autentique_polling_enabled: true,
         autentique_sandbox: true,
         autentique_api_url: "https://sandbox.example.invalid/graphql".to_string(),
         autentique_api_key: Some(SYN_AUTENTIQUE_API_KEY.to_string()),
@@ -707,7 +708,10 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
     .await;
     assert_eq!(st_bad_hmac, StatusCode::UNAUTHORIZED);
 
-    // Valid HMAC transitions pending_signature -> awaiting_deposit
+    // Valid HMAC wakes active API check; transitions pending_signature -> awaiting_deposit once confirmed
+    harness
+        .sig_mock
+        .set_contract_check_status(&doc_id, ContractCheckStatus::FullySigned);
     let valid_sig = sign_autentique_body(&signed_wh_body);
     let (st_good_hmac, wh_ack1) = send_req(
         &harness.app,
@@ -897,7 +901,10 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
     .await;
     assert_eq!(ooo_pay_ack["booking_status"], "manual_review");
 
-    // Even if Autentique signed arrives late after manual_review, sticky manual_review never auto-confirms!
+    // Even if Autentique API confirms signed late after manual_review, sticky manual_review never auto-confirms!
+    harness
+        .sig_mock
+        .set_contract_check_status(&ooo_doc, ContractCheckStatus::FullySigned);
     let late_sign_body = json!({
         "id": "aut-evt-ooo-late",
         "event": "document.finished",
@@ -957,6 +964,9 @@ async fn run_full_state_machine_and_security_suite(store: Arc<dyn PublicBookingS
     let exp_doc = exp_rec_before.autentique_document_id.unwrap();
     let exp_slug = exp_rec_before.infinitepay_slug.unwrap();
 
+    harness
+        .sig_mock
+        .set_contract_check_status(&exp_doc, ContractCheckStatus::FullySigned);
     let exp_sign_body = json!({
         "id": "aut-evt-exp-sign",
         "event": "document.finished",
@@ -1318,7 +1328,7 @@ async fn run_google_calendar_suite(store: Arc<dyn PublicBookingStore>) {
     let logs = CapturedBookingLogSink::new();
     let logger = BookingLogger::new(Arc::new(logs.clone()), cfg.configured_secrets());
     let service = Arc::new(
-        PublicBookingService::new(cfg, store, sig_mock, pay_mock.clone(), logger)
+        PublicBookingService::new(cfg, store, sig_mock.clone(), pay_mock.clone(), logger)
             .with_calendar_provider(cal_mock.clone())
             .with_clock(clock.as_fn()),
     );
@@ -1430,6 +1440,7 @@ async fn run_google_calendar_suite(store: Arc<dyn PublicBookingStore>) {
     let doc_id = rec.autentique_document_id.unwrap();
     let slug = rec.infinitepay_slug.unwrap();
 
+    sig_mock.set_contract_check_status(&doc_id, ContractCheckStatus::FullySigned);
     let sign_body =
         json!({"id": "aut-evt-cal-ok", "event": "document.finished", "document_id": doc_id})
             .to_string();
@@ -1549,6 +1560,7 @@ async fn run_google_calendar_suite(store: Arc<dyn PublicBookingStore>) {
         Some("external-race-conflict-event"),
     );
 
+    sig_mock.set_contract_check_status(&race_doc, ContractCheckStatus::FullySigned);
     let race_sign =
         json!({"id": "aut-evt-cal-race", "event": "document.finished", "document_id": race_doc})
             .to_string();
@@ -1642,6 +1654,7 @@ async fn run_google_calendar_suite(store: Arc<dyn PublicBookingStore>) {
     let err_doc = err_rec.autentique_document_id.unwrap();
     let err_slug = err_rec.infinitepay_slug.unwrap();
 
+    sig_mock.set_contract_check_status(&err_doc, ContractCheckStatus::FullySigned);
     let err_sign =
         json!({"id": "aut-evt-cal-err", "event": "document.finished", "document_id": err_doc})
             .to_string();

@@ -53,6 +53,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         public_booking_cfg.configured_secrets(),
     );
     let sweep_enabled = public_booking_cfg.expiration_sweep_enabled;
+    let autentique_polling_enabled =
+        public_booking_cfg.autentique_enabled && public_booking_cfg.autentique_polling_enabled;
     let public_booking = Arc::new(PublicBookingService::new(
         public_booking_cfg,
         public_booking_store,
@@ -99,6 +101,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             loop {
                 interval.tick().await;
                 let _ = sweep_service.run_expiration_sweep().await;
+            }
+        });
+    }
+
+    if autentique_polling_enabled {
+        let poll_service = Arc::clone(&public_booking);
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(60));
+            loop {
+                interval.tick().await;
+                let _ = poll_service.run_autentique_poll_cycle().await;
             }
         });
     }

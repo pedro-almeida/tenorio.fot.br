@@ -284,6 +284,26 @@ pub trait PublicBookingStore: Send + Sync {
         order_nsu: &str,
     ) -> Result<Option<PublicBookingRecord>, ApiError>;
 
+    async fn get_booking_by_autentique_document_id(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<PublicBookingRecord>, ApiError>;
+
+    async fn list_pending_contract_bookings(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<PublicBookingRecord>, ApiError>;
+
+    async fn record_unverified_signature_webhook(
+        &self,
+        dedup_key: &str,
+        booking_id: Option<Uuid>,
+        event_kind: &str,
+        payload_sha256: &str,
+        outcome: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ApiError>;
+
     async fn has_webhook_event(
         &self,
         provider: WebhookProvider,
@@ -555,6 +575,77 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
             .values()
             .find(|b| b.order_nsu == order_nsu)
             .cloned())
+    }
+
+    async fn get_booking_by_autentique_document_id(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<PublicBookingRecord>, ApiError> {
+        let state = self.inner.read().await;
+        Ok(state
+            .bookings
+            .values()
+            .find(|b| b.autentique_document_id.as_deref() == Some(document_id))
+            .cloned())
+    }
+
+    async fn list_pending_contract_bookings(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<PublicBookingRecord>, ApiError> {
+        let state = self.inner.read().await;
+        let mut list: Vec<PublicBookingRecord> = state
+            .bookings
+            .values()
+            .filter(|b| {
+                b.contract_status == ContractStatus::Pending
+                    && b.autentique_document_id.is_some()
+                    && !matches!(
+                        b.booking_status,
+                        BookingStatus::Confirmed
+                            | BookingStatus::Expired
+                            | BookingStatus::Canceled
+                            | BookingStatus::ManualReview
+                    )
+            })
+            .cloned()
+            .collect();
+        list.sort_by_key(|b| (b.updated_at, b.booking_id));
+        list.truncate(limit.min(500));
+        Ok(list)
+    }
+
+    async fn record_unverified_signature_webhook(
+        &self,
+        dedup_key: &str,
+        booking_id: Option<Uuid>,
+        event_kind: &str,
+        payload_sha256: &str,
+        outcome: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ApiError> {
+        let mut state = self.inner.write().await;
+        let wh_key = (
+            WebhookProvider::Autentique.as_str().to_string(),
+            dedup_key.to_string(),
+        );
+        if state.webhooks.contains_key(&wh_key) {
+            return Ok(true);
+        }
+        state.webhooks.insert(
+            wh_key,
+            StoredWebhookEvent {
+                event_id: Uuid::new_v4(),
+                provider: WebhookProvider::Autentique,
+                dedup_key: dedup_key.to_string(),
+                booking_id,
+                event_kind: event_kind.to_string(),
+                payload_sha256: payload_sha256.to_string(),
+                outcome: outcome.to_string(),
+                received_at: now,
+            },
+        );
+        Ok(false)
     }
 
     async fn has_webhook_event(
