@@ -26,10 +26,14 @@ jobs:
           node-version: '22'
       - name: Verify consent registry, Mozok headers, and security invariants
         run: node scripts/check-consent.mjs
+      - name: Verify frozen voice manifest and lazy audio guards
+        run: node scripts/check-voice-manifest.mjs
       - name: Run client gallery synthetic acceptance tests
         run: node scripts/test-client-gallery.mjs
       - name: Run public accessibility and browser speech regressions
         run: node scripts/test-public-accessibility.mjs
+      - name: Run frozen voice manifest and lazy playback tests
+        run: node scripts/test-voice-manifest.mjs
       - name: Verify five-language public UI coverage
         run: node scripts/test-i18n-coverage.mjs
       - name: Verify offline pt-BR and en-GB i18n parity
