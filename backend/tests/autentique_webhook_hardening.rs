@@ -16,8 +16,8 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use tenorio_zorya_backend::ai::local_noop::LocalDeterministicProvider;
+use tenorio_zorya_backend::auth::middleware::LoginRateLimiter;
 use tenorio_zorya_backend::auth::models::AuthConfig;
-use tenorio_zorya_backend::auth::routes::LoginRateLimiter;
 use tenorio_zorya_backend::auth::store::InMemoryAuthStore;
 use tenorio_zorya_backend::booking::store::InMemoryBookingStore;
 use tenorio_zorya_backend::catalog::models::CatalogConfig;
