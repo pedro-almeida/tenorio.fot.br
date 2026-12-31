@@ -418,7 +418,7 @@ pub fn parse_cloud_api_webhook(raw_body: &[u8]) -> Result<ParsedWebhookBatch, Ap
 
         for change in changes {
             let field = change.get("field").and_then(Value::as_str).unwrap_or("");
-            if field != "messages" {
+            if field != "messages" && field != "calls" {
                 batch.ignored_events += 1;
                 continue;
             }
@@ -436,22 +436,34 @@ pub fn parse_cloud_api_webhook(raw_body: &[u8]) -> Result<ParsedWebhookBatch, Ap
 
             let mut had_known = false;
 
-            if let Some(messages) = value.get("messages").and_then(Value::as_array) {
-                had_known = true;
-                for msg in messages {
-                    match parse_single_message(&waba_id, &phone_number_id, msg) {
-                        Some(parsed) => batch.messages.push(parsed),
-                        None => batch.ignored_events += 1,
+            if field == "calls" {
+                if let Some(calls) = value.get("calls").and_then(Value::as_array) {
+                    had_known = true;
+                    for call in calls {
+                        match parse_single_call(&waba_id, &phone_number_id, call) {
+                            Some(parsed) => batch.messages.push(parsed),
+                            None => batch.ignored_events += 1,
+                        }
                     }
                 }
-            }
+            } else {
+                if let Some(messages) = value.get("messages").and_then(Value::as_array) {
+                    had_known = true;
+                    for msg in messages {
+                        match parse_single_message(&waba_id, &phone_number_id, msg) {
+                            Some(parsed) => batch.messages.push(parsed),
+                            None => batch.ignored_events += 1,
+                        }
+                    }
+                }
 
-            if let Some(statuses) = value.get("statuses").and_then(Value::as_array) {
-                had_known = true;
-                for st in statuses {
-                    match parse_single_status(st) {
-                        Some(parsed) => batch.statuses.push(parsed),
-                        None => batch.ignored_events += 1,
+                if let Some(statuses) = value.get("statuses").and_then(Value::as_array) {
+                    had_known = true;
+                    for st in statuses {
+                        match parse_single_status(st) {
+                            Some(parsed) => batch.statuses.push(parsed),
+                            None => batch.ignored_events += 1,
+                        }
                     }
                 }
             }
@@ -631,6 +643,17 @@ fn parse_single_message(
                 .unwrap_or("");
             (text, json!({ "kind": "button", "payload": payload }))
         }
+        "call" => {
+            let event = msg
+                .get("call")
+                .and_then(|c| c.get("event"))
+                .and_then(Value::as_str)
+                .unwrap_or("connect");
+            (
+                "[chamada recebida]".to_string(),
+                json!({ "kind": "call", "event": event }),
+            )
+        }
         // Unknown message types are ignored gracefully with 200 OK.
         _ => return None,
     };
@@ -643,6 +666,42 @@ fn parse_single_message(
         message_type: msg_type.to_string(),
         body_text,
         metadata_json,
+        provider_timestamp: ts,
+    })
+}
+
+fn parse_single_call(
+    waba_id: &str,
+    phone_number_id: &str,
+    call: &Value,
+) -> Option<ParsedInboundMessage> {
+    let call_id = call.get("id").and_then(Value::as_str)?.trim();
+    let from = call.get("from").and_then(Value::as_str)?.trim();
+    if call_id.is_empty() || from.is_empty() {
+        return None;
+    }
+    let event = call
+        .get("event")
+        .and_then(Value::as_str)
+        .unwrap_or("connect");
+    let direction = call
+        .get("direction")
+        .and_then(Value::as_str)
+        .unwrap_or("USER_INITIATED");
+    let ts = parse_unix_timestamp(call.get("timestamp").and_then(Value::as_str));
+
+    Some(ParsedInboundMessage {
+        waba_id: waba_id.to_string(),
+        phone_number_id: phone_number_id.to_string(),
+        from_wa_id: from.to_string(),
+        wamid: call_id.to_string(),
+        message_type: "call".to_string(),
+        body_text: "[chamada recebida]".to_string(),
+        metadata_json: json!({
+            "kind": "call",
+            "event": event,
+            "direction": direction
+        }),
         provider_timestamp: ts,
     })
 }
@@ -732,6 +791,24 @@ pub struct InboundClassification {
     pub handoff_recommended: bool,
 }
 
+pub fn classify_inbound_message(message_type: &str, text: &str) -> InboundClassification {
+    match message_type.trim().to_ascii_lowercase().as_str() {
+        "audio" => InboundClassification {
+            intent: "audio_deflection",
+            is_opt_out: false,
+            is_opt_in: false,
+            handoff_recommended: false,
+        },
+        "call" => InboundClassification {
+            intent: "call_deflection",
+            is_opt_out: false,
+            is_opt_in: false,
+            handoff_recommended: false,
+        },
+        _ => classify_inbound_text(text),
+    }
+}
+
 pub fn classify_inbound_text(text: &str) -> InboundClassification {
     let norm = text.trim().to_ascii_lowercase();
     if matches!(
@@ -779,6 +856,9 @@ pub fn classify_inbound_text(text: &str) -> InboundClassification {
     if norm.contains("preco")
         || norm.contains("preço")
         || norm.contains("valor")
+        || norm.contains("pacote")
+        || norm.contains("pacotes")
+        || norm.contains("tabela")
         || norm.contains("orcamento")
         || norm.contains("orçamento")
     {
@@ -809,5 +889,71 @@ pub fn classify_inbound_text(text: &str) -> InboundClassification {
         is_opt_out: false,
         is_opt_in: false,
         handoff_recommended: false,
+    }
+}
+
+/// Formats the canonical repository catalog into a pt-BR reference snippet without confirming
+/// dates, discounts, bookings, contracts, or payments.
+pub fn format_catalog_reference_ptbr(
+    catalog: &crate::catalog::models::PublicCatalogResponse,
+) -> String {
+    let mut lines = Vec::with_capacity(catalog.packages.len() + 3);
+    lines.push(format!(
+        "Referência do catálogo oficial ({}, v{}):",
+        catalog.site, catalog.version
+    ));
+    for pkg in &catalog.packages {
+        lines.push(format!(
+            "- {} ({} fotos tratadas): Pix {} | Cartão {}",
+            pkg.name,
+            pkg.treated_photos,
+            crate::catalog::models::format_cents_brl_ptbr(pkg.pix_price_cents),
+            crate::catalog::models::format_cents_brl_ptbr(pkg.card_price_cents)
+        ));
+    }
+    lines.push(format!(
+        "- {}: {} por unidade",
+        catalog.extra_photo.name,
+        crate::catalog::models::format_cents_brl_ptbr(catalog.extra_photo.price_cents)
+    ));
+    lines.push(
+        "Importante: este assistente não confirma datas, descontos, reservas, contratos nem pagamentos."
+            .to_string(),
+    );
+    lines.join("\n")
+}
+
+/// Builds a pt-BR pending-approval draft clearly identifying the automated assistant (never Pedro).
+pub fn build_phase1_shadow_draft_text(
+    classification: &InboundClassification,
+    ai_output: &str,
+    catalog_reference: Option<&str>,
+) -> String {
+    let identity = "Olá! Sou um assistente automatizado da Tenório Fotografias (não sou o Pedro).";
+    match classification.intent {
+        "audio_deflection" => format!(
+            "{identity} Não consigo ouvir áudios por aqui. Pode enviar sua mensagem por texto, por favor? Assim deixo tudo organizado para revisão humana."
+        ),
+        "call_deflection" => format!(
+            "{identity} Não atendo chamadas por aqui. Pode enviar sua mensagem por texto, por favor? Assim deixo tudo organizado para revisão humana."
+        ),
+        "pricing_inquiry" => {
+            if let Some(catalog_ref) = catalog_reference {
+                format!(
+                    "{identity} Seguem os valores de referência solicitados para revisão humana antes do envio:\n{catalog_ref}"
+                )
+            } else {
+                format!(
+                    "{identity} Recebi sua dúvida sobre valores e pacotes. Não confirmo datas, descontos, reservas, contratos nem pagamentos; este rascunho aguarda revisão humana. ({ai_output})"
+                )
+            }
+        }
+        _ if classification.handoff_recommended => format!(
+            "[HANDOFF HUMANO RECOMENDADO] {identity} Encaminhei sua mensagem para revisão humana do Pedro. ({ai_output})"
+        ),
+        _ => format!(
+            "{identity} Intenção detectada: {}. Este rascunho aguarda revisão humana antes de qualquer envio. ({ai_output})",
+            classification.intent
+        ),
     }
 }

@@ -76,16 +76,27 @@ test('normalizeWhatsappShadowInbox handles backend WhatsAppConversation shape an
 test('normalizeWhatsappConversationDetail reads body_text/provider_timestamp, sorts chronologically, and stays read-only', () => {
   const detail = normalizeWhatsappConversationDetail({
     within_24h_window: true,
-    drafts: [{ draft_id: 'syn-draft-a' }],
+    drafts: [
+      {
+        draft_id: 'syn-draft-a',
+        trigger_message_id: 'syn-msg-1',
+        intent: 'audio_deflection',
+        draft_text: 'Olá! Sou um assistente automatizado da Tenório Fotografias (não sou o Pedro). Não consigo ouvir áudios por aqui. Pode enviar sua mensagem por texto, por favor?',
+        status: 'pending_approval'
+      }
+    ],
     messages: [
       {
+        message_id: 'syn-msg-2',
         direction: 'outbound',
         body_text: 'Segunda mensagem sintetica',
         status: 'read',
         provider_timestamp: '2026-12-29T12:05:00Z'
       },
       {
+        message_id: 'syn-msg-1',
         direction: 'inbound',
+        message_type: 'audio',
         body_text: 'Primeira mensagem sintetica',
         status: 'received',
         provider_timestamp: '2026-12-29T12:00:00Z'
@@ -104,8 +115,15 @@ test('normalizeWhatsappConversationDetail reads body_text/provider_timestamp, so
   assert.equal(detail.humanApprovalRequired, true);
   assert.equal(detail.within24hWindow, true);
   assert.equal(detail.draftsCount, 1);
+  assert.equal(detail.drafts[0].draftId, 'syn-draft-a');
+  assert.equal(detail.drafts[0].triggerMessageId, 'syn-msg-1');
+  assert.equal(detail.drafts[0].intent, 'audio_deflection');
+  assert.equal(detail.drafts[0].status, 'pending_approval');
+  assert.match(detail.drafts[0].draftText, /assistente automatizado/i);
   assert.equal(detail.messages.length, 3);
 
+  assert.equal(detail.messages[0].messageId, 'syn-msg-1');
+  assert.equal(detail.messages[0].messageType, 'audio');
   assert.equal(detail.messages[0].direction, 'inbound');
   assert.equal(detail.messages[0].body, 'Primeira mensagem sintetica');
   assert.equal(detail.messages[0].timestamp, '2026-12-29T12:00:00Z');
