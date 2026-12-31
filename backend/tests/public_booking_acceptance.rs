@@ -1920,3 +1920,193 @@ async fn postgres_reversible_migration_and_full_public_booking_lifecycle() {
 
     run_full_state_machine_and_security_suite(pg_store).await;
 }
+
+#[tokio::test]
+async fn infinitepay_webhook_requires_active_payment_check_and_handles_refusal_mismatch_and_replay()
+{
+    let store = Arc::new(InMemoryPublicBookingStore::new());
+    let harness = build_harness(enabled_test_config(None), store.clone());
+
+    // 1. Create hold -> contract -> sign contract -> create deposit checkout
+    let hold_payload = adult_hold_payload(
+        "idem-inf-136-001",
+        "essencial",
+        "2027-04-10T14:00:00Z",
+        "SIM",
+    );
+    let (st_hold, hold_body) = send_req(
+        &harness.app,
+        Method::POST,
+        "/api/booking/holds",
+        &[("idempotency-key", "idem-inf-136-001")],
+        Some(hold_payload.to_string()),
+    )
+    .await;
+    assert_eq!(st_hold, StatusCode::CREATED);
+    let booking_id = Uuid::parse_str(hold_body["booking_id"].as_str().unwrap()).unwrap();
+    let order_nsu = hold_body["order_nsu"].as_str().unwrap().to_string();
+
+    let (st_ct, _) = send_req(
+        &harness.app,
+        Method::POST,
+        &format!("/api/booking/holds/{booking_id}/contract"),
+        &[("idempotency-key", "idem-inf-136-ct")],
+        Some(json!({ "idempotency_key": "idem-inf-136-ct" }).to_string()),
+    )
+    .await;
+    assert_eq!(st_ct, StatusCode::OK);
+
+    let rec_ct = store.get_booking_by_id(booking_id).await.unwrap().unwrap();
+    let doc_id = rec_ct.autentique_document_id.unwrap();
+    harness
+        .sig_mock
+        .set_contract_check_status(&doc_id, ContractCheckStatus::FullySigned);
+    let aut_wh = json!({
+        "event": {
+            "id": "syn-aut-evt-136-001",
+            "type": "signature.accepted",
+            "data": { "object": { "document": doc_id } }
+        }
+    })
+    .to_string();
+    let aut_sig = sign_autentique_body(&aut_wh);
+    let (st_aut, _) = send_req(
+        &harness.app,
+        Method::POST,
+        "/api/booking/webhooks/autentique",
+        &[("x-autentique-signature", &aut_sig)],
+        Some(aut_wh),
+    )
+    .await;
+    assert_eq!(st_aut, StatusCode::OK);
+
+    let (st_co, _) = send_req(
+        &harness.app,
+        Method::POST,
+        &format!("/api/booking/holds/{booking_id}/checkout"),
+        &[("idempotency-key", "idem-inf-136-co")],
+        Some(json!({ "idempotency_key": "idem-inf-136-co" }).to_string()),
+    )
+    .await;
+    assert_eq!(st_co, StatusCode::OK);
+    let rec_co = store.get_booking_by_id(booking_id).await.unwrap().unwrap();
+    let slug = rec_co.infinitepay_slug.unwrap();
+
+    // 2. Simulated refusal/failure (`success: false, paid: false`) -> state stays awaiting_deposit
+    harness.pay_mock.set_payment_check_response(
+        &order_nsu,
+        "syn-tx-136-refused",
+        &slug,
+        PaymentCheckOutput {
+            success: false,
+            paid: false,
+            order_nsu: Some(order_nsu.clone()),
+            amount_cents: 0,
+            paid_amount_cents: 0,
+            installments: None,
+            capture_method: DepositCaptureMethod::Unknown,
+            receipt_url: None,
+        },
+    );
+    let refused_wh = json!({
+        "event": "payment_failed",
+        "invoice_slug": slug,
+        "order_nsu": order_nsu,
+        "transaction_nsu": "syn-tx-136-refused",
+        "paid": true
+    })
+    .to_string();
+    let (st_ref, ref_ack) = send_req(
+        &harness.app,
+        Method::POST,
+        "/api/booking/webhooks/infinitepay",
+        &[],
+        Some(refused_wh),
+    )
+    .await;
+    assert_eq!(st_ref, StatusCode::OK);
+    assert_eq!(ref_ack["booking_status"], "awaiting_deposit");
+
+    // 3. Mismatched order_nsu from /payment_check -> refused, state stays awaiting_deposit
+    harness.pay_mock.set_payment_check_response(
+        &order_nsu,
+        "syn-tx-136-mismatch",
+        &slug,
+        PaymentCheckOutput {
+            success: true,
+            paid: true,
+            order_nsu: Some("WRONG-ORDER-NSU".to_string()),
+            amount_cents: 16_495,
+            paid_amount_cents: 16_495,
+            installments: Some(1),
+            capture_method: DepositCaptureMethod::Pix,
+            receipt_url: None,
+        },
+    );
+    let mismatch_wh = json!({
+        "invoice_slug": slug,
+        "order_nsu": order_nsu,
+        "transaction_nsu": "syn-tx-136-mismatch"
+    })
+    .to_string();
+    let (st_mm, mm_ack) = send_req(
+        &harness.app,
+        Method::POST,
+        "/api/booking/webhooks/infinitepay",
+        &[],
+        Some(mismatch_wh),
+    )
+    .await;
+    assert_eq!(st_mm, StatusCode::OK);
+    assert_eq!(mm_ack["booking_status"], "awaiting_deposit");
+
+    // 4. Simulated success verified by /payment_check -> transitions to confirmed
+    harness.pay_mock.set_payment_check_response(
+        &order_nsu,
+        "syn-tx-136-ok",
+        &slug,
+        PaymentCheckOutput {
+            success: true,
+            paid: true,
+            order_nsu: Some(order_nsu.clone()),
+            amount_cents: 16_495,
+            paid_amount_cents: 16_495,
+            installments: Some(1),
+            capture_method: DepositCaptureMethod::Pix,
+            receipt_url: Some("https://receipt.example.invalid/syn-136".to_string()),
+        },
+    );
+    let ok_wh = json!({
+        "invoice_slug": slug,
+        "order_nsu": order_nsu,
+        "transaction_nsu": "syn-tx-136-ok"
+    })
+    .to_string();
+    let checks_before = harness.pay_mock.check_call_count();
+    let (st_ok, ok_ack) = send_req(
+        &harness.app,
+        Method::POST,
+        "/api/booking/webhooks/infinitepay",
+        &[],
+        Some(ok_wh.clone()),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK);
+    assert_eq!(ok_ack["duplicate"], false);
+    assert_eq!(ok_ack["booking_status"], "confirmed");
+    assert_eq!(harness.pay_mock.check_call_count(), checks_before + 1);
+
+    // 5. Duplicate replay -> 200 OK, duplicate=true, zero extra /payment_check calls
+    let (st_dup, dup_ack) = send_req(
+        &harness.app,
+        Method::POST,
+        "/api/booking/webhooks/infinitepay",
+        &[],
+        Some(ok_wh),
+    )
+    .await;
+    assert_eq!(st_dup, StatusCode::OK);
+    assert_eq!(dup_ack["duplicate"], true);
+    assert_eq!(dup_ack["booking_status"], "confirmed");
+    assert_eq!(harness.pay_mock.check_call_count(), checks_before + 1);
+}
