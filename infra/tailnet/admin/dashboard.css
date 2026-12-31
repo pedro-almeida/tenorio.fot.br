@@ -624,7 +624,7 @@
 /* Cards & Grids */
 .panel-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 16px;
 }
 
@@ -764,9 +764,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Balanced responsive grid for DEPOIS (7 fields) */
+/* Balanced responsive grid for DEPOIS (8 fields) */
 .vault-grid-depois {
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 }
 
 .vault-field-card {

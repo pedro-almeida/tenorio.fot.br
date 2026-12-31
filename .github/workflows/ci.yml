@@ -58,6 +58,8 @@ jobs:
         run: node scripts/test-public-leak-guard.mjs
       - name: Run minimal public-edge Nginx persistence and gate guards
         run: node scripts/test-nginx-public-edge.mjs
+      - name: Run admin mobile/vault/Calendar/Postpone checklist and parity guards
+        run: node scripts/test-admin-mobile-checklist.mjs
 
   rust-backend:
     runs-on: ubuntu-latest
