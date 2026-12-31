@@ -43,7 +43,7 @@ Options considered:
 - Issue `#131` closed: test proven and rollback completed on 2026-12-30 (`AUTENTIQUE_WEBHOOK_TEST_ENABLED=false`, test endpoint removed from live, test secret cleared, official code preserved, generic `404`, grep `0`).
 - `.env.example` and `PublicBookingConfig::default()` keep `AUTENTIQUE_ENABLED=false` and `BOOKING_PUBLIC_ENABLED=false`.
 - `AUTENTIQUE_WEBHOOK_SECRET` is loaded strictly from server env via `read_non_placeholder_env("AUTENTIQUE_WEBHOOK_SECRET")` (`backend/src/public_booking/models.rs`); `docs/admin-integrations-vault.md` lists `autentique` among the 6 vault integrations.
-- `AUTENTIQUE_SANDBOX` defaults to `true` in `PublicBookingConfig::default()` (`backend/src/public_booking/models.rs`), whereas the standalone `AutentiqueClient::from_env()` (`backend/src/autentique.rs`) defaults `AUTENTIQUE_SANDBOX` to `false` when unset.
+- `AUTENTIQUE_SANDBOX` defaults to `true` when unset in both `PublicBookingConfig::default()` (`backend/src/public_booking/models.rs`) and the standalone `AutentiqueClient::from_env()` (`backend/src/autentique.rs`); only an explicit `false` disables it.
 - Strict `x-autentique-signature` raw 64-hex HMAC verification is implemented in `backend/src/public_booking/providers/autentique.rs` (PR `#126`).
 - Minimal public-edge Nginx template (`infra/nginx/public-edge-minimal.conf.template`, issue `#132`) keeps `proxy_pass` commented/disabled pending live config validation.
 
@@ -52,7 +52,6 @@ Options considered:
 - **Live webhook secret provisioning:** Confirm where the official `AUTENTIQUE_WEBHOOK_SECRET` will be provisioned on the VPS (env file vs. integrations vault) — never commit or expose the value.
 - **Live HMAC header & encoding (`TODO(verify-doc)` #1):** Confirm in real Autentique v2 deliveries whether the header is exactly `x-autentique-signature` carrying a raw 64-hex digest with no `sha256=` prefix.
 - **Live webhook payload shape (`TODO(verify-doc)` #4):** Confirm exact JSON paths for `event.id`, `event.type`, `document_id`, and multi-signer completion semantics (client + legal guardian for minors).
-- **Live `AUTENTIQUE_SANDBOX` alignment:** Decide whether standalone `AutentiqueClient::from_env()` should stay default `false` or be aligned with `PublicBookingConfig` (`true`) before any live call.
 - **Issue `#132`:** Complete live Nginx validation before exposing `/api/booking/webhooks/autentique` through the public edge.
 - **Issue `#134`:** Wire active API confirmation (`document_is_fully_signed`) before allowing any booking state transition from a webhook event.
 - **Issue `#135`:** Complete legal review and owner approval of the public notice before launch.

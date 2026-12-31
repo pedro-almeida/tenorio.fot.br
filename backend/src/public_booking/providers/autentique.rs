@@ -231,7 +231,7 @@ impl SignatureProvider for AutentiqueAdapter {
         }
 
         let body = json!({
-            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed_at rejected_at } } }",
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed { created_at } rejected { created_at } } } }",
             "variables": { "id": trimmed_id }
         });
 
@@ -335,10 +335,11 @@ pub fn parse_autentique_contract_check(
     let mut signed_count = 0usize;
     let mut rejected_count = 0usize;
     for sig in signatures {
-        if sig.get("rejected_at").is_some_and(|v| !v.is_null()) {
+        let (signed_at, rejected_at) = crate::autentique::signature_timestamps(sig);
+        if rejected_at.is_some() {
             rejected_count += 1;
         }
-        if sig.get("signed_at").is_some_and(|v| !v.is_null()) {
+        if signed_at.is_some() {
             signed_count += 1;
         }
     }

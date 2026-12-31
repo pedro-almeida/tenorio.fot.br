@@ -200,8 +200,8 @@ fn adaptive_schedule_and_graphql_parser_cover_all_states() {
         "data": {
             "document": {
                 "signatures": [
-                    { "public_id": "s1", "signed_at": "2026-12-31T10:00:00Z", "rejected_at": null },
-                    { "public_id": "s2", "signed_at": "2026-12-31T10:01:00Z", "rejected_at": null }
+                    { "public_id": "s1", "signed": { "created_at": "2026-12-31T10:00:00Z" }, "rejected": null },
+                    { "public_id": "s2", "signed": { "created_at": "2026-12-31T10:01:00Z" }, "rejected": null }
                 ]
             }
         }
@@ -220,8 +220,8 @@ fn adaptive_schedule_and_graphql_parser_cover_all_states() {
         "data": {
             "document": {
                 "signatures": [
-                    { "public_id": "s1", "signed_at": "2026-12-31T10:00:00Z", "rejected_at": null },
-                    { "public_id": "s2", "signed_at": null, "rejected_at": null }
+                    { "public_id": "s1", "signed": { "created_at": "2026-12-31T10:00:00Z" }, "rejected": null },
+                    { "public_id": "s2", "signed": null, "rejected": null }
                 ]
             }
         }
@@ -235,7 +235,7 @@ fn adaptive_schedule_and_graphql_parser_cover_all_states() {
         "data": {
             "document": {
                 "signatures": [
-                    { "public_id": "s1", "signed_at": null, "rejected_at": "2026-12-31T10:02:00Z" }
+                    { "public_id": "s1", "signed": null, "rejected": { "created_at": "2026-12-31T10:02:00Z" } }
                 ]
             }
         }

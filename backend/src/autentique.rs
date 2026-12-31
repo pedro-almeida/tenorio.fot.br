@@ -44,8 +44,8 @@ pub struct CreatedDocument {
 impl AutentiqueClient {
     /// Builds an Autentique client from environment variables.
     ///
-    /// Note: `AUTENTIQUE_SANDBOX` defaults to `false` when unset. Staging and
-    /// development environments must explicitly set `AUTENTIQUE_SANDBOX=true`.
+    /// Note: `AUTENTIQUE_SANDBOX` defaults to `true` when unset (project
+    /// invariant). Only an explicit `AUTENTIQUE_SANDBOX=false` disables it.
     /// All contract, signature, billing, and webhook gates remain OFF by default.
     pub fn from_env() -> Result<Self, ApiError> {
         let token = std::env::var("AUTENTIQUE_TOKEN")
@@ -57,9 +57,7 @@ impl AutentiqueClient {
                     "AUTENTIQUE_TOKEN is not configured on the server".into(),
                 )
             })?;
-        let sandbox = std::env::var("AUTENTIQUE_SANDBOX")
-            .map(|v| v.trim().eq_ignore_ascii_case("true"))
-            .unwrap_or(false);
+        let sandbox = parse_sandbox(std::env::var("AUTENTIQUE_SANDBOX").ok().as_deref());
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(AUTENTIQUE_HTTP_TIMEOUT_SECS))
             .build()
@@ -86,7 +84,7 @@ impl AutentiqueClient {
             ));
         }
         let operations = json!({
-            "query": "mutation CreateDocumentMutation($document: DocumentInput!, $signers: [SignerInput!]!, $file: Upload!) { createDocument(document: $document, signers: $signers, file: $file) { id name created_at signatures { public_id name email action { name } link { short_link } } } }",
+            "query": "mutation CreateDocumentMutation($document: DocumentInput!, $signers: [SignerInput!]!, $file: Upload!) { createDocument(document: $document, signers: $signers, file: $file) { id name created_at signatures { public_id name email action { name } link { short_link } signed { created_at } rejected { created_at } } } }",
             "variables": {
                 "document": {"name": document_name, "refusable": true, "sandbox": self.sandbox},
                 "signers": [{"name": signer_name, "email": signer_email, "action": "SIGN"}],
@@ -125,7 +123,7 @@ impl AutentiqueClient {
 
     pub async fn document_is_fully_signed(&self, document_id: &str) -> Result<bool, ApiError> {
         let body = json!({
-            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed_at rejected_at } } }",
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed { created_at } rejected { created_at } } } }",
             "variables": {"id": document_id}
         });
         let response = self
@@ -147,6 +145,11 @@ impl AutentiqueClient {
             .map_err(|_| ApiError::ServiceUnavailable("Autentique response was invalid".into()))?;
         parse_fully_signed(&value)
     }
+}
+
+/// Sandbox is ON unless the value is an explicit `false`.
+fn parse_sandbox(raw: Option<&str>) -> bool {
+    !raw.is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
 }
 
 fn graphql_data(value: &Value) -> Result<&Value, ApiError> {
@@ -189,9 +192,23 @@ pub fn parse_fully_signed(value: &Value) -> Result<bool, ApiError> {
         .ok_or_else(|| ApiError::ServiceUnavailable("document signatures missing".into()))?;
     Ok(!signatures.is_empty()
         && signatures.iter().all(|item| {
-            item.get("signed_at").is_some_and(|v| !v.is_null())
-                && item.get("rejected_at").is_none_or(Value::is_null)
+            let (signed_at, rejected_at) = signature_timestamps(item);
+            signed_at.is_some() && rejected_at.is_none()
         }))
+}
+
+/// Maps the official `signed { created_at }` / `rejected { created_at }` shape
+/// to the internal `(signed_at, rejected_at)` pair. Null or missing objects
+/// and null timestamps map to `None`.
+pub fn signature_timestamps(item: &Value) -> (Option<String>, Option<String>) {
+    let at = |key: &str| {
+        item.get(key)
+            .and_then(|v| v.get("created_at"))
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    (at("signed"), at("rejected"))
 }
 
 fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
@@ -232,13 +249,50 @@ mod tests {
 
     #[test]
     fn parses_created_document_and_signed_state() {
-        let created = json!({"data":{"createDocument":{"id":"doc-1","signatures":[{"link":{"short_link":"https://example.invalid/sign"}}]}}});
+        let created = json!({"data":{"createDocument":{"id":"doc-1","signatures":[{"link":{"short_link":"https://example.invalid/sign"},"signed":null,"rejected":null}]}}});
         assert_eq!(parse_created_document(&created).unwrap().id, "doc-1");
-        let signed = json!({"data":{"document":{"signatures":[{"signed_at":"2026-12-22T00:00:00Z","rejected_at":null}]}}});
+        let signed = json!({"data":{"document":{"signatures":[{"signed":{"created_at":"2026-12-22T00:00:00Z"},"rejected":null}]}}});
         assert!(parse_fully_signed(&signed).unwrap());
-        let pending =
-            json!({"data":{"document":{"signatures":[{"signed_at":null,"rejected_at":null}]}}});
+        let pending = json!({"data":{"document":{"signatures":[{"signed":null,"rejected":null}]}}});
         assert!(!parse_fully_signed(&pending).unwrap());
+    }
+
+    #[test]
+    fn maps_signed_and_rejected_created_at() {
+        let item = json!({"signed":{"created_at":"2026-12-22T00:00:00Z"},"rejected":null});
+        assert_eq!(
+            signature_timestamps(&item),
+            (Some("2026-12-22T00:00:00Z".to_string()), None)
+        );
+        let item = json!({"signed":null,"rejected":{"created_at":"2026-12-23T00:00:00Z"}});
+        assert_eq!(
+            signature_timestamps(&item),
+            (None, Some("2026-12-23T00:00:00Z".to_string()))
+        );
+        assert_eq!(signature_timestamps(&json!({})), (None, None));
+        // Legacy flat fields are not part of the official schema and are ignored.
+        let legacy =
+            json!({"signatures":[{"signed_at":"2026-12-22T00:00:00Z","rejected_at":null}]});
+        let doc = json!({"data":{"document":legacy}});
+        assert!(!parse_fully_signed(&doc).unwrap());
+    }
+
+    #[test]
+    fn rejected_signature_is_not_fully_signed() {
+        let both = json!({"data":{"document":{"signatures":[{"signed":{"created_at":"a"},"rejected":{"created_at":"b"}}]}}});
+        assert!(!parse_fully_signed(&both).unwrap());
+        let mixed = json!({"data":{"document":{"signatures":[{"signed":{"created_at":"a"},"rejected":null},{"signed":null,"rejected":null}]}}});
+        assert!(!parse_fully_signed(&mixed).unwrap());
+    }
+
+    #[test]
+    fn sandbox_defaults_to_true_unless_explicit_false() {
+        assert!(parse_sandbox(None));
+        assert!(parse_sandbox(Some("")));
+        assert!(parse_sandbox(Some("true")));
+        assert!(parse_sandbox(Some("garbage")));
+        assert!(!parse_sandbox(Some("false")));
+        assert!(!parse_sandbox(Some(" FALSE ")));
     }
 
     #[test]
