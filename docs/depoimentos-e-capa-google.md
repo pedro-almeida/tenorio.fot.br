@@ -72,6 +72,41 @@ Preencher somente com depoimento **real** enviado pela própria pessoa cliente a
 4. Validar o resultado com Pedro antes de qualquer ação externa; **não** fazer upload nem publicar automaticamente.
 5. Registrar o arquivo escolhido, a origem no registro de consentimento e a aprovação explícita de Pedro antes de subir manualmente no Perfil do Google.
 
+### 2.4 Capa Candidata Preparada (Issue #138)
+
+- **Status da capa candidata:** `aguardando aprovação exata do Pedro — NÃO PUBLICAR`
+- **Issue relacionada:** `Issue #138` (`chore(vitrine): validar e concluir capa do Google`)
+- **Aceite do Pedro:** `PENDENTE`
+
+#### Avaliação técnica de enquadramento `16:9` (somente `A01`, `A03–A12`; `A02` excluída)
+
+| Código | Arquivo de origem | Dimensões originais | Proporção | Perda vertical ao recortar `16:9` | Viabilidade |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`A11`** | `assets/img/portfolio/a11.webp` | **`988 × 658 px`** | **`1,50:1` (paisagem 3:2)** | **`15,5%` (`102 px`)** | **Recomendada (única foto paisagem)** |
+| `A05`, `A07` | `a05.webp`, `a07.webp` | `1080 × 1080 px` | `1,00:1` (quadrada) | `43,7%` (`472 px`) | Descartada: corte excessivo de cabeça/corpo |
+| `A01`, `A03`, `A04`, `A08`, `A09`, `A10`, `A12` | `a01.webp`–`a12.webp` | `864 × 1080 px` | `0,80:1` (retrato 4:5) | `55,0%` (`594 px`) | Descartada: retrato vertical e largura abaixo do mínimo (`1024 px`) |
+| `A06` | `a06.webp` | `810 × 1080 px` | `0,75:1` (retrato 3:4) | `57,8%` (`624 px`) | Descartada: retrato vertical e largura abaixo do mínimo (`1024 px`) |
+
+> **Justificativa:** Entre as 11 fotos autorizadas do conjunto `A01`/`A03–A12`, **`A11`** é a única fotografia em orientação paisagem (`3:2`). O recorte `16:9` preserva `100%` da largura e descarta apenas `15,5%` da altura (`top=56 px`, `bottom=612 px`), mantendo o casal, os rostos, as mãos e a barriga gestante íntegros sob luz natural dourada. Fotos fora de `A01`/`A03–A12` não foram consideradas.
+
+#### Proveniência e especificações da capa gerada
+
+| Campo | Valor verificado |
+| :--- | :--- |
+| Código autorizado | **`A11`** (`authorizationType: autorizacao_pedro`, `marketingConsent: true`, `containsMinor: false`, fora de `blockedClients`) |
+| Arquivo de origem | `assets/img/portfolio/a11.webp` (`988 × 658 px`, WebP sem EXIF) |
+| Recorte nativo `16:9` | `988 × 556 px` (`x: 0..988`, `y: 56..612`) |
+| Capa candidata (offline) | `docs/assets/google-cover/capa-google-a11-16x9.jpg` |
+| Prova visual de área segura (PR) | `docs/assets/google-cover/preview-safe-area-a11.png` (somente revisão; **não** enviar ao Google) |
+| Dimensões da capa | **`2120 × 1192 px`** (proporção `1,7785:1`, reamostrada por Lanczos a partir de `988 × 556 px`) |
+| Formato e tamanho | **JPEG progressivo** (`subsampling 4:4:4`, qualidade `90`), **`375,8 KB`** (`384769` bytes — dentro de `10 KB` a `5 MB`) |
+| Metadados EXIF/GPS/XMP/ICC | **Ausentes** (`APP1`, `APP2`, `APP13` e `COM` removidos; verificado por `scripts/check-google-cover.mjs`) |
+| Sobreposição visual | Nenhuma (sem texto, marca d'água, moldura ou logo artificial) |
+| Área segura | Mulher e barriga gestante dentro da faixa central `70% × 70%`; ambos os rostos íntegros no quadro `16:9` completo (o rosto masculino fica próximo à borda direita de `85%`, sem corte no enquadramento `16:9`). |
+| Observação de nitidez | Como o arquivo disponível no repositório tem `988 × 658 px`, a saída `2120 × 1192 px` envolve ampliação `2,15×`. Se Pedro aprovar `A11` e possuir o original em alta resolução offline, o mesmo recorte pode ser regenerado sem ampliação antes do upload manual. |
+| Validação automatizada | `node scripts/check-google-cover.mjs` |
+| Status | **`aguardando aprovação exata do Pedro — NÃO PUBLICAR`** |
+
 ---
 
 ## 3. Fora de Escopo e Proibições
