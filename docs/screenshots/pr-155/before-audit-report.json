@@ -1,0 +1,1492 @@
+{
+  "phase": "before",
+  "overflow": {
+    "index_desktop_1280": false,
+    "galeria_desktop_1280": false,
+    "admin_login_desktop_1280": false,
+    "admin_workspace_desktop_1280": false,
+    "index_mobile_390": false,
+    "admin_mobile_390": false,
+    "index_mobile_320": false
+  },
+  "checks": [
+    {
+      "label": "index/light/a11y-fab",
+      "status": "error",
+      "error": "Locator.hover: Timeout 2000ms exceeded.\nCall log:\n  - waiting for locator(\".a11y-fab\").first\n    - locator resolved to <button type=\"button\" class=\"a11y-fab\" aria-expanded=\"true\" id=\"a11y-panel-toggle\" aria-haspopup=\"dialog\" aria-controls=\"a11y-panel\" aria-label=\"Accessibility and language, English selected\">…</button>\n  - attempting hover action\n    2 × waiting for element to be visible and stable\n      - element is visible and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div aria-hidden=\"true\" class=\"a11y-backdrop\"></div> intercepts pointer events\n    - retrying hover action\n    - waiting 20ms\n    2 × waiting for element to be visible and stable\n      - element is visible and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div aria-hidden=\"true\" class=\"a11y-backdrop\"></div> intercepts pointer events\n    - retrying hover action\n      - waiting 100ms\n    4 × waiting for element to be visible and stable\n      - element is visible and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div aria-hidden=\"true\" class=\"a11y-backdrop\"></div> intercepts pointer events\n    - retrying hover action\n      - waiting 500ms\n"
+    },
+    {
+      "label": "index/light/a11y-close",
+      "status": "checked",
+      "size": "63.7x44",
+      "target_ok": true,
+      "hover_changes": [
+        "bg",
+        "color",
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "focus_changes": [
+        "bg",
+        "color",
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "bg",
+        "color",
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-toggle-0 (unpressed)",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": "false",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-select-cvd",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-scale-pressed",
+      "status": "checked",
+      "size": "144.5x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": "true",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-scale-unpressed",
+      "status": "checked",
+      "size": "144.5x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": "false",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-lang-checked",
+      "status": "checked",
+      "size": "54.8x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": "true",
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-lang-unchecked",
+      "status": "checked",
+      "size": "54.8x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": "false",
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-speech-btn",
+      "status": "checked",
+      "size": "126.3x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-libras-btn",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/light/a11y-reset-btn",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-toggle-pressed (dark)",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": "true",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-toggle-unpressed (dark)",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": "false",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-scale-pressed (dark)",
+      "status": "checked",
+      "size": "144.5x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": "true",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-scale-unpressed (dark)",
+      "status": "checked",
+      "size": "144.5x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": "false",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-lang-checked (dark)",
+      "status": "checked",
+      "size": "54.8x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": "true",
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-lang-unchecked (dark)",
+      "status": "checked",
+      "size": "54.8x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": "false",
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-speech-btn (dark)",
+      "status": "checked",
+      "size": "126.3x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/dark/a11y-reset-btn (dark)",
+      "status": "checked",
+      "size": "294x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor",
+        "outlineWidth"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(237, 231, 221)",
+        "borderColor": "rgb(237, 231, 221)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/nav-link",
+      "status": "checked",
+      "size": "65.3x44",
+      "target_ok": true,
+      "hover_changes": [
+        "textDecoration"
+      ],
+      "focus_changes": [
+        "textDecoration",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "textDecoration",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "index/public/nav-cta",
+      "status": "checked",
+      "size": "105.5x44",
+      "target_ok": true,
+      "hover_changes": [
+        "textDecoration"
+      ],
+      "focus_changes": [
+        "textDecoration",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "textDecoration",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "index/public/btn-primary",
+      "status": "checked",
+      "size": "155.5x50",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(107, 70, 43)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/btn-secondary",
+      "status": "checked",
+      "size": "159.9x50",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(237, 231, 221)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/service-link",
+      "status": "checked",
+      "size": "321.3x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "underline",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "index/public/a11y-section-listen",
+      "status": "checked",
+      "size": "44x44",
+      "target_ok": true,
+      "hover_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineColor"
+      ],
+      "focus_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": "false",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/filter-btn (pressed)",
+      "status": "checked",
+      "size": "99.3x44",
+      "target_ok": true,
+      "hover_changes": [
+        "outlineColor"
+      ],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(28, 20, 13)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "none",
+        "ariaPressed": "true",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(28, 20, 13)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/filter-btn (unpressed)",
+      "status": "checked",
+      "size": "86.9x44",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "none",
+        "ariaPressed": "false",
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(58, 42, 29)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/inline-disclosure-btn",
+      "status": "checked",
+      "size": "220x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "underline",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "index/public/portfolio-trigger",
+      "status": "checked",
+      "size": "272.8x340.9",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(58, 42, 29)",
+        "color": "rgb(0, 0, 0)",
+        "borderColor": "rgb(0, 0, 0)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(58, 42, 29)",
+        "color": "rgb(0, 0, 0)",
+        "borderColor": "rgb(0, 0, 0)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/package-btn",
+      "status": "checked",
+      "size": "321.3x50",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(107, 70, 43)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/footer-link",
+      "status": "checked",
+      "size": "194.5x44",
+      "target_ok": true,
+      "hover_changes": [
+        "textDecoration"
+      ],
+      "focus_changes": [
+        "textDecoration",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "textDecoration",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "index/public/footer-link-btn",
+      "status": "checked",
+      "size": "113.5x44",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "underline",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(247, 244, 239)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "index/public/quote-input-name",
+      "status": "checked",
+      "size": "453.5x52.8",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/quote-select-servico",
+      "status": "missing"
+    },
+    {
+      "label": "index/public/quote-textarea-detalhes",
+      "status": "missing"
+    },
+    {
+      "label": "index/public/quote-submit-btn",
+      "status": "checked",
+      "size": "240.5x50",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(107, 70, 43)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/quote-copy-btn (disabled)",
+      "status": "checked",
+      "size": "157.8x50",
+      "target_ok": true,
+      "hover_changes": [],
+      "focus_changes": [],
+      "active_changes": [],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": true
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/public/lang-select",
+      "status": "missing"
+    },
+    {
+      "label": "index/public/filter-click-state",
+      "status": "checked",
+      "ariaPressedAfterClick": "false"
+    },
+    {
+      "label": "index/lightbox/lightbox-prev",
+      "status": "checked",
+      "size": "44x44",
+      "target_ok": true,
+      "hover_changes": [
+        "bg",
+        "color",
+        "outlineColor"
+      ],
+      "focus_changes": [
+        "bg",
+        "color",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(247, 244, 239)",
+        "color": "rgb(44, 31, 20)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(44, 31, 20)",
+        "color": "rgb(247, 244, 239)",
+        "borderColor": "rgb(44, 31, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "index/lightbox/lightbox-next",
+      "status": "hidden"
+    },
+    {
+      "label": "index/lightbox/lightbox-close",
+      "status": "hidden"
+    },
+    {
+      "label": "index/form/empty-submit-feedback",
+      "status": "checked",
+      "feedbackText": "Enter your name, session type and city to prepare the quotation.",
+      "feedbackClass": "form-feedback is-error"
+    },
+    {
+      "label": "galeria/btn-primary",
+      "status": "checked",
+      "size": "169.9x45.9",
+      "target_ok": true,
+      "hover_changes": [
+        "bg",
+        "borderColor"
+      ],
+      "focus_changes": [
+        "bg",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgb(22, 21, 20)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(84, 69, 54)",
+        "color": "rgb(255, 255, 255)",
+        "borderColor": "rgb(84, 69, 54)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "galeria/btn-secondary",
+      "status": "checked",
+      "size": "207.6x45.9",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(243, 241, 237, 0.776)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "galeria/nav-link",
+      "status": "checked",
+      "size": "100.9x44",
+      "target_ok": true,
+      "hover_changes": [
+        "textDecoration"
+      ],
+      "focus_changes": [
+        "textDecoration",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "textDecoration",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "underline"
+      }
+    },
+    {
+      "label": "admin/v4-nav-link (current)",
+      "status": "missing"
+    },
+    {
+      "label": "admin/v4-nav-link",
+      "status": "checked",
+      "size": "199x40",
+      "target_ok": false,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(243, 241, 237, 0.384)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(243, 241, 237, 0.816)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "admin/v4-nav-site-link",
+      "status": "checked",
+      "size": "199x40",
+      "target_ok": false,
+      "hover_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineColor"
+      ],
+      "focus_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "active_changes": [
+        "bg",
+        "color",
+        "borderColor",
+        "outlineStyle",
+        "outlineColor"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(82, 79, 74)",
+        "borderColor": "rgb(82, 79, 74)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(243, 241, 237, 0.776)",
+        "color": "rgb(35, 34, 32)",
+        "borderColor": "rgb(35, 34, 32)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "admin/overview-card",
+      "status": "checked",
+      "size": "485.5x116",
+      "target_ok": true,
+      "hover_changes": [
+        "bg",
+        "borderColor"
+      ],
+      "focus_changes": [
+        "bg",
+        "borderColor",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "bg",
+        "borderColor",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgb(250, 249, 247)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(218, 214, 207)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(245, 243, 239)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(65, 64, 61)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "admin/btn-primary",
+      "status": "hidden"
+    },
+    {
+      "label": "admin/btn-secondary",
+      "status": "checked",
+      "size": "62.6x44",
+      "target_ok": true,
+      "hover_changes": [
+        "bg"
+      ],
+      "focus_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "bg",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgb(255, 255, 255)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgb(246, 244, 241)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "none"
+      }
+    },
+    {
+      "label": "admin/vault-where-btn",
+      "status": "checked",
+      "size": "72.9x15",
+      "target_ok": false,
+      "hover_changes": [
+        "color",
+        "borderColor",
+        "outlineColor"
+      ],
+      "focus_changes": [
+        "color",
+        "borderColor",
+        "outlineStyle"
+      ],
+      "active_changes": [
+        "color",
+        "borderColor",
+        "outlineStyle"
+      ],
+      "base": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(22, 21, 20)",
+        "borderColor": "rgb(22, 21, 20)",
+        "textDecoration": "underline",
+        "ariaPressed": null,
+        "ariaChecked": null,
+        "ariaCurrent": null,
+        "disabled": false
+      },
+      "hover": {
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(92, 75, 59)",
+        "borderColor": "rgb(92, 75, 59)",
+        "textDecoration": "underline"
+      }
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: the server responded with a status of 404 (File not found)"
+  ]
+}

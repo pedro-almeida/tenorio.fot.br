@@ -257,4 +257,31 @@ h3{font-size:1.22rem;line-height:1.2}
 .skeleton-placeholder{margin-block:var(--sp5);padding:var(--sp4) var(--sp5);border:1px dashed var(--line);background:var(--surface);color:var(--ink);font-size:.92rem;line-height:1.45}
 .skeleton-placeholder p{margin:0}
 .site-footer .skeleton-placeholder{background:var(--dark-surface);border-color:var(--line);color:#F7F4EF}
+/* Issue #155: non-color-only hover, active, focus, and disabled feedback */
+.nav-link:active,.footer-links a:active{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.nav-cta:hover,.nav-cta:focus-visible{background:var(--accent-dark);color:#F7F4EF;border-color:var(--ink);text-decoration:none;box-shadow:inset 0 0 0 1px #F7F4EF}
+.nav-cta:active{background:#1C140D;color:#F7F4EF;box-shadow:inset 0 0 0 2px #EDE7DD}
+.btn:active{background:var(--line);box-shadow:inset 0 0 0 2px var(--ink)}
+.btn-primary:active{background:#1C140D;color:#F7F4EF;box-shadow:inset 0 0 0 2px #EDE7DD}
+.btn-light:hover,.btn-light:focus-visible{background:var(--surface);color:var(--ink);border-color:var(--bg);box-shadow:inset 0 0 0 1px var(--ink)}
+.btn-light:active{background:var(--line);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.btn:disabled:hover,.btn:disabled:active{background:inherit;box-shadow:none}
+.service-link:hover,.service-link:focus-visible,.testimonial-source:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;color:var(--accent-dark)}
+.service-link:active,.testimonial-source:active{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px;color:var(--ink)}
+.inline-disclosure-btn:hover,.footer-link-btn:hover{text-decoration-thickness:2px;background:rgba(247,244,239,.12)}
+.inline-disclosure-btn:active,.footer-link-btn:active{text-decoration-thickness:3px;background:rgba(247,244,239,.22)}
+.filter-btn:active{background:#6B462B;color:#F7F4EF;box-shadow:inset 0 0 0 2px #F7F4EF}
+.a11y-section-listen:active{box-shadow:inset 0 0 0 2px currentColor}
+.portfolio-trigger{outline:2px solid transparent;outline-offset:0}
+.portfolio-trigger:hover,.portfolio-trigger:focus-visible{outline:2px solid #F7F4EF;outline-offset:-2px;box-shadow:inset 0 0 0 2px #F7F4EF}
+.portfolio-trigger:active{outline:3px solid #D6CCC0;outline-offset:-3px}
+.quote-form input:not(:disabled):hover,.quote-form select:not(:disabled):hover,.quote-form textarea:not(:disabled):hover,.lang-select:not(:disabled):hover{box-shadow:inset 0 0 0 1px var(--ink);background:var(--surface)}
+.quote-form input:disabled,.quote-form select:disabled,.quote-form textarea:disabled,.lang-select:disabled{opacity:.65;cursor:not-allowed}
+html.a11y-dark .service-link:hover,html.a11y-dark .testimonial-source:hover{color:#F7F4EF;text-decoration-thickness:2px}
+html.a11y-dark .quote-form input:not(:disabled):hover,html.a11y-dark .quote-form select:not(:disabled):hover,html.a11y-dark .quote-form textarea:not(:disabled):hover{background:#3A2A1D;box-shadow:inset 0 0 0 1px #F7F4EF}
+@media (prefers-color-scheme:dark){
+  :root:not(.a11y-light) .service-link:hover,:root:not(.a11y-light) .testimonial-source:hover{color:#F7F4EF;text-decoration-thickness:2px}
+  :root:not(.a11y-light) .quote-form input:not(:disabled):hover,:root:not(.a11y-light) .quote-form select:not(:disabled):hover,:root:not(.a11y-light) .quote-form textarea:not(:disabled):hover{background:#3A2A1D;box-shadow:inset 0 0 0 1px #F7F4EF}
+}
+
 
