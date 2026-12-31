@@ -229,7 +229,9 @@ if (process.argv.includes('--refresh-text-hashes')) {
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 validateManifest(manifest, sourceTexts);
 checkFrontendSafety();
-console.log(`OK: ${manifest.entries.length} frozen section/locale texts verified; voice generation remains pending approval.`);
+const readyCount = manifest.entries.filter((entry) => entry.status === 'ready').length;
+const pendingCount = manifest.entries.length - readyCount;
+console.log(`OK: ${manifest.entries.length} frozen section/locale texts verified (${readyCount} ready, ${pendingCount} pending).`);
 
 export {
   extractCanonicalTexts,
