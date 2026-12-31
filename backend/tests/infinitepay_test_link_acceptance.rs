@@ -646,3 +646,79 @@ fn infinitepay_adapter_rejects_advanced_options_without_api_key() {
         .expect_err("missing handle must be rejected even with API key");
     assert!(matches!(err, ProviderError::Misconfigured(_)));
 }
+
+#[tokio::test]
+async fn infinitepay_adapter_gate_false_fails_closed_without_network() {
+    use tenorio_zorya_backend::public_booking::models::PublicBookingConfig;
+    use tenorio_zorya_backend::public_booking::providers::infinitepay::InfinitePayAdapter;
+
+    let cfg = PublicBookingConfig {
+        infinitepay_enabled: false,
+        infinitepay_api_base_url: "https://checkout.example.invalid".to_string(),
+        infinitepay_handle: Some("syn_handle".to_string()),
+        infinitepay_api_key: Some("inchk_syn_key".to_string()),
+        ..Default::default()
+    };
+    assert!(!PublicBookingConfig::default().infinitepay_enabled);
+
+    let adapter = InfinitePayAdapter::from_config(&cfg).expect("adapter");
+    let req = CheckoutLinkRequest {
+        booking_id: Uuid::new_v4(),
+        order_nsu: "syn-gate-off-1".to_string(),
+        deposit_amount_cents: 10000,
+        item_description: "Sinal".to_string(),
+        redirect_url: "https://tenorio.fot.br/ok".to_string(),
+        webhook_url: "https://tenorio.fot.br/hook".to_string(),
+        hold_expires_at: Utc::now() + chrono::Duration::hours(1),
+        pix_discount_bps: None,
+        assured_installments: 0,
+        customer_name: String::new(),
+        customer_email: String::new(),
+        customer_phone: String::new(),
+    };
+    let link_err = adapter
+        .create_deposit_checkout(req)
+        .await
+        .expect_err("gate false must refuse checkout link creation");
+    assert!(matches!(link_err, ProviderError::Disabled(_)));
+
+    let check_err = adapter
+        .check_payment(PaymentCheckRequest {
+            order_nsu: "syn-gate-off-1".to_string(),
+            transaction_nsu: "syn-tx-1".to_string(),
+            slug: "syn-slug-1".to_string(),
+        })
+        .await
+        .expect_err("gate false must refuse payment_check");
+    assert!(matches!(check_err, ProviderError::Disabled(_)));
+}
+
+#[tokio::test]
+async fn infinitepay_test_link_gate_unset_defaults_to_off_with_zero_provider_calls() {
+    let _guard = env_lock().lock().await;
+    std::env::remove_var(INFINITEPAY_TEST_LINK_ENABLED_ENV);
+    let (kek_hex, envelope) = sealed_handle_envelope("syn_vault_handle");
+    std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
+    std::env::set_var("VAULT_KEK_V1", &kek_hex);
+
+    let mock_vault = Arc::new(MockVaultStore::new(Some(envelope)));
+    let mock_provider = Arc::new(MockPaymentProvider::new(false));
+    let owner = make_session(Role::Owner);
+
+    let err = create_infinitepay_test_link(
+        Extension(Some(mock_vault.clone())),
+        Extension(TestLinkCooldown::default()),
+        Extension(Some(mock_provider.clone() as Arc<dyn PaymentProvider>)),
+        Extension(owner.clone()),
+        csrf_headers(owner.session_id),
+        Bytes::new(),
+    )
+    .await
+    .expect_err("unset gate must default to OFF");
+    assert!(matches!(err, ApiError::Forbidden(_)));
+    assert!(mock_provider.captured.lock().unwrap().is_none());
+    assert!(mock_vault.audits.lock().unwrap().is_empty());
+
+    std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
+    std::env::remove_var("VAULT_KEK_V1");
+}
