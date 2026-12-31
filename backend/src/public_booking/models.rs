@@ -674,6 +674,7 @@ pub fn validate_phone_syntax(raw: &str, field: &str) -> Result<String, ApiError>
 pub struct PublicBookingConfig {
     pub booking_public_enabled: bool,
     pub autentique_enabled: bool,
+    pub autentique_polling_enabled: bool,
     pub autentique_sandbox: bool,
     pub autentique_api_url: String,
     pub autentique_api_key: Option<String>,
@@ -702,6 +703,7 @@ impl Default for PublicBookingConfig {
         Self {
             booking_public_enabled: false,
             autentique_enabled: false,
+            autentique_polling_enabled: false,
             autentique_sandbox: true,
             autentique_api_url: DEFAULT_AUTENTIQUE_API_URL.to_string(),
             autentique_api_key: None,
@@ -732,6 +734,10 @@ impl fmt::Debug for PublicBookingConfig {
         f.debug_struct("PublicBookingConfig")
             .field("booking_public_enabled", &self.booking_public_enabled)
             .field("autentique_enabled", &self.autentique_enabled)
+            .field(
+                "autentique_polling_enabled",
+                &self.autentique_polling_enabled,
+            )
             .field("autentique_sandbox", &self.autentique_sandbox)
             .field("autentique_api_url", &self.autentique_api_url)
             .field(
@@ -789,6 +795,7 @@ impl PublicBookingConfig {
         Self {
             booking_public_enabled: parse_bool_env("BOOKING_PUBLIC_ENABLED", false),
             autentique_enabled: parse_bool_env("AUTENTIQUE_ENABLED", false),
+            autentique_polling_enabled: parse_bool_env("AUTENTIQUE_POLLING_ENABLED", false),
             autentique_sandbox: parse_bool_env("AUTENTIQUE_SANDBOX", true),
             autentique_api_url: read_non_placeholder_env("AUTENTIQUE_API_URL")
                 .unwrap_or(default.autentique_api_url),

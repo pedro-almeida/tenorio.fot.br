@@ -16,16 +16,22 @@ use async_trait::async_trait;
 use crate::public_booking::providers::autentique::parse_autentique_webhook_json;
 use crate::public_booking::providers::infinitepay::parse_infinitepay_webhook_json;
 use crate::public_booking::providers::{
-    verify_hmac_sha256_constant_time, CheckoutLinkOutput, CheckoutLinkRequest,
-    ContractCreationOutput, ContractCreationRequest, ParsedPaymentWebhook, ParsedSignatureWebhook,
-    PaymentCheckOutput, PaymentCheckRequest, PaymentProvider, ProviderError, SignatureProvider,
+    verify_hmac_sha256_constant_time, CheckoutLinkOutput, CheckoutLinkRequest, ContractCheckOutput,
+    ContractCheckStatus, ContractCreationOutput, ContractCreationRequest, ParsedPaymentWebhook,
+    ParsedSignatureWebhook, PaymentCheckOutput, PaymentCheckRequest, PaymentProvider,
+    ProviderError, SignatureProvider,
 };
 
 pub struct MockSignatureProvider {
     webhook_secret: Vec<u8>,
     create_calls: AtomicUsize,
+    check_calls: AtomicUsize,
+    in_flight_checks: AtomicUsize,
+    max_in_flight_checks: AtomicUsize,
     recorded_requests: Mutex<Vec<ContractCreationRequest>>,
     fail_next_create: Mutex<bool>,
+    check_results: Mutex<HashMap<String, Result<ContractCheckOutput, String>>>,
+    check_delay_ms: AtomicUsize,
 }
 
 impl MockSignatureProvider {
@@ -33,13 +39,61 @@ impl MockSignatureProvider {
         Self {
             webhook_secret: synthetic_webhook_secret.as_bytes().to_vec(),
             create_calls: AtomicUsize::new(0),
+            check_calls: AtomicUsize::new(0),
+            in_flight_checks: AtomicUsize::new(0),
+            max_in_flight_checks: AtomicUsize::new(0),
             recorded_requests: Mutex::new(Vec::new()),
             fail_next_create: Mutex::new(false),
+            check_results: Mutex::new(HashMap::new()),
+            check_delay_ms: AtomicUsize::new(0),
         }
     }
 
     pub fn create_call_count(&self) -> usize {
         self.create_calls.load(Ordering::SeqCst)
+    }
+
+    pub fn check_call_count(&self) -> usize {
+        self.check_calls.load(Ordering::SeqCst)
+    }
+
+    pub fn max_in_flight_checks(&self) -> usize {
+        self.max_in_flight_checks.load(Ordering::SeqCst)
+    }
+
+    pub fn set_check_delay_ms(&self, delay_ms: usize) {
+        self.check_delay_ms.store(delay_ms, Ordering::SeqCst);
+    }
+
+    pub fn set_contract_check_output(&self, document_id: &str, output: ContractCheckOutput) {
+        if let Ok(mut guard) = self.check_results.lock() {
+            guard.insert(document_id.to_string(), Ok(output));
+        }
+    }
+
+    pub fn set_contract_check_status(&self, document_id: &str, status: ContractCheckStatus) {
+        let (signer_count, signed_count, rejected_count) = match status {
+            ContractCheckStatus::FullySigned => (1, 1, 0),
+            ContractCheckStatus::Pending => (1, 0, 0),
+            ContractCheckStatus::Refused => (1, 0, 1),
+            ContractCheckStatus::Expired => (1, 0, 0),
+            ContractCheckStatus::Inconclusive => (0, 0, 0),
+        };
+        self.set_contract_check_output(
+            document_id,
+            ContractCheckOutput {
+                status,
+                signer_count,
+                signed_count,
+                rejected_count,
+            },
+        );
+    }
+
+    pub fn set_contract_check_error(&self, document_id: &str, message: &str) {
+        if let Ok(mut guard) = self.check_results.lock() {
+            guard.insert(document_id.to_string(), Err(message.to_string()));
+        }
     }
 
     pub fn recorded_requests(&self) -> Vec<ContractCreationRequest> {
@@ -86,6 +140,41 @@ impl SignatureProvider for MockSignatureProvider {
             document_id,
             signature_url,
         })
+    }
+
+    async fn check_contract_status(
+        &self,
+        document_id: &str,
+    ) -> Result<ContractCheckOutput, ProviderError> {
+        self.check_calls.fetch_add(1, Ordering::SeqCst);
+        let active = self.in_flight_checks.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_in_flight_checks
+            .fetch_max(active, Ordering::SeqCst);
+
+        let delay_ms = self.check_delay_ms.load(Ordering::SeqCst);
+        if delay_ms > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms as u64)).await;
+        }
+
+        let result = self
+            .check_results
+            .lock()
+            .ok()
+            .and_then(|g| g.get(document_id).cloned());
+
+        self.in_flight_checks.fetch_sub(1, Ordering::SeqCst);
+
+        match result {
+            Some(Ok(output)) => Ok(output),
+            Some(Err(msg)) => Err(ProviderError::Upstream(msg)),
+            // Default fail-closed: never report FullySigned without explicit API confirmation.
+            None => Ok(ContractCheckOutput {
+                status: ContractCheckStatus::Pending,
+                signer_count: 1,
+                signed_count: 0,
+                rejected_count: 0,
+            }),
+        }
     }
 
     fn verify_webhook_signature(

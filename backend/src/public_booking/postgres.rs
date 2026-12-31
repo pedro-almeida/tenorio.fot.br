@@ -511,6 +511,74 @@ impl PublicBookingStore for PgPublicBookingStore {
         row.as_ref().map(map_booking_row).transpose()
     }
 
+    async fn get_booking_by_autentique_document_id(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<PublicBookingRecord>, ApiError> {
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            " FROM public_bookings WHERE autentique_document_id = $1"
+        );
+        let row = sqlx::query(sql)
+            .bind(document_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.as_ref().map(map_booking_row).transpose()
+    }
+
+    async fn list_pending_contract_bookings(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<PublicBookingRecord>, ApiError> {
+        let sql = concat!(
+            "SELECT ",
+            select_public_booking_cols!(),
+            r#"
+            FROM public_bookings
+            WHERE contract_status = 'pending'
+              AND autentique_document_id IS NOT NULL
+              AND booking_status NOT IN ('confirmed', 'expired', 'canceled', 'manual_review')
+            ORDER BY updated_at ASC, booking_id ASC
+            LIMIT $1
+            "#
+        );
+        let capped = (limit.min(500)) as i64;
+        let rows = sqlx::query(sql).bind(capped).fetch_all(&self.pool).await?;
+        rows.iter().map(map_booking_row).collect()
+    }
+
+    async fn record_unverified_signature_webhook(
+        &self,
+        dedup_key: &str,
+        booking_id: Option<Uuid>,
+        event_kind: &str,
+        payload_sha256: &str,
+        outcome: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ApiError> {
+        let res = sqlx::query(
+            r#"
+            INSERT INTO webhook_events (
+                event_id, provider, dedup_key, booking_id, event_kind, payload_sha256, outcome, received_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            ON CONFLICT (provider, dedup_key) DO NOTHING
+            "#,
+        )
+        .bind(Uuid::new_v4())
+        .bind(WebhookProvider::Autentique.as_str())
+        .bind(dedup_key)
+        .bind(booking_id)
+        .bind(event_kind)
+        .bind(payload_sha256)
+        .bind(outcome)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected() == 0)
+    }
+
     async fn has_webhook_event(
         &self,
         provider: WebhookProvider,

@@ -190,6 +190,28 @@ pub struct ParsedPaymentWebhook {
     pub lifecycle_hint: Option<PaymentStatus>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContractCheckStatus {
+    /// All signers have signed and none rejected.
+    FullySigned,
+    /// At least one signer has not signed yet (including partial signatures).
+    Pending,
+    /// At least one signer refused/rejected the document.
+    Refused,
+    /// Document is expired upstream.
+    Expired,
+    /// Response lacked sufficient evidence (e.g. empty signatures list).
+    Inconclusive,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContractCheckOutput {
+    pub status: ContractCheckStatus,
+    pub signer_count: usize,
+    pub signed_count: usize,
+    pub rejected_count: usize,
+}
+
 #[async_trait]
 pub trait SignatureProvider: Send + Sync {
     fn provider_name(&self) -> &'static str;
@@ -198,6 +220,11 @@ pub trait SignatureProvider: Send + Sync {
         &self,
         req: ContractCreationRequest,
     ) -> Result<ContractCreationOutput, ProviderError>;
+
+    async fn check_contract_status(
+        &self,
+        document_id: &str,
+    ) -> Result<ContractCheckOutput, ProviderError>;
 
     fn verify_webhook_signature(
         &self,
