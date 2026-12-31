@@ -583,20 +583,52 @@
       });
     }
 
+    var voiceAudio = window.TENORIO_VOICE_AUDIO && typeof window.TENORIO_VOICE_AUDIO.createController === 'function'
+      ? window.TENORIO_VOICE_AUDIO.createController({
+        getLanguage: function () { return currentLang; },
+        onStatus: function (state) {
+          var stateKeys = {
+            speaking: 'a11y.voicePlaying',
+            paused: 'a11y.voicePaused',
+            resumed: 'a11y.voiceResumed',
+            stopped: 'a11y.voiceStopped',
+            finished: 'a11y.voiceFinished',
+            error: 'a11y.voiceError'
+          };
+          if (stateKeys[state]) statusEl.textContent = i18nText(stateKeys[state], '');
+          if (state === 'stopped' || state === 'finished' || state === 'error') {
+            activeSpeechSectionId = null;
+            syncSectionListenPressed(null);
+          }
+        },
+        onFallback: function (text) {
+          if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.speak([text]);
+        }
+      })
+      : null;
+
     listenPageBtn.addEventListener('click', function () {
       var reader = window.TENORIO_PAGE_SPEECH_READER;
       var speech = window.TENORIO_PAGE_SPEECH;
+      if (voiceAudio) voiceAudio.stop(false);
       activeSpeechSectionId = null;
       syncSectionListenPressed(null);
-      if (reader && speech) reader.speak(speech.collectText(document.querySelector('main'), currentLang));
+      if (reader && speech) {
+        var blocks = speech.collectText(document.querySelector('main'), currentLang);
+        if (voiceAudio) voiceAudio.play('home', blocks.join(' '));
+        else reader.speak(blocks);
+      }
     });
     pauseBtn.addEventListener('click', function () {
+      if (voiceAudio && voiceAudio.pause()) return;
       if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.pause();
     });
     resumeBtn.addEventListener('click', function () {
+      if (voiceAudio && voiceAudio.resume()) return;
       if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.resume();
     });
     stopBtn.addEventListener('click', function () {
+      if (voiceAudio) voiceAudio.stop(false);
       if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.stop();
     });
     rateSelect.addEventListener('change', function () {
@@ -673,14 +705,19 @@
         var speech = window.TENORIO_PAGE_SPEECH;
         if (!reader || !speech) return;
         if (activeSpeechSectionId === section.id) {
+          if (voiceAudio) voiceAudio.stop(false);
           reader.stop();
           activeSpeechSectionId = null;
           syncSectionListenPressed(null);
           return;
         }
+        if (voiceAudio) voiceAudio.stop(false);
+        reader.stop(false);
         activeSpeechSectionId = section.id;
         syncSectionListenPressed(section.id);
-        reader.speak(speech.collectText(section, currentLang));
+        var blocks = speech.collectText(section, currentLang);
+        if (voiceAudio) voiceAudio.play(section.id, blocks.join(' '));
+        else reader.speak(blocks);
       });
       heading.insertAdjacentElement('afterend', sectionBtn);
       sectionListenButtons.push(sectionBtn);
