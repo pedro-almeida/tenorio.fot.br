@@ -1943,7 +1943,7 @@ async fn infinitepay_webhook_requires_active_payment_check_and_handles_refusal_m
     )
     .await;
     assert_eq!(st_hold, StatusCode::CREATED);
-    let booking_id = Uuid::parse_str(hold_body["booking_id"].as_str().unwrap()).unwrap();
+    let booking_id = uuid::Uuid::parse_str(hold_body["booking_id"].as_str().unwrap()).unwrap();
     let order_nsu = hold_body["order_nsu"].as_str().unwrap().to_string();
 
     let (st_ct, _) = send_req(
@@ -1956,7 +1956,7 @@ async fn infinitepay_webhook_requires_active_payment_check_and_handles_refusal_m
     .await;
     assert_eq!(st_ct, StatusCode::OK);
 
-    let rec_ct = store.get_booking_by_id(booking_id).await.unwrap().unwrap();
+    let rec_ct = store.get_booking(booking_id).await.unwrap().unwrap();
     let doc_id = rec_ct.autentique_document_id.unwrap();
     harness
         .sig_mock
@@ -1989,7 +1989,7 @@ async fn infinitepay_webhook_requires_active_payment_check_and_handles_refusal_m
     )
     .await;
     assert_eq!(st_co, StatusCode::OK);
-    let rec_co = store.get_booking_by_id(booking_id).await.unwrap().unwrap();
+    let rec_co = store.get_booking(booking_id).await.unwrap().unwrap();
     let slug = rec_co.infinitepay_slug.unwrap();
 
     // 2. Simulated refusal/failure (`success: false, paid: false`) -> state stays awaiting_deposit
