@@ -246,7 +246,7 @@ impl SignatureProvider for AutentiqueAdapter {
     }
 }
 
-pub const MAX_AUTENTIQUE_WEBHOOK_BYTES: usize = 256 * 1024;
+pub const MAX_AUTENTIQUE_WEBHOOK_BYTES: usize = 64 * 1024;
 
 /// Shared JSON parser for Autentique webhook events (used by both live adapter and mock tests).
 pub fn parse_autentique_webhook_json(
