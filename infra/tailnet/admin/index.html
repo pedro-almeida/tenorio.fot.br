@@ -157,6 +157,18 @@
                   <button class="btn" id="btn-refresh-whatsapp-shadow" type="button">Carregar inbox</button>
                 </div>
               </div>
+              <div class="wa-inbox-search-row">
+                <div class="form-field wa-inbox-search-field">
+                  <label for="whatsapp-shadow-search">Buscar conversa</label>
+                  <input
+                    id="whatsapp-shadow-search"
+                    type="search"
+                    placeholder="Filtrar por nome, código mascarado ou status…"
+                    autocomplete="off"
+                    aria-controls="whatsapp-shadow-list"
+                  >
+                </div>
+              </div>
               <div class="state-box state-loading" id="whatsapp-shadow-loading" role="status" aria-live="polite" hidden>
                 <p>Carregando conversas recebidas…</p>
               </div>
@@ -166,7 +178,10 @@
               <div class="state-box state-empty" id="whatsapp-shadow-empty" aria-live="polite">
                 <p>Caixa de entrada ainda não carregada. Clique em "Carregar inbox" para consultar.</p>
               </div>
-              <div class="panel-card-grid" id="whatsapp-shadow-list" hidden></div>
+              <div class="state-box state-empty" id="whatsapp-shadow-no-results" aria-live="polite" hidden>
+                <p>Nenhuma conversa encontrada para a busca informada.</p>
+              </div>
+              <div class="wa-conv-list" id="whatsapp-shadow-list" role="group" aria-label="Conversas da caixa de entrada WhatsApp" hidden></div>
               <div class="wa-thread-panel" id="whatsapp-history-panel" hidden>
                 <div class="panel-toolbar">
                   <div>

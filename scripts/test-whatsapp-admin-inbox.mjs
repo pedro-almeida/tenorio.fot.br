@@ -24,6 +24,10 @@ const indexHtmlPath = path.join(repoRoot, 'infra/tailnet/admin/index.html');
 
 const {
   SHADOW_MODE_GATES,
+  maskWhatsappIdentifier,
+  getWhatsappContactInitials,
+  formatWhatsappConversationTime,
+  filterWhatsappConversations,
   normalizeWhatsappShadowInbox,
   normalizeWhatsappConversationDetail,
   createWhatsappLocalDraftStore,
@@ -167,10 +171,116 @@ test('attemptWhatsappOutboundSend remains blocked by default and fail-closed on 
   assert.equal(partialOverride2.blocked, true);
 });
 
+test('getWhatsappContactInitials derives uppercase initials without exposing digits', () => {
+  assert.equal(getWhatsappContactInitials('Contato Ficticio'), 'CF');
+  assert.equal(getWhatsappContactInitials('Érica Souza'), 'ÉS');
+  assert.equal(getWhatsappContactInitials('Conversa ••••0199'), 'CO');
+  assert.equal(getWhatsappContactInitials('Estudio'), 'ES');
+  assert.equal(getWhatsappContactInitials('••••0199'), 'WA');
+  assert.equal(getWhatsappContactInitials(''), 'WA');
+});
+
+test('maskWhatsappIdentifier always masks raw phone numbers and preserves already masked codes', () => {
+  assert.equal(maskWhatsappIdentifier('5500000000199'), '••••0199');
+  assert.equal(maskWhatsappIdentifier('+55 (00) 90000-0242'), '••••0242');
+  assert.equal(maskWhatsappIdentifier('••••0199'), '••••0199');
+  assert.equal(maskWhatsappIdentifier('1234'), '••••');
+  assert.equal(maskWhatsappIdentifier(''), 'contato-oculto');
+
+  const snapshot = normalizeWhatsappShadowInbox({
+    conversations: [
+      {
+        conversation_id: 'syn-conv-mask',
+        wa_id_masked: '5500000000987',
+        opt_in_status: 'unknown',
+        last_inbound_at: '2026-12-30T15:30:00Z',
+        updated_at: '2026-12-30T16:00:00Z'
+      }
+    ]
+  });
+  assert.equal(snapshot.conversations[0].maskedCode, '••••0987');
+  assert.equal(snapshot.conversations[0].displayLabel, 'Conversa ••••0987');
+  assert.equal(snapshot.conversations[0].lastInboundAt, '2026-12-30T15:30:00Z');
+  assert.equal(snapshot.conversations[0].updatedAt, '2026-12-30T16:00:00Z');
+  assert.equal(snapshot.conversations[0].lastActivitySource, 'last_inbound_at');
+  assert.equal(snapshot.conversations[0].avatarInitials, 'CO');
+});
+
+test('formatWhatsappConversationTime prefers last_inbound_at and falls back to updated_at with full readable title', () => {
+  const opts = { now: '2026-12-30T18:00:00Z', timeZone: 'UTC' };
+
+  const fromInboundSameDay = formatWhatsappConversationTime(
+    '2026-12-30T14:25:00Z',
+    '2026-12-30T17:50:00Z',
+    opts
+  );
+  assert.equal(fromInboundSameDay.source, 'last_inbound_at');
+  assert.equal(fromInboundSameDay.label, '14:25');
+  assert.equal(fromInboundSameDay.title, 'Última mensagem recebida em 30/12/2026 14:25');
+  assert.equal(fromInboundSameDay.iso, '2026-12-30T14:25:00.000Z');
+
+  const fromUpdatedFallback = formatWhatsappConversationTime(
+    null,
+    '2026-12-28T09:05:00Z',
+    opts
+  );
+  assert.equal(fromUpdatedFallback.source, 'updated_at');
+  assert.equal(fromUpdatedFallback.label, '28/12');
+  assert.equal(fromUpdatedFallback.title, 'Atualizada em 28/12/2026 09:05');
+
+  const previousYear = formatWhatsappConversationTime(
+    '',
+    '2025-11-10T20:15:00Z',
+    opts
+  );
+  assert.equal(previousYear.source, 'updated_at');
+  assert.equal(previousYear.label, '10/11/2025');
+  assert.equal(previousYear.title, 'Atualizada em 10/11/2025 20:15');
+
+  const missing = formatWhatsappConversationTime('', '', opts);
+  assert.equal(missing.label, '—');
+  assert.equal(missing.iso, '');
+  assert.equal(missing.source, '');
+});
+
+test('filterWhatsappConversations filters locally on displayed masked fields without exposing raw phones', () => {
+  const conversations = normalizeWhatsappShadowInbox({
+    conversations: [
+      {
+        conversation_id: 'syn-conv-1',
+        contact_name: 'Estúdio Modelo',
+        wa_id: '5500000000101',
+        opt_in_status: 'opted_in'
+      },
+      {
+        conversation_id: 'syn-conv-2',
+        wa_id_masked: '••••0202',
+        opt_in_status: 'unknown'
+      }
+    ]
+  }).conversations;
+
+  assert.equal(filterWhatsappConversations(conversations, '').length, 2);
+  assert.equal(filterWhatsappConversations(conversations, 'estudio').length, 1);
+  assert.equal(filterWhatsappConversations(conversations, 'estudio')[0].id, 'syn-conv-1');
+  assert.equal(filterWhatsappConversations(conversations, '0202').length, 1);
+  assert.equal(filterWhatsappConversations(conversations, '0202')[0].id, 'syn-conv-2');
+  assert.equal(filterWhatsappConversations(conversations, 'opted_in')[0].id, 'syn-conv-1');
+
+  // Must not match hidden unmasked digits that are not displayed.
+  assert.equal(filterWhatsappConversations(conversations, '5500000000101').length, 0);
+  // Explicit empty result when nothing matches.
+  assert.equal(filterWhatsappConversations(conversations, 'inexistente-xyz').length, 0);
+});
+
 test('static contract check: send controls are disabled in index.html and dashboard.js calls zero WhatsApp write endpoints', () => {
   const html = fs.readFileSync(indexHtmlPath, 'utf8');
   const js = fs.readFileSync(dashboardPath, 'utf8');
 
+  assert.match(html, /<label[^>]*for="whatsapp-shadow-search"/i);
+  assert.match(html, /id="whatsapp-shadow-search"/i);
+  assert.match(html, /id="whatsapp-shadow-no-results"/i);
+  assert.match(html, /class="wa-conv-list"[^>]*id="whatsapp-shadow-list"/i);
   assert.match(html, /<input[^>]*id="whatsapp-send-toggle"[^>]*disabled/i);
   assert.match(html, /<button[^>]*id="btn-send-whatsapp-disabled"[^>]*disabled/i);
 
