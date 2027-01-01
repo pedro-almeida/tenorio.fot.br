@@ -87,6 +87,7 @@ impl MockSignatureProvider {
                 signed_count,
                 rejected_count,
                 signature_url: None,
+                signature_link_error: None,
             },
         );
     }
@@ -140,6 +141,7 @@ impl SignatureProvider for MockSignatureProvider {
         Ok(ContractCreationOutput {
             document_id,
             signature_url,
+            signature_link_error: None,
         })
     }
 
@@ -175,6 +177,7 @@ impl SignatureProvider for MockSignatureProvider {
                 signed_count: 0,
                 rejected_count: 0,
                 signature_url: None,
+                signature_link_error: None,
             }),
         }
     }

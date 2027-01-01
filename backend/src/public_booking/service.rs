@@ -421,6 +421,17 @@ impl PublicBookingService {
             }
         };
 
+        if let Some(fallback_err) = output.signature_link_error {
+            self.logger.warn(
+                "autentique_signature_link_fallback_failed",
+                Some(booking_id),
+                &format!(
+                    "operation=create_contract outcome=error {}",
+                    fallback_err.sanitized_detail()
+                ),
+            );
+        }
+
         let updated = self
             .store
             .complete_contract_creation(
@@ -437,10 +448,11 @@ impl PublicBookingService {
             "contract_created",
             Some(booking_id),
             &format!(
-                "provider={} status={} is_minor={}",
+                "provider={} status={} is_minor={} has_signature_url={}",
                 self.signature_provider.provider_name(),
                 updated.booking_status.as_str(),
                 updated.is_minor,
+                updated.autentique_signature_url.is_some(),
             ),
         );
         Ok(updated.to_public_response())
@@ -1179,6 +1191,7 @@ impl PublicBookingService {
             pending_count: 0,
             inconclusive_count: 0,
             error_count: 0,
+            signature_link_backfill_error_count: 0,
             polled_at: now,
         };
 
@@ -1203,6 +1216,9 @@ impl PublicBookingService {
                     now,
                 )
                 .await?;
+            if outcome.signature_link_backfill_error {
+                report.signature_link_backfill_error_count += 1;
+            }
             match outcome.kind {
                 VerificationOutcomeKind::Transitioned => report.transitioned_count += 1,
                 VerificationOutcomeKind::Pending => report.pending_count += 1,
@@ -1216,13 +1232,14 @@ impl PublicBookingService {
                 "autentique_poll_cycle_completed",
                 None,
                 &format!(
-                    "candidates={} checked={} transitioned={} pending={} inconclusive={} errors={}",
+                    "candidates={} checked={} transitioned={} pending={} inconclusive={} errors={} signature_link_backfill_errors={}",
                     report.candidates_found,
                     report.checked_count,
                     report.transitioned_count,
                     report.pending_count,
                     report.inconclusive_count,
                     report.error_count,
+                    report.signature_link_backfill_error_count,
                 ),
             );
         }
@@ -1253,6 +1270,7 @@ impl PublicBookingService {
                 kind: VerificationOutcomeKind::Inconclusive,
                 duplicate: false,
                 booking_status: booking.booking_status,
+                signature_link_backfill_error: false,
             });
         };
 
@@ -1294,6 +1312,7 @@ impl PublicBookingService {
                     kind: VerificationOutcomeKind::Error,
                     duplicate,
                     booking_status: booking.booking_status,
+                    signature_link_backfill_error: false,
                 });
             }
         };
@@ -1303,6 +1322,7 @@ impl PublicBookingService {
             ContractCheckStatus::Refused => ContractStatus::Refused,
             ContractCheckStatus::Expired => ContractStatus::Expired,
             ContractCheckStatus::Pending => {
+                let mut signature_link_backfill_error = false;
                 if booking.autentique_signature_url.is_none() {
                     if let Some(ref sig_url) = check.signature_url {
                         if self
@@ -1316,6 +1336,16 @@ impl PublicBookingService {
                                 &format!("source={source}"),
                             );
                         }
+                    } else if let Some(fallback_err) = check.signature_link_error {
+                        signature_link_backfill_error = true;
+                        self.logger.warn(
+                            "autentique_signature_link_backfill_failed",
+                            Some(booking.booking_id),
+                            &format!(
+                                "source={source} operation=check_contract_status outcome=error {}",
+                                fallback_err.sanitized_detail()
+                            ),
+                        );
                     }
                 }
                 let next_interval = {
@@ -1340,7 +1370,7 @@ impl PublicBookingService {
                     "autentique_contract_check_pending",
                     Some(booking.booking_id),
                     &format!(
-                        "source={source} signer_count={} signed_count={} next_interval_secs={next_interval}",
+                        "source={source} signer_count={} signed_count={} next_interval_secs={next_interval} backfill_error={signature_link_backfill_error}",
                         check.signer_count, check.signed_count
                     ),
                 );
@@ -1348,6 +1378,7 @@ impl PublicBookingService {
                     kind: VerificationOutcomeKind::Pending,
                     duplicate,
                     booking_status: booking.booking_status,
+                    signature_link_backfill_error,
                 });
             }
             ContractCheckStatus::Inconclusive => {
@@ -1385,6 +1416,7 @@ impl PublicBookingService {
                     kind: VerificationOutcomeKind::Inconclusive,
                     duplicate,
                     booking_status: booking.booking_status,
+                    signature_link_backfill_error: false,
                 });
             }
         };
@@ -1456,6 +1488,7 @@ impl PublicBookingService {
             kind: VerificationOutcomeKind::Transitioned,
             duplicate: outcome.duplicate,
             booking_status,
+            signature_link_backfill_error: false,
         })
     }
 }
@@ -1471,6 +1504,7 @@ struct ContractVerificationResult {
     kind: VerificationOutcomeKind,
     duplicate: bool,
     booking_status: BookingStatus,
+    signature_link_backfill_error: bool,
 }
 
 fn normalize_optional_idem_key(raw: Option<&str>) -> Result<Option<String>, ApiError> {

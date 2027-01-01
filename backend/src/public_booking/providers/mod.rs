@@ -112,10 +112,56 @@ impl fmt::Debug for ContractCreationRequest {
     }
 }
 
+/// Sanitized, bounded error categories for Autentique `createLinkToSignature` fallback/backfill.
+/// Never carries raw `public_id`, `signature_url`, API keys, PII, or upstream payloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignatureLinkFallbackError {
+    MissingPublicId,
+    InvalidPublicId,
+    Timeout,
+    HttpRequestFailed,
+    HttpStatus(u16),
+    NonJsonResponse,
+    GraphQlErrors,
+    MissingOrInvalidUrl,
+}
+
+impl SignatureLinkFallbackError {
+    pub fn category(&self) -> &'static str {
+        match self {
+            Self::MissingPublicId => "missing_public_id",
+            Self::InvalidPublicId => "invalid_public_id",
+            Self::Timeout => "timeout",
+            Self::HttpRequestFailed => "http_request_failed",
+            Self::HttpStatus(_) => "http_status_error",
+            Self::NonJsonResponse => "non_json_response",
+            Self::GraphQlErrors => "graphql_errors",
+            Self::MissingOrInvalidUrl => "missing_or_invalid_url",
+        }
+    }
+
+    pub fn http_status(&self) -> Option<u16> {
+        match self {
+            Self::HttpStatus(code) => Some(*code),
+            _ => None,
+        }
+    }
+
+    pub fn sanitized_detail(&self) -> String {
+        match self {
+            Self::HttpStatus(code) => {
+                format!("error_category={} http_status={code}", self.category())
+            }
+            _ => format!("error_category={}", self.category()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContractCreationOutput {
     pub document_id: String,
     pub signature_url: Option<String>,
+    pub signature_link_error: Option<SignatureLinkFallbackError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,6 +257,7 @@ pub struct ContractCheckOutput {
     pub signed_count: usize,
     pub rejected_count: usize,
     pub signature_url: Option<String>,
+    pub signature_link_error: Option<SignatureLinkFallbackError>,
 }
 
 #[async_trait]
