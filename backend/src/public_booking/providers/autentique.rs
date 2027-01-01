@@ -14,6 +14,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
+use crate::autentique::document_author_id;
 use crate::public_booking::models::{ContractStatus, PublicBookingConfig};
 use crate::public_booking::providers::{
     verify_hmac_sha256_constant_time, ContractCheckOutput, ContractCheckStatus,
@@ -334,32 +335,6 @@ fn normalize_email_for_match(raw: &str) -> Option<String> {
     }
 }
 
-fn is_author_or_sender_label(label: &str) -> bool {
-    matches!(label, "AUTHOR" | "SENDER" | "CREATOR" | "CREATED" | "OWNER")
-}
-
-fn normalized_signer_label(value: &Value) -> Option<String> {
-    value
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_ascii_uppercase)
-}
-
-fn document_author_id(doc: &Value) -> Option<&str> {
-    doc.pointer("/author/id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-}
-
-fn signature_user_id(sig: &Value) -> Option<&str> {
-    sig.pointer("/user/id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-}
-
 fn pending_client_signer_priority(
     sig: &Value,
     normalized_client_email: Option<&str>,
@@ -370,35 +345,11 @@ fn pending_client_signer_priority(
         return None;
     }
 
-    if let (Some(author_id), Some(sig_user_id)) = (author_user_id, signature_user_id(sig)) {
-        if sig_user_id == author_id {
-            return None;
-        }
-    }
-
-    let action_field = sig.get("action");
-    let action_explicitly_null = action_field.is_some_and(Value::is_null);
-    if action_explicitly_null {
+    if crate::autentique::is_author_or_sender_signature(sig, author_user_id) {
         return None;
     }
 
-    let action_name = action_field.and_then(|action| {
-        action
-            .get("name")
-            .and_then(normalized_signer_label)
-            .or_else(|| normalized_signer_label(action))
-    });
-    if action_name
-        .as_deref()
-        .is_some_and(is_author_or_sender_label)
-    {
-        return None;
-    }
-
-    let role_name = sig.get("role").and_then(normalized_signer_label);
-    if role_name.as_deref().is_some_and(is_author_or_sender_label) {
-        return None;
-    }
+    let action_name = crate::autentique::signature_action_name(sig);
 
     let email_matches = normalized_client_email.is_some_and(|expected| {
         sig.get("email")
@@ -795,7 +746,10 @@ impl SignatureProvider for AutentiqueAdapter {
 
 /// Parses an Autentique GraphQL `document(id)` response into an authoritative
 /// `ContractCheckOutput`, reusing the same full-signature invariants as
-/// `crate::autentique::parse_fully_signed` (`!signatures.is_empty()`, all signed, none rejected).
+/// `crate::autentique::parse_fully_signed`: excludes author/sender entries from
+/// required signer counts, tolerates absent `author`, preserves rejection blocking
+/// across all entries, and fails closed (`Inconclusive`) when zero required
+/// signers remain with no rejection.
 pub fn parse_autentique_contract_check(
     payload: &Value,
 ) -> Result<ContractCheckOutput, ProviderError> {
@@ -818,18 +772,11 @@ pub fn parse_autentique_contract_check(
         });
     };
 
-    let signer_count = signatures.len();
-    if signer_count == 0 {
-        return Ok(ContractCheckOutput {
-            status: ContractCheckStatus::Inconclusive,
-            signer_count: 0,
-            signed_count: 0,
-            rejected_count: 0,
-            signature_url: None,
-            signature_link_error: None,
-        });
-    }
+    let author_user_id = payload
+        .pointer("/data/document")
+        .and_then(document_author_id);
 
+    let mut signer_count = 0usize;
     let mut signed_count = 0usize;
     let mut rejected_count = 0usize;
     for sig in signatures {
@@ -837,6 +784,10 @@ pub fn parse_autentique_contract_check(
         if rejected_at.is_some() {
             rejected_count += 1;
         }
+        if crate::autentique::is_author_or_sender_signature(sig, author_user_id) {
+            continue;
+        }
+        signer_count += 1;
         if signed_at.is_some() {
             signed_count += 1;
         }
@@ -844,15 +795,14 @@ pub fn parse_autentique_contract_check(
 
     let status = if rejected_count > 0 {
         ContractCheckStatus::Refused
+    } else if signer_count == 0 {
+        ContractCheckStatus::Inconclusive
     } else if signed_count == signer_count {
         ContractCheckStatus::FullySigned
     } else {
         ContractCheckStatus::Pending
     };
 
-    let author_user_id = payload
-        .pointer("/data/document")
-        .and_then(document_author_id);
     let signature_url = if status == ContractCheckStatus::Pending {
         extract_signature_url_from_signatures(signatures, None, author_user_id)
     } else {
@@ -2142,9 +2092,15 @@ mod tests {
             document_author_id(&json!({ "author": { "id": "  " } })),
             None
         );
-        assert_eq!(signature_user_id(&json!({})), None);
-        assert_eq!(signature_user_id(&json!({ "user": null })), None);
-        assert_eq!(signature_user_id(&json!({ "user": { "id": "  " } })), None);
+        assert_eq!(crate::autentique::signature_user_id(&json!({})), None);
+        assert_eq!(
+            crate::autentique::signature_user_id(&json!({ "user": null })),
+            None
+        );
+        assert_eq!(
+            crate::autentique::signature_user_id(&json!({ "user": { "id": "  " } })),
+            None
+        );
     }
 
     #[tokio::test]
@@ -2284,7 +2240,8 @@ mod tests {
             .await
             .expect("polling should resolve client link");
         assert_eq!(checked.status, ContractCheckStatus::Pending);
-        assert_eq!(checked.signer_count, 2);
+        assert_eq!(checked.signer_count, 1);
+        assert_eq!(checked.signed_count, 0);
         assert_eq!(checked.signature_url.as_deref(), Some(CLIENT_LINK));
         assert_eq!(checked.signature_link_error, None);
 
@@ -2305,7 +2262,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn author_only_pending_does_not_call_create_link_mutation() {
+    async fn author_pending_client_signed_completes_without_link_mutation_or_pii_leaks() {
         use crate::public_booking::redaction::CapturedBookingLogSink;
         use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -2328,7 +2285,7 @@ mod tests {
                     json!({
                         "data": {
                             "document": {
-                                "id": "doc-author-only",
+                                "id": "doc-author-pending-client-signed",
                                 "author": { "id": AUTHOR_USER_ID },
                                 "signatures": [
                                     { "public_id": AUTHOR_PUBLIC_ID, "email": CLIENT_EMAIL, "user": { "id": AUTHOR_USER_ID }, "action": { "name": "SIGN" }, "link": null, "signed": null, "rejected": null },
@@ -2353,25 +2310,169 @@ mod tests {
         .with_logger(BookingLogger::new(sink.clone(), vec![SYN_KEY.to_string()]));
 
         let checked = adapter
-            .check_contract_status_with_hint("doc-author-only", Some(CLIENT_EMAIL))
+            .check_contract_status_with_hint("doc-author-pending-client-signed", Some(CLIENT_EMAIL))
             .await
-            .expect("must fail safe when only author is pending");
-        assert_eq!(checked.status, ContractCheckStatus::Pending);
+            .expect("client signed with only author pending should complete");
+        assert_eq!(checked.status, ContractCheckStatus::FullySigned);
+        assert_eq!(checked.signer_count, 1);
+        assert_eq!(checked.signed_count, 1);
+        assert_eq!(checked.rejected_count, 0);
         assert_eq!(checked.signature_url, None);
-        assert_eq!(
-            checked.signature_link_error,
-            Some(SignatureLinkFallbackError::MissingPublicId)
-        );
+        assert_eq!(checked.signature_link_error, None);
         assert_eq!(link_calls.load(Ordering::SeqCst), 0);
 
         let logs = sink.joined();
-        assert!(logs.contains(
-            "operation=check_contract_status outcome=error error_category=missing_public_id"
-        ));
         assert!(!logs.contains(AUTHOR_USER_ID));
         assert!(!logs.contains(AUTHOR_PUBLIC_ID));
         assert!(!logs.contains(CLIENT_PUBLIC_ID));
         assert!(!logs.contains(CLIENT_EMAIL));
         assert!(!logs.contains(SYN_KEY));
+    }
+
+    #[test]
+    fn completion_calculation_excludes_author_tolerates_absent_author_and_blocks_rejection() {
+        const AUTHOR_USER_ID: &str = "99999999-8888-4777-8666-dddddddd0001";
+        const AUTHOR_PUBLIC_ID: &str = "11111111-2222-4333-8444-dddddddd0001";
+        const CLIENT_PUBLIC_ID: &str = "11111111-2222-4333-8444-dddddddd0002";
+        const SECOND_CLIENT_ID: &str = "11111111-2222-4333-8444-dddddddd0003";
+
+        // 1. Raw signer_count=2: author pending (user.id == author.id) + client signed => FullySigned (1/1)
+        let author_pending_client_signed = json!({
+            "data": {
+                "document": {
+                    "id": "doc-syn-complete",
+                    "author": { "id": AUTHOR_USER_ID },
+                    "signatures": [
+                        { "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "SIGN" }, "user": { "id": AUTHOR_USER_ID }, "signed": null, "rejected": null },
+                        { "public_id": CLIENT_PUBLIC_ID, "action": { "name": "SIGN" }, "user": null, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                    ]
+                }
+            }
+        });
+        let out = parse_autentique_contract_check(&author_pending_client_signed).expect("parse");
+        assert_eq!(out.status, ContractCheckStatus::FullySigned);
+        assert_eq!(out.signer_count, 1);
+        assert_eq!(out.signed_count, 1);
+        assert_eq!(out.rejected_count, 0);
+        assert_eq!(out.signature_url, None);
+
+        // 2. Absent author: author/sender labels and explicit action:null are excluded
+        for author_sig in [
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "action": null, "signed": null, "rejected": null }),
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "CREATED" }, "signed": null, "rejected": null }),
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "AUTHOR" }, "signed": null, "rejected": null }),
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "SENDER" }, "signed": null, "rejected": null }),
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "OWNER" }, "signed": null, "rejected": null }),
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "role": "AUTHOR", "action": { "name": "SIGN" }, "signed": null, "rejected": null }),
+            json!({ "public_id": AUTHOR_PUBLIC_ID, "role": "SENDER", "action": { "name": "SIGN" }, "signed": null, "rejected": null }),
+        ] {
+            let payload = json!({
+                "data": {
+                    "document": {
+                        "id": "doc-syn-absent-author",
+                        "signatures": [
+                            author_sig,
+                            { "public_id": CLIENT_PUBLIC_ID, "action": { "name": "SIGN" }, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                        ]
+                    }
+                }
+            });
+            let out = parse_autentique_contract_check(&payload).expect("parse");
+            assert_eq!(out.status, ContractCheckStatus::FullySigned);
+            assert_eq!(out.signer_count, 1);
+            assert_eq!(out.signed_count, 1);
+            assert_eq!(out.rejected_count, 0);
+        }
+
+        // 3. Absent author with two required signers (one signed, one pending) stays Pending (1/2)
+        let two_required = json!({
+            "data": {
+                "document": {
+                    "id": "doc-syn-two-required",
+                    "signatures": [
+                        { "public_id": CLIENT_PUBLIC_ID, "action": { "name": "SIGN" }, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null },
+                        { "public_id": SECOND_CLIENT_ID, "action": { "name": "SIGN" }, "signed": null, "rejected": null }
+                    ]
+                }
+            }
+        });
+        let out = parse_autentique_contract_check(&two_required).expect("parse");
+        assert_eq!(out.status, ContractCheckStatus::Pending);
+        assert_eq!(out.signer_count, 2);
+        assert_eq!(out.signed_count, 1);
+        assert_eq!(out.rejected_count, 0);
+
+        // 4. Raw signer_count=2: author pending + client rejected => Refused
+        let client_rejected = json!({
+            "data": {
+                "document": {
+                    "id": "doc-syn-client-rejected",
+                    "author": { "id": AUTHOR_USER_ID },
+                    "signatures": [
+                        { "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "SIGN" }, "user": { "id": AUTHOR_USER_ID }, "signed": null, "rejected": null },
+                        { "public_id": CLIENT_PUBLIC_ID, "action": { "name": "SIGN" }, "signed": null, "rejected": { "created_at": "2027-01-01T12:05:00Z" } }
+                    ]
+                }
+            }
+        });
+        let out = parse_autentique_contract_check(&client_rejected).expect("parse");
+        assert_eq!(out.status, ContractCheckStatus::Refused);
+        assert_eq!(out.signer_count, 1);
+        assert_eq!(out.signed_count, 0);
+        assert_eq!(out.rejected_count, 1);
+
+        // 5. Rejected author STILL blocks completion even if client signed => Refused
+        let author_rejected = json!({
+            "data": {
+                "document": {
+                    "id": "doc-syn-author-rejected",
+                    "author": { "id": AUTHOR_USER_ID },
+                    "signatures": [
+                        { "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "SIGN" }, "user": { "id": AUTHOR_USER_ID }, "signed": null, "rejected": { "created_at": "2027-01-01T12:05:00Z" } },
+                        { "public_id": CLIENT_PUBLIC_ID, "action": { "name": "SIGN" }, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                    ]
+                }
+            }
+        });
+        let out = parse_autentique_contract_check(&author_rejected).expect("parse");
+        assert_eq!(out.status, ContractCheckStatus::Refused);
+        assert_eq!(out.signer_count, 1);
+        assert_eq!(out.signed_count, 1);
+        assert_eq!(out.rejected_count, 1);
+
+        // 6. Author-only (zero required signers): pending => Inconclusive, rejected => Refused
+        let author_only_pending = json!({
+            "data": {
+                "document": {
+                    "id": "doc-syn-author-only",
+                    "author": { "id": AUTHOR_USER_ID },
+                    "signatures": [
+                        { "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "SIGN" }, "user": { "id": AUTHOR_USER_ID }, "signed": null, "rejected": null }
+                    ]
+                }
+            }
+        });
+        let out = parse_autentique_contract_check(&author_only_pending).expect("parse");
+        assert_eq!(out.status, ContractCheckStatus::Inconclusive);
+        assert_eq!(out.signer_count, 0);
+        assert_eq!(out.signed_count, 0);
+        assert_eq!(out.rejected_count, 0);
+
+        let author_only_rejected = json!({
+            "data": {
+                "document": {
+                    "id": "doc-syn-author-only-rejected",
+                    "author": { "id": AUTHOR_USER_ID },
+                    "signatures": [
+                        { "public_id": AUTHOR_PUBLIC_ID, "action": { "name": "SIGN" }, "user": { "id": AUTHOR_USER_ID }, "signed": null, "rejected": { "created_at": "2027-01-01T12:05:00Z" } }
+                    ]
+                }
+            }
+        });
+        let out = parse_autentique_contract_check(&author_only_rejected).expect("parse");
+        assert_eq!(out.status, ContractCheckStatus::Refused);
+        assert_eq!(out.signer_count, 0);
+        assert_eq!(out.signed_count, 0);
+        assert_eq!(out.rejected_count, 1);
     }
 }

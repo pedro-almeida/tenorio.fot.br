@@ -121,7 +121,7 @@ impl AutentiqueClient {
 
     pub async fn document_is_fully_signed(&self, document_id: &str) -> Result<bool, ApiError> {
         let body = json!({
-            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed { created_at } rejected { created_at } } } }",
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id author { id } signatures { public_id action { name } user { id } signed { created_at } rejected { created_at } } } }",
             "variables": {"id": document_id}
         });
         let response = self
@@ -224,17 +224,93 @@ pub fn parse_created_document(value: &Value) -> Result<CreatedDocument, ApiError
     Ok(CreatedDocument { id, signature_link })
 }
 
+pub fn is_author_or_sender_label(label: &str) -> bool {
+    matches!(label, "AUTHOR" | "SENDER" | "CREATOR" | "CREATED" | "OWNER")
+}
+
+pub fn normalized_signer_label(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_uppercase)
+}
+
+pub fn document_author_id(doc: &Value) -> Option<&str> {
+    doc.pointer("/author/id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+pub fn signature_user_id(sig: &Value) -> Option<&str> {
+    sig.pointer("/user/id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+pub fn signature_action_name(sig: &Value) -> Option<String> {
+    sig.get("action").and_then(|action| {
+        action
+            .get("name")
+            .and_then(normalized_signer_label)
+            .or_else(|| normalized_signer_label(action))
+    })
+}
+
+/// Returns true when a signature entry represents the document author/sender
+/// rather than a required external signer:
+/// - `user.id == document.author.id` (when both are present and non-blank),
+/// - `action` is explicitly `null` (absent `action` is tolerated),
+/// - `action` / `action.name` is an author/sender label, or
+/// - `role` is an author/sender label.
+pub fn is_author_or_sender_signature(sig: &Value, author_user_id: Option<&str>) -> bool {
+    if let (Some(author_id), Some(sig_user_id)) = (author_user_id, signature_user_id(sig)) {
+        if sig_user_id == author_id {
+            return true;
+        }
+    }
+    if sig.get("action").is_some_and(Value::is_null) {
+        return true;
+    }
+    if signature_action_name(sig)
+        .as_deref()
+        .is_some_and(is_author_or_sender_label)
+    {
+        return true;
+    }
+    sig.get("role")
+        .and_then(normalized_signer_label)
+        .as_deref()
+        .is_some_and(is_author_or_sender_label)
+}
+
 pub fn parse_fully_signed(value: &Value) -> Result<bool, ApiError> {
-    let signatures = graphql_data(value)?
+    let doc = graphql_data(value)?
         .get("document")
-        .and_then(|doc| doc.get("signatures"))
+        .ok_or_else(|| ApiError::ServiceUnavailable("document signatures missing".into()))?;
+    let signatures = doc
+        .get("signatures")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::ServiceUnavailable("document signatures missing".into()))?;
-    Ok(!signatures.is_empty()
-        && signatures.iter().all(|item| {
-            let (signed_at, rejected_at) = signature_timestamps(item);
-            signed_at.is_some() && rejected_at.is_none()
-        }))
+    let author_user_id = document_author_id(doc);
+    let mut required_count = 0usize;
+    let mut signed_count = 0usize;
+    for item in signatures {
+        let (signed_at, rejected_at) = signature_timestamps(item);
+        if rejected_at.is_some() {
+            return Ok(false);
+        }
+        if is_author_or_sender_signature(item, author_user_id) {
+            continue;
+        }
+        required_count += 1;
+        if signed_at.is_some() {
+            signed_count += 1;
+        }
+    }
+    Ok(required_count > 0 && signed_count == required_count)
 }
 
 /// Maps the official `signed { created_at }` / `rejected { created_at }` shape
@@ -323,6 +399,84 @@ mod tests {
         assert!(!parse_fully_signed(&both).unwrap());
         let mixed = json!({"data":{"document":{"signatures":[{"signed":{"created_at":"a"},"rejected":null},{"signed":null,"rejected":null}]}}});
         assert!(!parse_fully_signed(&mixed).unwrap());
+    }
+
+    #[test]
+    fn parse_fully_signed_excludes_author_tolerates_absent_and_blocks_rejection() {
+        let author_pending_client_signed = json!({
+            "data": {
+                "document": {
+                    "author": { "id": "author-syn-1" },
+                    "signatures": [
+                        { "action": { "name": "SIGN" }, "user": { "id": "author-syn-1" }, "signed": null, "rejected": null },
+                        { "action": { "name": "SIGN" }, "user": null, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                    ]
+                }
+            }
+        });
+        assert!(parse_fully_signed(&author_pending_client_signed).unwrap());
+
+        for author_sig in [
+            json!({ "action": null, "signed": null, "rejected": null }),
+            json!({ "action": { "name": "CREATED" }, "signed": null, "rejected": null }),
+            json!({ "action": { "name": "AUTHOR" }, "signed": null, "rejected": null }),
+            json!({ "action": { "name": "SENDER" }, "signed": null, "rejected": null }),
+            json!({ "action": { "name": "OWNER" }, "signed": null, "rejected": null }),
+            json!({ "role": "AUTHOR", "action": { "name": "SIGN" }, "signed": null, "rejected": null }),
+            json!({ "role": "SENDER", "action": { "name": "SIGN" }, "signed": null, "rejected": null }),
+        ] {
+            let doc = json!({
+                "data": {
+                    "document": {
+                        "signatures": [
+                            author_sig,
+                            { "action": { "name": "SIGN" }, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                        ]
+                    }
+                }
+            });
+            assert!(parse_fully_signed(&doc).unwrap());
+        }
+
+        // Author-only (zero required signers) must never report fully signed
+        let author_only = json!({
+            "data": {
+                "document": {
+                    "author": { "id": "author-syn-1" },
+                    "signatures": [
+                        { "action": { "name": "SIGN" }, "user": { "id": "author-syn-1" }, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                    ]
+                }
+            }
+        });
+        assert!(!parse_fully_signed(&author_only).unwrap());
+
+        // Rejected author or client blocks completion
+        let author_rejected = json!({
+            "data": {
+                "document": {
+                    "author": { "id": "author-syn-1" },
+                    "signatures": [
+                        { "action": { "name": "SIGN" }, "user": { "id": "author-syn-1" }, "signed": null, "rejected": { "created_at": "2027-01-01T12:05:00Z" } },
+                        { "action": { "name": "SIGN" }, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                    ]
+                }
+            }
+        });
+        assert!(!parse_fully_signed(&author_rejected).unwrap());
+
+        let client_rejected = json!({
+            "data": {
+                "document": {
+                    "author": { "id": "author-syn-1" },
+                    "signatures": [
+                        { "action": { "name": "SIGN" }, "user": { "id": "author-syn-1" }, "signed": null, "rejected": null },
+                        { "action": { "name": "SIGN" }, "signed": null, "rejected": { "created_at": "2027-01-01T12:05:00Z" } }
+                    ]
+                }
+            }
+        });
+        assert!(!parse_fully_signed(&client_rejected).unwrap());
     }
 
     #[test]
