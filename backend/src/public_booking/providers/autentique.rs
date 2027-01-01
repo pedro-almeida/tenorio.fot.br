@@ -7,6 +7,8 @@
 @llm-security: Verifies webhook HMAC-SHA256 over raw bytes in constant time before JSON parsing.
 */
 
+use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -18,6 +20,8 @@ use crate::public_booking::providers::{
     ContractCreationOutput, ContractCreationRequest, ParsedSignatureWebhook, ProviderError,
     SignatureProvider, SignerRole,
 };
+use crate::vault::routes::resolve_autentique_api_key_vault_first;
+use crate::vault::VaultStore;
 
 // Autentique v2 webhook HMAC-SHA256 header: raw hex digest, no `sha256=` prefix.
 pub const AUTENTIQUE_SIGNATURE_HEADERS: &[&str] = &["x-autentique-signature"];
@@ -28,7 +32,24 @@ pub struct AutentiqueAdapter {
     api_url: String,
     api_key: Option<String>,
     webhook_secret: Option<String>,
+    vault_store: Option<Arc<dyn VaultStore>>,
     client: reqwest::Client,
+}
+
+impl fmt::Debug for AutentiqueAdapter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AutentiqueAdapter")
+            .field("enabled", &self.enabled)
+            .field("sandbox", &self.sandbox)
+            .field("api_url", &self.api_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .field(
+                "webhook_secret",
+                &self.webhook_secret.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("vault_store_attached", &self.vault_store.is_some())
+            .finish()
+    }
 }
 
 impl AutentiqueAdapter {
@@ -43,8 +64,48 @@ impl AutentiqueAdapter {
             api_url: cfg.autentique_api_url.clone(),
             api_key: cfg.autentique_api_key.clone(),
             webhook_secret: cfg.autentique_webhook_secret.clone(),
+            vault_store: None,
             client,
         })
+    }
+
+    /// Attaches the owner-only integrations vault so `autentique.api_key` is
+    /// resolved Vault-first at call time without restarting or writing env secrets.
+    pub fn with_vault_store(mut self, vault_store: Arc<dyn VaultStore>) -> Self {
+        self.vault_store = Some(vault_store);
+        self
+    }
+
+    /// Resolves `autentique.api_key` Vault-first, falling back to the optional
+    /// env reserve (`AUTENTIQUE_API_KEY` / legacy `AUTENTIQUE_TOKEN`) ONLY when
+    /// no vault entry exists. Fails closed on vault read/decrypt errors and never
+    /// exposes raw secret values in error messages.
+    async fn resolve_api_key(&self) -> Result<String, ProviderError> {
+        let resolved =
+            resolve_autentique_api_key_vault_first(&self.vault_store, self.api_key.as_deref())
+                .await
+                .map_err(|_| {
+                    ProviderError::Misconfigured(
+                        "AUTENTIQUE_API_KEY vault resolution failed".to_string(),
+                    )
+                })?;
+        resolved.ok_or_else(|| {
+            ProviderError::Misconfigured("AUTENTIQUE_API_KEY is not configured".to_string())
+        })
+    }
+
+    /// Checks whether an Autentique API key is configured in the vault or env reserve.
+    /// Presence check only — does NOT perform any live call or provider validation.
+    pub async fn has_api_key_configured(&self) -> Result<bool, ProviderError> {
+        match resolve_autentique_api_key_vault_first(&self.vault_store, self.api_key.as_deref())
+            .await
+        {
+            Ok(Some(_)) => Ok(true),
+            Ok(None) => Ok(false),
+            Err(_) => Err(ProviderError::Misconfigured(
+                "AUTENTIQUE_API_KEY vault resolution failed".to_string(),
+            )),
+        }
     }
 }
 
@@ -90,9 +151,7 @@ impl SignatureProvider for AutentiqueAdapter {
                 "AUTENTIQUE_ENABLED is false".to_string(),
             ));
         }
-        let api_key = self.api_key.as_deref().ok_or_else(|| {
-            ProviderError::Misconfigured("AUTENTIQUE_API_KEY is not configured".to_string())
-        })?;
+        let api_key = self.resolve_api_key().await?;
 
         // TODO(verify-doc): Confirm exact Autentique v2 `SignerInput` fields for CPF validation
         // (`configs.cpf` vs `cpf`) and phone-only/WhatsApp delivery (`delivery_method` + `phone`)
@@ -222,9 +281,7 @@ impl SignatureProvider for AutentiqueAdapter {
                 "AUTENTIQUE_ENABLED is false".to_string(),
             ));
         }
-        let api_key = self.api_key.as_deref().ok_or_else(|| {
-            ProviderError::Misconfigured("AUTENTIQUE_API_KEY is not configured".to_string())
-        })?;
+        let api_key = self.resolve_api_key().await?;
         let trimmed_id = document_id.trim();
         if trimmed_id.is_empty() {
             return Err(ProviderError::Upstream("missing document id".to_string()));
@@ -551,5 +608,194 @@ mod tests {
         let res = adapter.verify_webhook_signature(SAMPLE_BODY, extract_signature(&headers));
         assert!(matches!(res, Err(ProviderError::Disabled(_))));
         assert!(!PublicBookingConfig::default().autentique_enabled);
+    }
+
+    #[tokio::test]
+    async fn vault_resolution_covers_present_missing_precedence_and_fail_closed() {
+        use std::sync::{Mutex, OnceLock};
+
+        use crate::error::ApiError;
+        use crate::vault::models::{VaultAuditEntry, VaultStatusEntry};
+        use crate::vault::security::{seal_envelope, VaultEnvelope};
+
+        static VAULT_ENV_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+        let _guard = VAULT_ENV_LOCK
+            .get_or_init(|| tokio::sync::Mutex::new(()))
+            .lock()
+            .await;
+
+        struct SyntheticAutentiqueVault {
+            envelope: Mutex<Option<VaultEnvelope>>,
+            audits: Mutex<Vec<String>>,
+        }
+
+        #[async_trait]
+        impl VaultStore for SyntheticAutentiqueVault {
+            async fn list_status(&self) -> Result<Vec<VaultStatusEntry>, ApiError> {
+                Ok(vec![])
+            }
+            async fn get_envelope(
+                &self,
+                integration: &str,
+                field_name: &str,
+            ) -> Result<Option<VaultEnvelope>, ApiError> {
+                if integration == "autentique" && field_name == "api_key" {
+                    return Ok(self
+                        .envelope
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .map(|e| VaultEnvelope {
+                            key_version: e.key_version,
+                            wrapped_dek: e.wrapped_dek.clone(),
+                            dek_nonce: e.dek_nonce,
+                            ciphertext: e.ciphertext.clone(),
+                            value_nonce: e.value_nonce,
+                            aad: e.aad.clone(),
+                        }));
+                }
+                Ok(None)
+            }
+            async fn upsert_entry(
+                &self,
+                _i: &str,
+                _f: &str,
+                _e: &VaultEnvelope,
+                _l: Option<&str>,
+                _a: &str,
+            ) -> Result<(), ApiError> {
+                Ok(())
+            }
+            async fn delete_entry(&self, _i: &str, _f: &str, _a: &str) -> Result<bool, ApiError> {
+                Ok(false)
+            }
+            async fn list_audit(&self, _limit: i64) -> Result<Vec<VaultAuditEntry>, ApiError> {
+                Ok(vec![])
+            }
+            async fn append_audit(
+                &self,
+                _i: &str,
+                _f: &str,
+                action: &str,
+                _actor: &str,
+                _kv: Option<i32>,
+                status: &str,
+            ) -> Result<(), ApiError> {
+                self.audits
+                    .lock()
+                    .unwrap()
+                    .push(format!("{action}:{status}"));
+                Ok(())
+            }
+        }
+
+        const SYN_VAULT_KEY: &str = "syn-autentique-vault-key-0001";
+        const SYN_ENV_KEY: &str = "syn-autentique-env-reserve-0002";
+
+        let mut kek = [0x51u8; 32];
+        let kek_hex = hex::encode(kek);
+        let mut plaintext = SYN_VAULT_KEY.as_bytes().to_vec();
+        let envelope =
+            seal_envelope(&mut kek, 1, "autentique", "api_key", &mut plaintext).expect("seal");
+
+        std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
+        std::env::set_var("VAULT_KEK_V1", &kek_hex);
+
+        // (a) Present in vault (configured; vault takes precedence over env reserve).
+        let vault_with_key = Arc::new(SyntheticAutentiqueVault {
+            envelope: Mutex::new(Some(envelope)),
+            audits: Mutex::new(vec![]),
+        });
+        let adapter_vault = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: false,
+            autentique_api_key: Some(SYN_ENV_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_vault_store(vault_with_key);
+        assert!(adapter_vault
+            .has_api_key_configured()
+            .await
+            .expect("vault key presence check should succeed"));
+        assert_eq!(
+            adapter_vault
+                .resolve_api_key()
+                .await
+                .expect("vault key resolution should succeed"),
+            SYN_VAULT_KEY
+        );
+        let dbg = format!("{adapter_vault:?}");
+        assert!(dbg.contains("[REDACTED]"));
+        assert!(!dbg.contains(SYN_VAULT_KEY));
+        assert!(!dbg.contains(SYN_ENV_KEY));
+
+        // (b) Completely absent from vault and env.
+        let empty_vault = Arc::new(SyntheticAutentiqueVault {
+            envelope: Mutex::new(None),
+            audits: Mutex::new(vec![]),
+        });
+        let adapter_missing = AutentiqueAdapter::from_config(&PublicBookingConfig::default())
+            .expect("adapter")
+            .with_vault_store(empty_vault.clone());
+        assert!(!adapter_missing
+            .has_api_key_configured()
+            .await
+            .expect("missing key presence check should succeed"));
+        let missing_err = adapter_missing
+            .resolve_api_key()
+            .await
+            .expect_err("missing key must error");
+        assert!(matches!(missing_err, ProviderError::Misconfigured(_)));
+
+        // (c1) Env fallback works ONLY when vault entry is absent.
+        let adapter_fallback = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_api_key: Some(SYN_ENV_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_vault_store(empty_vault);
+        assert!(adapter_fallback
+            .has_api_key_configured()
+            .await
+            .expect("fallback key presence check should succeed"));
+        assert_eq!(
+            adapter_fallback
+                .resolve_api_key()
+                .await
+                .expect("fallback key resolution should succeed"),
+            SYN_ENV_KEY
+        );
+
+        // (c2) Vault entry exists but decrypt fails (wrong KEK) -> fail closed, no env fallback, no secret leak.
+        let mut seal_kek = [0x51u8; 32];
+        let mut bad_plain = SYN_VAULT_KEY.as_bytes().to_vec();
+        let corrupt_env =
+            seal_envelope(&mut seal_kek, 1, "autentique", "api_key", &mut bad_plain).expect("seal");
+        std::env::set_var("VAULT_KEK_V1", hex::encode([0xAAu8; 32]));
+        let corrupt_vault = Arc::new(SyntheticAutentiqueVault {
+            envelope: Mutex::new(Some(corrupt_env)),
+            audits: Mutex::new(vec![]),
+        });
+        let adapter_corrupt = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_api_key: Some(SYN_ENV_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_vault_store(corrupt_vault.clone());
+        let err = adapter_corrupt
+            .resolve_api_key()
+            .await
+            .expect_err("corrupt vault entry must fail closed");
+        assert!(matches!(err, ProviderError::Misconfigured(_)));
+        let err_msg = err.to_string();
+        assert!(!err_msg.contains(SYN_VAULT_KEY));
+        assert!(!err_msg.contains(SYN_ENV_KEY));
+        assert_eq!(
+            corrupt_vault.audits.lock().unwrap().as_slice(),
+            &["decrypt_failed:DECRYPT_ERROR".to_string()]
+        );
+
+        std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
+        std::env::remove_var("VAULT_KEK_V1");
     }
 }

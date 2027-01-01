@@ -44,9 +44,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store = PgGalleryStore::new(pool.clone());
     store.migrate().await?;
 
+    let vault_store: Arc<dyn tenorio_zorya_backend::vault::VaultStore> = Arc::new(
+        tenorio_zorya_backend::vault::PgVaultStore::new(pool.clone()),
+    );
     let public_booking_cfg = PublicBookingConfig::from_env();
     let public_booking_store = Arc::new(PgPublicBookingStore::new(pool.clone()));
-    let signature_provider = Arc::new(AutentiqueAdapter::from_config(&public_booking_cfg)?);
+    let signature_provider = Arc::new(
+        AutentiqueAdapter::from_config(&public_booking_cfg)?
+            .with_vault_store(Arc::clone(&vault_store)),
+    );
     let payment_provider = Arc::new(InfinitePayAdapter::from_config(&public_booking_cfg)?);
     let booking_logger = BookingLogger::new(
         Arc::new(StderrBookingLogSink),
@@ -84,9 +90,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let whatsapp = Arc::new(
         tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::from_env(whatsapp_store),
     );
-    let vault_store = Arc::new(tenorio_zorya_backend::vault::PgVaultStore::new(
-        pool.clone(),
-    ));
     let auth = PgAuthStore::new(pool);
 
     let bootstrapped = bootstrap_owner_from_env(&auth).await?;

@@ -154,7 +154,10 @@ async fn upsert_vault_entry(
 
     let kek = VaultKekConfig::from_env();
     let (key_version, mut kek_bytes) = kek.load_kek()?;
-    let last4 = if integration == "infinitepay" && field_name == "api_key" {
+    let last4 = if matches!(
+        (integration.as_str(), field_name.as_str()),
+        ("infinitepay", "api_key") | ("autentique", "api_key")
+    ) {
         None
     } else {
         compute_last4(&payload.secret_value)
@@ -314,30 +317,30 @@ pub async fn resolve_infinitepay_handle_vault_first(
 }
 
 fn normalize_api_key(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.starts_with("REPLACE_WITH_") {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
+    crate::autentique::normalize_autentique_credential(raw)
 }
 
-/// Resolves `infinitepay.api_key` Vault-first (decrypted via KEK), falling back to `INFINITEPAY_API_KEY` env ONLY when no entry exists in the vault.
-/// If a vault entry exists but fails to decrypt/decode, fails closed with an error and secret-free audit event (never falls back to env).
-pub async fn resolve_infinitepay_api_key_vault_first(
+/// Resolves `{integration}.{field_name}` Vault-first (decrypted via KEK), falling
+/// back to `env_fallback` ONLY when no entry exists in the vault.
+/// If a vault entry exists but fails to decrypt/decode, or reading the vault fails,
+/// fails closed with an error and a secret-free audit event (never falls back to env).
+/// Note: vault presence/decryption is NOT live provider validation.
+async fn resolve_vault_api_key(
     vault_store: &Option<Arc<dyn VaultStore>>,
+    integration: &str,
+    field_name: &str,
     env_fallback: Option<&str>,
 ) -> Result<Option<String>, ApiError> {
     if let Some(store) = vault_store {
-        match store.get_envelope("infinitepay", "api_key").await {
+        match store.get_envelope(integration, field_name).await {
             Ok(Some(envelope)) => {
                 let (_ver, mut kek_bytes) = match VaultKekConfig::from_env().load_kek() {
                     Ok(v) => v,
                     Err(_) => {
                         let _ = store
                             .append_audit(
-                                "infinitepay",
-                                "api_key",
+                                integration,
+                                field_name,
                                 "decrypt_failed",
                                 "system",
                                 Some(envelope.key_version),
@@ -356,8 +359,8 @@ pub async fn resolve_infinitepay_api_key_vault_first(
                     Err(_) => {
                         let _ = store
                             .append_audit(
-                                "infinitepay",
-                                "api_key",
+                                integration,
+                                field_name,
                                 "decrypt_failed",
                                 "system",
                                 Some(envelope.key_version),
@@ -378,8 +381,8 @@ pub async fn resolve_infinitepay_api_key_vault_first(
                     None => {
                         let _ = store
                             .append_audit(
-                                "infinitepay",
-                                "api_key",
+                                integration,
+                                field_name,
                                 "decrypt_failed",
                                 "system",
                                 Some(envelope.key_version),
@@ -396,8 +399,8 @@ pub async fn resolve_infinitepay_api_key_vault_first(
             Err(_) => {
                 let _ = store
                     .append_audit(
-                        "infinitepay",
-                        "api_key",
+                        integration,
+                        field_name,
                         "decrypt_failed",
                         "system",
                         None,
@@ -411,6 +414,28 @@ pub async fn resolve_infinitepay_api_key_vault_first(
         }
     }
     Ok(env_fallback.and_then(normalize_api_key))
+}
+
+/// Resolves `infinitepay.api_key` Vault-first (decrypted via KEK), falling back to `INFINITEPAY_API_KEY` env ONLY when no entry exists in the vault.
+/// If a vault entry exists but fails to decrypt/decode, fails closed with an error and secret-free audit event (never falls back to env).
+pub async fn resolve_infinitepay_api_key_vault_first(
+    vault_store: &Option<Arc<dyn VaultStore>>,
+    env_fallback: Option<&str>,
+) -> Result<Option<String>, ApiError> {
+    resolve_vault_api_key(vault_store, "infinitepay", "api_key", env_fallback).await
+}
+
+/// Resolves `autentique.api_key` Vault-first (decrypted via KEK), falling back to
+/// `AUTENTIQUE_API_KEY` (or legacy `AUTENTIQUE_TOKEN`) env reserve ONLY when no
+/// entry exists in the vault.
+/// If a vault entry exists but fails to decrypt/decode, or reading the vault fails,
+/// fails closed with an error and secret-free audit event (never falls back to env).
+/// Note: vault presence is NOT live Autentique validation.
+pub async fn resolve_autentique_api_key_vault_first(
+    vault_store: &Option<Arc<dyn VaultStore>>,
+    env_fallback: Option<&str>,
+) -> Result<Option<String>, ApiError> {
+    resolve_vault_api_key(vault_store, "autentique", "api_key", env_fallback).await
 }
 
 /// Owner-only, CSRF-protected, gate-controlled endpoint that creates a standalone fixed R$1.00 InfinitePay test link.

@@ -796,10 +796,12 @@ impl PublicBookingConfig {
             booking_public_enabled: parse_bool_env("BOOKING_PUBLIC_ENABLED", false),
             autentique_enabled: parse_bool_env("AUTENTIQUE_ENABLED", false),
             autentique_polling_enabled: parse_bool_env("AUTENTIQUE_POLLING_ENABLED", false),
-            autentique_sandbox: parse_bool_env("AUTENTIQUE_SANDBOX", true),
+            autentique_sandbox: crate::autentique::parse_sandbox_flag(
+                std::env::var("AUTENTIQUE_SANDBOX").ok().as_deref(),
+            ),
             autentique_api_url: read_non_placeholder_env("AUTENTIQUE_API_URL")
                 .unwrap_or(default.autentique_api_url),
-            autentique_api_key: read_non_placeholder_env("AUTENTIQUE_API_KEY"),
+            autentique_api_key: crate::autentique::resolve_autentique_env_token(),
             autentique_webhook_secret: read_non_placeholder_env("AUTENTIQUE_WEBHOOK_SECRET"),
             infinitepay_enabled: parse_bool_env("INFINITEPAY_ENABLED", false),
             infinitepay_api_base_url: read_non_placeholder_env("INFINITEPAY_API_BASE_URL")
