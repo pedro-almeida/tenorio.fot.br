@@ -156,7 +156,7 @@ async fn upsert_vault_entry(
     let (key_version, mut kek_bytes) = kek.load_kek()?;
     let last4 = if matches!(
         (integration.as_str(), field_name.as_str()),
-        ("infinitepay", "api_key") | ("autentique", "api_key")
+        ("infinitepay", "api_key") | ("autentique", "api_key") | ("autentique", "api_token")
     ) {
         None
     } else {
@@ -320,96 +320,100 @@ fn normalize_api_key(raw: &str) -> Option<String> {
     crate::autentique::normalize_autentique_credential(raw)
 }
 
-/// Resolves `{integration}.{field_name}` Vault-first (decrypted via KEK), falling
-/// back to `env_fallback` ONLY when no entry exists in the vault.
+/// Resolves `{integration}.{field_name}` Vault-first across `field_names` in priority order
+/// (decrypted via KEK), falling back to the next candidate or `env_fallback` ONLY when no entry
+/// exists in the vault for the current candidate.
 /// If a vault entry exists but fails to decrypt/decode, or reading the vault fails,
-/// fails closed with an error and a secret-free audit event (never falls back to env).
+/// fails closed with an error and a secret-free audit event (never falls back to later
+/// candidates or to env).
 /// Note: vault presence/decryption is NOT live provider validation.
-async fn resolve_vault_api_key(
+async fn resolve_vault_api_key_candidates(
     vault_store: &Option<Arc<dyn VaultStore>>,
     integration: &str,
-    field_name: &str,
+    field_names: &[&str],
     env_fallback: Option<&str>,
 ) -> Result<Option<String>, ApiError> {
     if let Some(store) = vault_store {
-        match store.get_envelope(integration, field_name).await {
-            Ok(Some(envelope)) => {
-                let (_ver, mut kek_bytes) = match VaultKekConfig::from_env().load_kek() {
-                    Ok(v) => v,
-                    Err(_) => {
-                        let _ = store
-                            .append_audit(
-                                integration,
-                                field_name,
-                                "decrypt_failed",
-                                "system",
-                                Some(envelope.key_version),
-                                "KEK_UNAVAILABLE",
-                            )
-                            .await;
-                        return Err(ApiError::ServiceUnavailable(
-                            "failed to decrypt vault API key".to_string(),
-                        ));
-                    }
-                };
-                let opened = open_envelope(&mut kek_bytes, &envelope);
-                kek_bytes.zeroize();
-                let mut plaintext = match opened {
-                    Ok(bytes) => bytes,
-                    Err(_) => {
-                        let _ = store
-                            .append_audit(
-                                integration,
-                                field_name,
-                                "decrypt_failed",
-                                "system",
-                                Some(envelope.key_version),
-                                "DECRYPT_ERROR",
-                            )
-                            .await;
-                        return Err(ApiError::ServiceUnavailable(
-                            "failed to decrypt vault API key".to_string(),
-                        ));
-                    }
-                };
-                let normalized = std::str::from_utf8(&plaintext)
-                    .ok()
-                    .and_then(normalize_api_key);
-                plaintext.zeroize();
-                return match normalized {
-                    Some(key) => Ok(Some(key)),
-                    None => {
-                        let _ = store
-                            .append_audit(
-                                integration,
-                                field_name,
-                                "decrypt_failed",
-                                "system",
-                                Some(envelope.key_version),
-                                "INVALID_PAYLOAD",
-                            )
-                            .await;
-                        Err(ApiError::ServiceUnavailable(
-                            "invalid vault API key payload".to_string(),
-                        ))
-                    }
-                };
-            }
-            Ok(None) => {}
-            Err(_) => {
-                let _ = store
-                    .append_audit(
-                        integration,
-                        field_name,
-                        "decrypt_failed",
-                        "system",
-                        None,
-                        "VAULT_READ_ERROR",
-                    )
-                    .await;
-                return Err(ApiError::ServiceUnavailable(
-                    "failed to read vault API key".to_string(),
-                ));
+        for &field_name in field_names {
+            match store.get_envelope(integration, field_name).await {
+                Ok(Some(envelope)) => {
+                    let (_ver, mut kek_bytes) = match VaultKekConfig::from_env().load_kek() {
+                        Ok(v) => v,
+                        Err(_) => {
+                            let _ = store
+                                .append_audit(
+                                    integration,
+                                    field_name,
+                                    "decrypt_failed",
+                                    "system",
+                                    Some(envelope.key_version),
+                                    "KEK_UNAVAILABLE",
+                                )
+                                .await;
+                            return Err(ApiError::ServiceUnavailable(
+                                "failed to decrypt vault API key".to_string(),
+                            ));
+                        }
+                    };
+                    let opened = open_envelope(&mut kek_bytes, &envelope);
+                    kek_bytes.zeroize();
+                    let mut plaintext = match opened {
+                        Ok(bytes) => bytes,
+                        Err(_) => {
+                            let _ = store
+                                .append_audit(
+                                    integration,
+                                    field_name,
+                                    "decrypt_failed",
+                                    "system",
+                                    Some(envelope.key_version),
+                                    "DECRYPT_ERROR",
+                                )
+                                .await;
+                            return Err(ApiError::ServiceUnavailable(
+                                "failed to decrypt vault API key".to_string(),
+                            ));
+                        }
+                    };
+                    let normalized = std::str::from_utf8(&plaintext)
+                        .ok()
+                        .and_then(normalize_api_key);
+                    plaintext.zeroize();
+                    return match normalized {
+                        Some(key) => Ok(Some(key)),
+                        None => {
+                            let _ = store
+                                .append_audit(
+                                    integration,
+                                    field_name,
+                                    "decrypt_failed",
+                                    "system",
+                                    Some(envelope.key_version),
+                                    "INVALID_PAYLOAD",
+                                )
+                                .await;
+                            Err(ApiError::ServiceUnavailable(
+                                "invalid vault API key payload".to_string(),
+                            ))
+                        }
+                    };
+                }
+                Ok(None) => continue,
+                Err(_) => {
+                    let _ = store
+                        .append_audit(
+                            integration,
+                            field_name,
+                            "decrypt_failed",
+                            "system",
+                            None,
+                            "VAULT_READ_ERROR",
+                        )
+                        .await;
+                    return Err(ApiError::ServiceUnavailable(
+                        "failed to read vault API key".to_string(),
+                    ));
+                }
             }
         }
     }
@@ -422,20 +426,28 @@ pub async fn resolve_infinitepay_api_key_vault_first(
     vault_store: &Option<Arc<dyn VaultStore>>,
     env_fallback: Option<&str>,
 ) -> Result<Option<String>, ApiError> {
-    resolve_vault_api_key(vault_store, "infinitepay", "api_key", env_fallback).await
+    resolve_vault_api_key_candidates(vault_store, "infinitepay", &["api_key"], env_fallback).await
 }
 
-/// Resolves `autentique.api_key` Vault-first (decrypted via KEK), falling back to
-/// `AUTENTIQUE_API_KEY` (or legacy `AUTENTIQUE_TOKEN`) env reserve ONLY when no
-/// entry exists in the vault.
+/// Resolves `autentique.api_key` Vault-first (decrypted via KEK), falling back to the
+/// legacy alias `autentique.api_token` ONLY when no `api_key` entry exists in the vault,
+/// and then to `AUTENTIQUE_API_KEY` (or legacy `AUTENTIQUE_TOKEN`) env reserve ONLY when
+/// neither vault entry exists.
 /// If a vault entry exists but fails to decrypt/decode, or reading the vault fails,
-/// fails closed with an error and secret-free audit event (never falls back to env).
+/// fails closed with an error and secret-free audit event (never falls back to `api_token`
+/// or to env).
 /// Note: vault presence is NOT live Autentique validation.
 pub async fn resolve_autentique_api_key_vault_first(
     vault_store: &Option<Arc<dyn VaultStore>>,
     env_fallback: Option<&str>,
 ) -> Result<Option<String>, ApiError> {
-    resolve_vault_api_key(vault_store, "autentique", "api_key", env_fallback).await
+    resolve_vault_api_key_candidates(
+        vault_store,
+        "autentique",
+        &["api_key", "api_token"],
+        env_fallback,
+    )
+    .await
 }
 
 /// Owner-only, CSRF-protected, gate-controlled endpoint that creates a standalone fixed R$1.00 InfinitePay test link.

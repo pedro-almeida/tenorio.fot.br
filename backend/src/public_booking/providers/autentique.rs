@@ -69,16 +69,18 @@ impl AutentiqueAdapter {
         })
     }
 
-    /// Attaches the owner-only integrations vault so `autentique.api_key` is
-    /// resolved Vault-first at call time without restarting or writing env secrets.
+    /// Attaches the owner-only integrations vault so `autentique.api_key` (or legacy
+    /// alias `autentique.api_token` when `api_key` is absent) is resolved Vault-first
+    /// at call time without restarting or writing env secrets.
     pub fn with_vault_store(mut self, vault_store: Arc<dyn VaultStore>) -> Self {
         self.vault_store = Some(vault_store);
         self
     }
 
-    /// Resolves `autentique.api_key` Vault-first, falling back to the optional
+    /// Resolves `autentique.api_key` Vault-first, falling back to legacy alias
+    /// `autentique.api_token` ONLY when no `api_key` entry exists, and to the optional
     /// env reserve (`AUTENTIQUE_API_KEY` / legacy `AUTENTIQUE_TOKEN`) ONLY when
-    /// no vault entry exists. Fails closed on vault read/decrypt errors and never
+    /// neither vault entry exists. Fails closed on vault read/decrypt errors and never
     /// exposes raw secret values in error messages.
     async fn resolve_api_key(&self) -> Result<String, ProviderError> {
         let resolved =
@@ -612,20 +614,30 @@ mod tests {
 
     #[tokio::test]
     async fn vault_resolution_covers_present_missing_precedence_and_fail_closed() {
-        use std::sync::{Mutex, OnceLock};
+        use std::sync::Mutex;
 
         use crate::error::ApiError;
         use crate::vault::models::{VaultAuditEntry, VaultStatusEntry};
-        use crate::vault::security::{seal_envelope, VaultEnvelope};
+        use crate::vault::security::{
+            seal_envelope, vault_env_test_lock, VaultEnvGuard, VaultEnvelope,
+        };
 
-        static VAULT_ENV_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-        let _guard = VAULT_ENV_LOCK
-            .get_or_init(|| tokio::sync::Mutex::new(()))
-            .lock()
-            .await;
+        let _lock = vault_env_test_lock().lock().await;
+
+        fn clone_env(e: &VaultEnvelope) -> VaultEnvelope {
+            VaultEnvelope {
+                key_version: e.key_version,
+                wrapped_dek: e.wrapped_dek.clone(),
+                dek_nonce: e.dek_nonce,
+                ciphertext: e.ciphertext.clone(),
+                value_nonce: e.value_nonce,
+                aad: e.aad.clone(),
+            }
+        }
 
         struct SyntheticAutentiqueVault {
-            envelope: Mutex<Option<VaultEnvelope>>,
+            api_key_envelope: Mutex<Option<VaultEnvelope>>,
+            api_token_envelope: Mutex<Option<VaultEnvelope>>,
             audits: Mutex<Vec<String>>,
         }
 
@@ -639,22 +651,15 @@ mod tests {
                 integration: &str,
                 field_name: &str,
             ) -> Result<Option<VaultEnvelope>, ApiError> {
-                if integration == "autentique" && field_name == "api_key" {
-                    return Ok(self
-                        .envelope
-                        .lock()
-                        .unwrap()
-                        .as_ref()
-                        .map(|e| VaultEnvelope {
-                            key_version: e.key_version,
-                            wrapped_dek: e.wrapped_dek.clone(),
-                            dek_nonce: e.dek_nonce,
-                            ciphertext: e.ciphertext.clone(),
-                            value_nonce: e.value_nonce,
-                            aad: e.aad.clone(),
-                        }));
+                if integration != "autentique" {
+                    return Ok(None);
                 }
-                Ok(None)
+                let guard = match field_name {
+                    "api_key" => self.api_key_envelope.lock().unwrap(),
+                    "api_token" => self.api_token_envelope.lock().unwrap(),
+                    _ => return Ok(None),
+                };
+                Ok(guard.as_ref().map(clone_env))
             }
             async fn upsert_entry(
                 &self,
@@ -675,7 +680,7 @@ mod tests {
             async fn append_audit(
                 &self,
                 _i: &str,
-                _f: &str,
+                field_name: &str,
                 action: &str,
                 _actor: &str,
                 _kv: Option<i32>,
@@ -684,54 +689,92 @@ mod tests {
                 self.audits
                     .lock()
                     .unwrap()
-                    .push(format!("{action}:{status}"));
+                    .push(format!("{field_name}:{action}:{status}"));
                 Ok(())
             }
         }
 
         const SYN_VAULT_KEY: &str = "syn-autentique-vault-key-0001";
+        const SYN_VAULT_LEGACY_TOKEN: &str = "syn-autentique-vault-legacy-token-0003";
         const SYN_ENV_KEY: &str = "syn-autentique-env-reserve-0002";
 
         let mut kek = [0x51u8; 32];
         let kek_hex = hex::encode(kek);
         let mut plaintext = SYN_VAULT_KEY.as_bytes().to_vec();
-        let envelope =
+        let api_key_envelope =
             seal_envelope(&mut kek, 1, "autentique", "api_key", &mut plaintext).expect("seal");
+        let mut legacy_kek = [0x51u8; 32];
+        let mut legacy_plaintext = SYN_VAULT_LEGACY_TOKEN.as_bytes().to_vec();
+        let api_token_envelope = seal_envelope(
+            &mut legacy_kek,
+            1,
+            "autentique",
+            "api_token",
+            &mut legacy_plaintext,
+        )
+        .expect("seal legacy");
 
-        std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
-        std::env::set_var("VAULT_KEK_V1", &kek_hex);
+        let _env = VaultEnvGuard::set("1", &kek_hex);
 
-        // (a) Present in vault (configured; vault takes precedence over env reserve).
-        let vault_with_key = Arc::new(SyntheticAutentiqueVault {
-            envelope: Mutex::new(Some(envelope)),
+        // (a) api_key takes precedence over BOTH legacy api_token and env reserve.
+        let vault_both = Arc::new(SyntheticAutentiqueVault {
+            api_key_envelope: Mutex::new(Some(clone_env(&api_key_envelope))),
+            api_token_envelope: Mutex::new(Some(clone_env(&api_token_envelope))),
             audits: Mutex::new(vec![]),
         });
-        let adapter_vault = AutentiqueAdapter::from_config(&PublicBookingConfig {
+        let adapter_precedence = AutentiqueAdapter::from_config(&PublicBookingConfig {
             autentique_enabled: false,
             autentique_api_key: Some(SYN_ENV_KEY.to_string()),
             ..Default::default()
         })
         .expect("adapter")
-        .with_vault_store(vault_with_key);
-        assert!(adapter_vault
+        .with_vault_store(vault_both);
+        assert!(adapter_precedence
             .has_api_key_configured()
             .await
             .expect("vault key presence check should succeed"));
         assert_eq!(
-            adapter_vault
+            adapter_precedence
                 .resolve_api_key()
                 .await
-                .expect("vault key resolution should succeed"),
+                .expect("api_key must win over api_token and env"),
             SYN_VAULT_KEY
         );
-        let dbg = format!("{adapter_vault:?}");
+        let dbg = format!("{adapter_precedence:?}");
         assert!(dbg.contains("[REDACTED]"));
         assert!(!dbg.contains(SYN_VAULT_KEY));
+        assert!(!dbg.contains(SYN_VAULT_LEGACY_TOKEN));
         assert!(!dbg.contains(SYN_ENV_KEY));
 
-        // (b) Completely absent from vault and env.
+        // (b) api_token legacy alias fallback ONLY when api_key is absent (still beats env reserve).
+        let vault_legacy_only = Arc::new(SyntheticAutentiqueVault {
+            api_key_envelope: Mutex::new(None),
+            api_token_envelope: Mutex::new(Some(clone_env(&api_token_envelope))),
+            audits: Mutex::new(vec![]),
+        });
+        let adapter_legacy = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: false,
+            autentique_api_key: Some(SYN_ENV_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_vault_store(vault_legacy_only);
+        assert!(adapter_legacy
+            .has_api_key_configured()
+            .await
+            .expect("legacy vault token presence check should succeed"));
+        assert_eq!(
+            adapter_legacy
+                .resolve_api_key()
+                .await
+                .expect("api_token should be used when api_key is absent"),
+            SYN_VAULT_LEGACY_TOKEN
+        );
+
+        // (c) Both api_key and api_token absent from vault, no env reserve -> missing error.
         let empty_vault = Arc::new(SyntheticAutentiqueVault {
-            envelope: Mutex::new(None),
+            api_key_envelope: Mutex::new(None),
+            api_token_envelope: Mutex::new(None),
             audits: Mutex::new(vec![]),
         });
         let adapter_missing = AutentiqueAdapter::from_config(&PublicBookingConfig::default())
@@ -747,7 +790,7 @@ mod tests {
             .expect_err("missing key must error");
         assert!(matches!(missing_err, ProviderError::Misconfigured(_)));
 
-        // (c1) Env fallback works ONLY when vault entry is absent.
+        // (d) Env fallback works ONLY when both vault entries are absent.
         let adapter_fallback = AutentiqueAdapter::from_config(&PublicBookingConfig {
             autentique_api_key: Some(SYN_ENV_KEY.to_string()),
             ..Default::default()
@@ -766,36 +809,75 @@ mod tests {
             SYN_ENV_KEY
         );
 
-        // (c2) Vault entry exists but decrypt fails (wrong KEK) -> fail closed, no env fallback, no secret leak.
-        let mut seal_kek = [0x51u8; 32];
-        let mut bad_plain = SYN_VAULT_KEY.as_bytes().to_vec();
-        let corrupt_env =
-            seal_envelope(&mut seal_kek, 1, "autentique", "api_key", &mut bad_plain).expect("seal");
-        std::env::set_var("VAULT_KEK_V1", hex::encode([0xAAu8; 32]));
-        let corrupt_vault = Arc::new(SyntheticAutentiqueVault {
-            envelope: Mutex::new(Some(corrupt_env)),
+        // (e) Corrupt api_key fails closed: NO fallback to valid api_token or env reserve, no secret leak.
+        let mut wrong_kek = [0xAAu8; 32];
+        let mut corrupt_api_key_plain = SYN_VAULT_KEY.as_bytes().to_vec();
+        let corrupt_api_key_env = seal_envelope(
+            &mut wrong_kek,
+            1,
+            "autentique",
+            "api_key",
+            &mut corrupt_api_key_plain,
+        )
+        .expect("seal corrupt api_key");
+        let corrupt_api_key_vault = Arc::new(SyntheticAutentiqueVault {
+            api_key_envelope: Mutex::new(Some(corrupt_api_key_env)),
+            api_token_envelope: Mutex::new(Some(clone_env(&api_token_envelope))),
             audits: Mutex::new(vec![]),
         });
-        let adapter_corrupt = AutentiqueAdapter::from_config(&PublicBookingConfig {
+        let adapter_corrupt_primary = AutentiqueAdapter::from_config(&PublicBookingConfig {
             autentique_api_key: Some(SYN_ENV_KEY.to_string()),
             ..Default::default()
         })
         .expect("adapter")
-        .with_vault_store(corrupt_vault.clone());
-        let err = adapter_corrupt
+        .with_vault_store(corrupt_api_key_vault.clone());
+        let err = adapter_corrupt_primary
             .resolve_api_key()
             .await
-            .expect_err("corrupt vault entry must fail closed");
+            .expect_err("corrupt api_key must fail closed without falling back to api_token");
         assert!(matches!(err, ProviderError::Misconfigured(_)));
         let err_msg = err.to_string();
         assert!(!err_msg.contains(SYN_VAULT_KEY));
+        assert!(!err_msg.contains(SYN_VAULT_LEGACY_TOKEN));
         assert!(!err_msg.contains(SYN_ENV_KEY));
         assert_eq!(
-            corrupt_vault.audits.lock().unwrap().as_slice(),
-            &["decrypt_failed:DECRYPT_ERROR".to_string()]
+            corrupt_api_key_vault.audits.lock().unwrap().as_slice(),
+            &["api_key:decrypt_failed:DECRYPT_ERROR".to_string()]
         );
 
-        std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
-        std::env::remove_var("VAULT_KEK_V1");
+        // (f) Absent api_key + corrupt api_token fails closed: NO fallback to env reserve, no secret leak.
+        let mut wrong_legacy_kek = [0xAAu8; 32];
+        let mut corrupt_legacy_plain = SYN_VAULT_LEGACY_TOKEN.as_bytes().to_vec();
+        let corrupt_legacy_env = seal_envelope(
+            &mut wrong_legacy_kek,
+            1,
+            "autentique",
+            "api_token",
+            &mut corrupt_legacy_plain,
+        )
+        .expect("seal corrupt api_token");
+        let corrupt_legacy_vault = Arc::new(SyntheticAutentiqueVault {
+            api_key_envelope: Mutex::new(None),
+            api_token_envelope: Mutex::new(Some(corrupt_legacy_env)),
+            audits: Mutex::new(vec![]),
+        });
+        let adapter_corrupt_legacy = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_api_key: Some(SYN_ENV_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_vault_store(corrupt_legacy_vault.clone());
+        let err = adapter_corrupt_legacy
+            .resolve_api_key()
+            .await
+            .expect_err("corrupt api_token must fail closed without falling back to env");
+        assert!(matches!(err, ProviderError::Misconfigured(_)));
+        let err_msg = err.to_string();
+        assert!(!err_msg.contains(SYN_VAULT_LEGACY_TOKEN));
+        assert!(!err_msg.contains(SYN_ENV_KEY));
+        assert_eq!(
+            corrupt_legacy_vault.audits.lock().unwrap().as_slice(),
+            &["api_token:decrypt_failed:DECRYPT_ERROR".to_string()]
+        );
     }
 }
