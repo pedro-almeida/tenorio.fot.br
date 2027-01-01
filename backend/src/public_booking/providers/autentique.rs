@@ -303,6 +303,16 @@ fn validate_signature_url(raw: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
+    let after_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let authority = after_scheme
+        .split(['/', '\\', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.trim().is_empty() || authority.starts_with(':') {
+        return None;
+    }
     let parsed = reqwest::Url::parse(trimmed).ok()?;
     let scheme = parsed.scheme();
     if scheme != "https" && scheme != "http" {
@@ -1678,6 +1688,10 @@ mod tests {
             "http://",
             "https:///no-host",
             "http:///no-host",
+            "https://\\no-host",
+            "https://?query=1",
+            "https://#frag",
+            "https://:8080/path",
             "ftp://assina.ae/file",
             "javascript:alert(1)",
             "not-a-url",
