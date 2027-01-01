@@ -551,6 +551,6 @@ async fn poll_backfills_missing_signature_url_without_overwriting_existing() {
         Some("https://assina.ae/BACKFILLED_LINK")
     );
 
-    clock.set(start + chrono::Duration::minutes(10));
+    clock.advance(Duration::minutes(10));
     assert_no_pii_or_secret(&logs.joined());
 }
