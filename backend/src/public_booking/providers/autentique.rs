@@ -703,9 +703,10 @@ mod tests {
         let mut plaintext = SYN_VAULT_KEY.as_bytes().to_vec();
         let api_key_envelope =
             seal_envelope(&mut kek, 1, "autentique", "api_key", &mut plaintext).expect("seal");
+        let mut legacy_kek = [0x51u8; 32];
         let mut legacy_plaintext = SYN_VAULT_LEGACY_TOKEN.as_bytes().to_vec();
         let api_token_envelope = seal_envelope(
-            &mut kek,
+            &mut legacy_kek,
             1,
             "autentique",
             "api_token",
@@ -845,9 +846,10 @@ mod tests {
         );
 
         // (f) Absent api_key + corrupt api_token fails closed: NO fallback to env reserve, no secret leak.
+        let mut wrong_legacy_kek = [0xAAu8; 32];
         let mut corrupt_legacy_plain = SYN_VAULT_LEGACY_TOKEN.as_bytes().to_vec();
         let corrupt_legacy_env = seal_envelope(
-            &mut wrong_kek,
+            &mut wrong_legacy_kek,
             1,
             "autentique",
             "api_token",
