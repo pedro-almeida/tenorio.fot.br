@@ -334,6 +334,13 @@ pub trait PublicBookingStore: Send + Sync {
         now: DateTime<Utc>,
     ) -> Result<(), ApiError>;
 
+    async fn update_contract_signature_url(
+        &self,
+        booking_id: Uuid,
+        signature_url: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ApiError>;
+
     async fn prepare_checkout_creation(
         &self,
         booking_id: Uuid,
@@ -771,6 +778,29 @@ impl PublicBookingStore for InMemoryPublicBookingStore {
             }
         }
         Ok(())
+    }
+
+    async fn update_contract_signature_url(
+        &self,
+        booking_id: Uuid,
+        signature_url: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ApiError> {
+        let trimmed = signature_url.trim();
+        if trimmed.is_empty() {
+            return Ok(false);
+        }
+        let mut state = self.inner.write().await;
+        if let Some(booking) = state.bookings.get_mut(&booking_id) {
+            if booking.contract_status == ContractStatus::Pending
+                && booking.autentique_signature_url.is_none()
+            {
+                booking.autentique_signature_url = Some(trimmed.to_string());
+                booking.updated_at = now;
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     async fn prepare_checkout_creation(

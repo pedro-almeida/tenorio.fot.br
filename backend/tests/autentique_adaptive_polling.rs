@@ -213,6 +213,7 @@ fn adaptive_schedule_and_graphql_parser_cover_all_states() {
             signer_count: 2,
             signed_count: 2,
             rejected_count: 0,
+            signature_url: None,
         }
     );
 
@@ -312,6 +313,7 @@ async fn webhook_never_transitions_without_api_confirmation_and_handles_partial_
             signer_count: 2,
             signed_count: 1,
             rejected_count: 0,
+            signature_url: None,
         },
     );
     let body1 = json!({
@@ -443,5 +445,112 @@ async fn batch_limit_is_5_and_max_in_flight_is_1() {
     assert_eq!(rep3.candidates_found, 7);
     assert_eq!(rep3.checked_count, 2);
     assert_eq!(sig.check_call_count(), 7);
+    assert_no_pii_or_secret(&logs.joined());
+}
+
+#[tokio::test]
+async fn poll_backfills_missing_signature_url_without_overwriting_existing() {
+    let start = Utc.with_ymd_and_hms(2026, 12, 31, 10, 0, 0).unwrap();
+    let (service, store, sig, logs, clock) = make_service(polling_config(true), start);
+
+    // 1. Existing booking with signature_url present must NOT be overwritten.
+    let (booking_with_url, doc_with_url) = create_pending_contract(&service, &store, 3, 14).await;
+    let original_url = store
+        .get_booking(booking_with_url)
+        .await
+        .unwrap()
+        .unwrap()
+        .autentique_signature_url
+        .expect("mock contract creates signature_url");
+    sig.set_contract_check_output(
+        &doc_with_url,
+        ContractCheckOutput {
+            status: ContractCheckStatus::Pending,
+            signer_count: 1,
+            signed_count: 0,
+            rejected_count: 0,
+            signature_url: Some("https://assina.ae/SHOULD_NOT_OVERWRITE".to_string()),
+        },
+    );
+
+    // 2. Booking whose signature_url is missing MUST be backfilled by the poll cycle.
+    let slot_start = Utc
+        .with_ymd_and_hms(2027, 6, 15, 10, 0, 0)
+        .single()
+        .unwrap();
+    let catalog = tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new();
+    let req_missing: CreateBookingHoldRequest = serde_json::from_value(json!({
+        "idempotency_key": "idem-134-hold-backfill-missing",
+        "package_code": "essencial",
+        "service_kind": "Ensaio Individual",
+        "city": "Recife",
+        "slot_start_at": slot_start,
+        "client_name": "Cliente Sintetico Backfill",
+        "client_cpf": FAKE_CPF,
+        "client_email": FAKE_EMAIL,
+        "client_phone": FAKE_PHONE,
+        "client_birth_date": NaiveDate::from_ymd_opt(1995, 5, 10).unwrap(),
+        "terms_accepted": true,
+        "image_use_consent": ImageUseConsent::No,
+    }))
+    .expect("valid hold request JSON");
+    let (_status, created_missing) = service
+        .create_hold(&catalog, req_missing, None)
+        .await
+        .expect("create hold");
+    let doc_missing = "doc-missing-sig-url".to_string();
+    store
+        .complete_contract_creation(
+            created_missing.booking_id,
+            None,
+            "contract:backfill",
+            &doc_missing,
+            None,
+            start,
+        )
+        .await
+        .unwrap();
+    assert!(store
+        .get_booking(created_missing.booking_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .autentique_signature_url
+        .is_none());
+
+    sig.set_contract_check_output(
+        &doc_missing,
+        ContractCheckOutput {
+            status: ContractCheckStatus::Pending,
+            signer_count: 1,
+            signed_count: 0,
+            rejected_count: 0,
+            signature_url: Some("https://assina.ae/BACKFILLED_LINK".to_string()),
+        },
+    );
+
+    let rep = service.run_autentique_poll_cycle().await.unwrap();
+    assert_eq!(rep.checked_count, 2);
+
+    let after_existing = store
+        .get_booking(booking_with_url)
+        .await
+        .unwrap()
+        .unwrap()
+        .autentique_signature_url;
+    assert_eq!(after_existing.as_deref(), Some(original_url.as_str()));
+
+    let after_missing = store
+        .get_booking(created_missing.booking_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .autentique_signature_url;
+    assert_eq!(
+        after_missing.as_deref(),
+        Some("https://assina.ae/BACKFILLED_LINK")
+    );
+
+    clock.advance(Duration::minutes(10));
     assert_no_pii_or_secret(&logs.joined());
 }

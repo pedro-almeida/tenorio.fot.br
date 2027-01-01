@@ -1303,6 +1303,21 @@ impl PublicBookingService {
             ContractCheckStatus::Refused => ContractStatus::Refused,
             ContractCheckStatus::Expired => ContractStatus::Expired,
             ContractCheckStatus::Pending => {
+                if booking.autentique_signature_url.is_none() {
+                    if let Some(ref sig_url) = check.signature_url {
+                        if self
+                            .store
+                            .update_contract_signature_url(booking.booking_id, sig_url, now)
+                            .await?
+                        {
+                            self.logger.info(
+                                "autentique_signature_url_backfilled",
+                                Some(booking.booking_id),
+                                &format!("source={source}"),
+                            );
+                        }
+                    }
+                }
                 let next_interval = {
                     let mut scheduler = self.poll_scheduler.lock().await;
                     scheduler.record_pending(booking.booking_id, booking.created_at, now)
