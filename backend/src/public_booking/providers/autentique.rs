@@ -195,13 +195,14 @@ impl AutentiqueAdapter {
         api_key: &str,
         operation: &'static str,
         signatures: Option<&[Value]>,
+        client_email_hint: Option<&str>,
     ) -> Result<String, SignatureLinkFallbackError> {
         let Some(signatures) = signatures else {
             let err = SignatureLinkFallbackError::MissingPublicId;
             self.log_signature_link_fallback_error(operation, err);
             return Err(err);
         };
-        let public_id = match extract_pending_signer_public_id(signatures) {
+        let public_id = match extract_pending_signer_public_id(signatures, client_email_hint) {
             Ok(Some(id)) => id,
             Ok(None) => {
                 let err = SignatureLinkFallbackError::MissingPublicId;
@@ -301,25 +302,116 @@ fn validate_signature_url(raw: &str) -> Option<String> {
     }
 }
 
-fn extract_signature_url_from_signatures(signatures: &[Value]) -> Option<String> {
-    signatures.iter().find_map(|sig| {
-        let (signed_at, rejected_at) = crate::autentique::signature_timestamps(sig);
-        if signed_at.is_some() || rejected_at.is_some() {
-            return None;
-        }
-        sig.pointer("/link/short_link")
-            .and_then(Value::as_str)
-            .and_then(validate_signature_url)
-    })
+fn normalize_email_for_match(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_ascii_lowercase())
+    }
 }
 
-fn extract_pending_signer_public_id(signatures: &[Value]) -> Result<Option<String>, ProviderError> {
+fn is_author_or_sender_label(label: &str) -> bool {
+    matches!(label, "AUTHOR" | "SENDER" | "CREATOR" | "CREATED" | "OWNER")
+}
+
+fn normalized_signer_label(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_uppercase)
+}
+
+fn pending_client_signer_priority(
+    sig: &Value,
+    normalized_client_email: Option<&str>,
+) -> Option<u8> {
+    let (signed_at, rejected_at) = crate::autentique::signature_timestamps(sig);
+    if signed_at.is_some() || rejected_at.is_some() {
+        return None;
+    }
+
+    let action_field = sig.get("action");
+    let action_explicitly_null = action_field.is_some_and(Value::is_null);
+    if action_explicitly_null {
+        return None;
+    }
+
+    let action_name = action_field.and_then(|action| {
+        action
+            .get("name")
+            .and_then(normalized_signer_label)
+            .or_else(|| normalized_signer_label(action))
+    });
+    if action_name
+        .as_deref()
+        .is_some_and(is_author_or_sender_label)
+    {
+        return None;
+    }
+
+    let role_name = sig.get("role").and_then(normalized_signer_label);
+    if role_name.as_deref().is_some_and(is_author_or_sender_label) {
+        return None;
+    }
+
+    let email_matches = normalized_client_email.is_some_and(|expected| {
+        sig.get("email")
+            .and_then(Value::as_str)
+            .and_then(normalize_email_for_match)
+            .is_some_and(|actual| actual == expected)
+    });
+
+    let is_sign_action = action_name.as_deref() == Some("SIGN");
+    let has_other_action = action_name.is_some() && !is_sign_action;
+
+    let priority = match (email_matches, is_sign_action, has_other_action) {
+        (true, true, _) => 0,
+        (true, false, true) => 1,
+        (true, false, false) => 2,
+        (false, true, _) => 3,
+        (false, false, true) => 4,
+        (false, false, false) => 5,
+    };
+    Some(priority)
+}
+
+fn ranked_pending_client_signers<'a>(
+    signatures: &'a [Value],
+    client_email_hint: Option<&str>,
+) -> Vec<(u8, &'a Value)> {
+    let normalized_client_email = client_email_hint.and_then(normalize_email_for_match);
+    let mut candidates: Vec<(u8, &'a Value)> = signatures
+        .iter()
+        .filter_map(|sig| {
+            pending_client_signer_priority(sig, normalized_client_email.as_deref())
+                .map(|prio| (prio, sig))
+        })
+        .collect();
+    candidates.sort_by_key(|(prio, _)| *prio);
+    candidates
+}
+
+fn extract_signature_url_from_signatures(
+    signatures: &[Value],
+    client_email_hint: Option<&str>,
+) -> Option<String> {
+    ranked_pending_client_signers(signatures, client_email_hint)
+        .into_iter()
+        .find_map(|(_, sig)| {
+            sig.pointer("/link/short_link")
+                .and_then(Value::as_str)
+                .and_then(validate_signature_url)
+        })
+}
+
+fn extract_pending_signer_public_id(
+    signatures: &[Value],
+    client_email_hint: Option<&str>,
+) -> Result<Option<String>, ProviderError> {
     let mut saw_invalid = false;
-    for sig in signatures {
-        let (signed_at, rejected_at) = crate::autentique::signature_timestamps(sig);
-        if signed_at.is_some() || rejected_at.is_some() {
-            continue;
-        }
+    for (_, sig) in ranked_pending_client_signers(signatures, client_email_hint) {
         let Some(raw_id) = sig.get("public_id").and_then(Value::as_str) else {
             continue;
         };
@@ -426,7 +518,7 @@ impl SignatureProvider for AutentiqueAdapter {
             ));
         }
 
-        let query = "mutation CreateDocumentMutation($document: DocumentInput!, $signers: [SignerInput!]!, $file: Upload!, $sandbox: Boolean) { createDocument(sandbox: $sandbox, document: $document, signers: $signers, file: $file) { id name signatures { public_id name action { name } link { short_link } } } }";
+        let query = "mutation CreateDocumentMutation($document: DocumentInput!, $signers: [SignerInput!]!, $file: Upload!, $sandbox: Boolean) { createDocument(sandbox: $sandbox, document: $document, signers: $signers, file: $file) { id name signatures { public_id name email action { name } link { short_link } signed { created_at } rejected { created_at } } } }";
         let operations = json!({
             "query": query,
             "variables": {
@@ -491,22 +583,31 @@ impl SignatureProvider for AutentiqueAdapter {
             .ok_or_else(|| ProviderError::Upstream("missing createDocument.id".to_string()))?
             .to_string();
 
+        let client_email_hint = req
+            .signers
+            .iter()
+            .find(|s| s.role == SignerRole::Client)
+            .and_then(|s| s.email.as_deref())
+            .or_else(|| req.signers.iter().find_map(|s| s.email.as_deref()));
+
         let signatures = doc.get("signatures").and_then(Value::as_array);
-        let (signature_url, signature_link_error) =
-            match signatures.and_then(|arr| extract_signature_url_from_signatures(arr)) {
-                Some(url) => (Some(url), None),
-                None => match self
-                    .resolve_missing_signature_url(
-                        &api_key,
-                        "create_contract",
-                        signatures.map(Vec::as_slice),
-                    )
-                    .await
-                {
-                    Ok(url) => (Some(url), None),
-                    Err(err) => (None, Some(err)),
-                },
-            };
+        let (signature_url, signature_link_error) = match signatures
+            .and_then(|arr| extract_signature_url_from_signatures(arr, client_email_hint))
+        {
+            Some(url) => (Some(url), None),
+            None => match self
+                .resolve_missing_signature_url(
+                    &api_key,
+                    "create_contract",
+                    signatures.map(Vec::as_slice),
+                    client_email_hint,
+                )
+                .await
+            {
+                Ok(url) => (Some(url), None),
+                Err(err) => (None, Some(err)),
+            },
+        };
 
         Ok(ContractCreationOutput {
             document_id,
@@ -518,6 +619,15 @@ impl SignatureProvider for AutentiqueAdapter {
     async fn check_contract_status(
         &self,
         document_id: &str,
+    ) -> Result<ContractCheckOutput, ProviderError> {
+        self.check_contract_status_with_hint(document_id, None)
+            .await
+    }
+
+    async fn check_contract_status_with_hint(
+        &self,
+        document_id: &str,
+        client_email_hint: Option<&str>,
     ) -> Result<ContractCheckOutput, ProviderError> {
         if !self.enabled {
             return Err(ProviderError::Disabled(
@@ -531,7 +641,7 @@ impl SignatureProvider for AutentiqueAdapter {
         }
 
         let body = json!({
-            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id link { short_link } signed { created_at } rejected { created_at } } } }",
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id name email action { name } link { short_link } signed { created_at } rejected { created_at } } } }",
             "variables": { "id": trimmed_id }
         });
 
@@ -563,22 +673,33 @@ impl SignatureProvider for AutentiqueAdapter {
         })?;
 
         let mut output = parse_autentique_contract_check(&payload)?;
-        if output.status == ContractCheckStatus::Pending && output.signature_url.is_none() {
+        if output.status == ContractCheckStatus::Pending {
             let signatures = payload
                 .pointer("/data/document/signatures")
                 .and_then(Value::as_array)
                 .map(Vec::as_slice);
-            match self
-                .resolve_missing_signature_url(&api_key, "check_contract_status", signatures)
-                .await
-            {
-                Ok(url) => {
-                    output.signature_url = Some(url);
-                    output.signature_link_error = None;
-                }
-                Err(err) => {
-                    output.signature_url = None;
-                    output.signature_link_error = Some(err);
+            if client_email_hint.is_some() {
+                output.signature_url = signatures
+                    .and_then(|arr| extract_signature_url_from_signatures(arr, client_email_hint));
+            }
+            if output.signature_url.is_none() {
+                match self
+                    .resolve_missing_signature_url(
+                        &api_key,
+                        "check_contract_status",
+                        signatures,
+                        client_email_hint,
+                    )
+                    .await
+                {
+                    Ok(url) => {
+                        output.signature_url = Some(url);
+                        output.signature_link_error = None;
+                    }
+                    Err(err) => {
+                        output.signature_url = None;
+                        output.signature_link_error = Some(err);
+                    }
                 }
             }
         }
@@ -677,7 +798,7 @@ pub fn parse_autentique_contract_check(
     };
 
     let signature_url = if status == ContractCheckStatus::Pending {
-        extract_signature_url_from_signatures(signatures)
+        extract_signature_url_from_signatures(signatures, None)
     } else {
         None
     };
@@ -1670,5 +1791,293 @@ mod tests {
         assert!(!logs2.contains(BAD_SHORT_LINK));
         assert!(!logs2.contains("xss-marker"));
         assert!(!logs2.contains(SYN_KEY));
+    }
+
+    #[test]
+    fn signer_selection_excludes_author_sender_signed_rejected_and_matches_normalized_email() {
+        let author_id = "11111111-2222-4333-8444-aaaaaaaa0001";
+        let signed_id = "11111111-2222-4333-8444-aaaaaaaa0002";
+        let rejected_id = "11111111-2222-4333-8444-aaaaaaaa0003";
+        let client_id = "11111111-2222-4333-8444-aaaaaaaa0004";
+
+        // Author (action: null) + client (action: SIGN)
+        let sigs_null_author = vec![
+            json!({ "public_id": author_id, "email": "autor@example.invalid", "action": null, "link": null, "signed": null, "rejected": null }),
+            json!({ "public_id": client_id, "email": " Cliente-Sintetico@EXAMPLE.invalid ", "action": { "name": "SIGN" }, "link": null, "signed": null, "rejected": null }),
+        ];
+        assert_eq!(
+            extract_pending_signer_public_id(
+                &sigs_null_author,
+                Some("cliente-sintetico@example.invalid")
+            )
+            .expect("select client"),
+            Some(client_id.to_string())
+        );
+
+        // Author with invalid public_id + explicit CREATED/AUTHOR/SENDER/OWNER labels excluded
+        for author_sig in [
+            json!({ "public_id": "invalid-author-id", "action": { "name": "CREATED" }, "link": null }),
+            json!({ "public_id": "invalid-author-id", "action": { "name": "AUTHOR" }, "link": null }),
+            json!({ "public_id": "invalid-author-id", "action": { "name": "SENDER" }, "link": null }),
+            json!({ "public_id": "invalid-author-id", "action": { "name": "OWNER" }, "link": null }),
+            json!({ "public_id": "invalid-author-id", "role": "AUTHOR", "action": { "name": "SIGN" }, "link": null }),
+            json!({ "public_id": "invalid-author-id", "role": "SENDER", "action": { "name": "SIGN" }, "link": null }),
+        ] {
+            let sigs = vec![
+                author_sig,
+                json!({ "public_id": client_id, "action": { "name": "SIGN" }, "link": null }),
+            ];
+            assert_eq!(
+                extract_pending_signer_public_id(&sigs, None).expect("skip author"),
+                Some(client_id.to_string())
+            );
+        }
+
+        // Both signers have action SIGN -> normalized client email selects client over author
+        let sigs_both_sign = vec![
+            json!({ "public_id": author_id, "email": "estudio@example.invalid", "action": { "name": "SIGN" }, "link": { "short_link": "https://assina.ae/AUTHOR_LINK" } }),
+            json!({ "public_id": client_id, "email": "  CLIENTE-SINTETICO@EXAMPLE.INVALID ", "action": { "name": "SIGN" }, "link": { "short_link": "https://assina.ae/CLIENT_LINK" } }),
+        ];
+        assert_eq!(
+            extract_pending_signer_public_id(
+                &sigs_both_sign,
+                Some("cliente-sintetico@example.invalid")
+            )
+            .expect("email match"),
+            Some(client_id.to_string())
+        );
+        assert_eq!(
+            extract_signature_url_from_signatures(
+                &sigs_both_sign,
+                Some("cliente-sintetico@example.invalid")
+            ),
+            Some("https://assina.ae/CLIENT_LINK".to_string())
+        );
+
+        // Signed and rejected signers are excluded even if email matches
+        let sigs_terminal = vec![
+            json!({ "public_id": signed_id, "email": "cliente-sintetico@example.invalid", "action": { "name": "SIGN" }, "signed": { "created_at": "2027-01-01T10:00:00Z" }, "rejected": null }),
+            json!({ "public_id": rejected_id, "email": "cliente-sintetico@example.invalid", "action": { "name": "SIGN" }, "signed": null, "rejected": { "created_at": "2027-01-01T10:05:00Z" } }),
+            json!({ "public_id": author_id, "email": "autor@example.invalid", "action": null, "signed": null, "rejected": null }),
+        ];
+        assert_eq!(
+            extract_pending_signer_public_id(
+                &sigs_terminal,
+                Some("cliente-sintetico@example.invalid")
+            )
+            .expect("no eligible signer"),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn create_and_poll_with_signer_count_2_target_pending_client_without_leaking_pii() {
+        use crate::public_booking::redaction::CapturedBookingLogSink;
+
+        const SYN_KEY: &str = "syn-autentique-two-signer-secret-7777";
+        const AUTHOR_EMAIL: &str = "autor-sandbox@example.invalid";
+        const CLIENT_EMAIL: &str = "cliente-sintetico@example.invalid";
+        const AUTHOR_PUBLIC_ID: &str = "11111111-2222-4333-8444-bbbbbbbb0001";
+        const CLIENT_PUBLIC_ID: &str = "11111111-2222-4333-8444-bbbbbbbb0002";
+        const CLIENT_LINK: &str = "https://assina.ae/CLIENT_ONLY_LINK";
+        const AUTHOR_LINK: &str = "https://assina.ae/AUTHOR_WRONG_LINK";
+
+        let url = spawn_mock_graphql(move |body| async move {
+            if body.contains("CreateDocumentMutation") {
+                assert!(body.contains("email"));
+                assert!(body.contains("signed { created_at }"));
+                assert!(body.contains("rejected { created_at }"));
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "createDocument": {
+                                "id": "doc-two-signers-create",
+                                "name": "Contrato Sintetico",
+                                "signatures": [
+                                    {
+                                        "public_id": AUTHOR_PUBLIC_ID,
+                                        "name": "Autor",
+                                        "email": AUTHOR_EMAIL,
+                                        "action": { "name": "SIGN" },
+                                        "link": null,
+                                        "signed": null,
+                                        "rejected": null
+                                    },
+                                    {
+                                        "public_id": CLIENT_PUBLIC_ID,
+                                        "name": "Cliente",
+                                        "email": " CLIENTE-SINTETICO@EXAMPLE.INVALID ",
+                                        "action": { "name": "SIGN" },
+                                        "link": null,
+                                        "signed": null,
+                                        "rejected": null
+                                    }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else if body.contains("DocumentQuery") {
+                assert!(body.contains("name email action { name }"));
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "document": {
+                                "id": "doc-two-signers-poll",
+                                "signatures": [
+                                    {
+                                        "public_id": AUTHOR_PUBLIC_ID,
+                                        "name": "Autor",
+                                        "email": AUTHOR_EMAIL,
+                                        "action": { "name": "SIGN" },
+                                        "link": { "short_link": AUTHOR_LINK },
+                                        "signed": null,
+                                        "rejected": null
+                                    },
+                                    {
+                                        "public_id": CLIENT_PUBLIC_ID,
+                                        "name": "Cliente",
+                                        "email": CLIENT_EMAIL,
+                                        "action": { "name": "SIGN" },
+                                        "link": null,
+                                        "signed": null,
+                                        "rejected": null
+                                    }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else if body.contains("CreateLinkToSignatureMutation") {
+                assert!(
+                    body.contains(CLIENT_PUBLIC_ID) && !body.contains(AUTHOR_PUBLIC_ID),
+                    "must target pending client signer public_id only"
+                );
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": { "createLinkToSignature": { "short_link": CLIENT_LINK } }
+                    }),
+                )
+            } else {
+                (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    json!({ "errors": [{ "message": "unexpected operation" }] }),
+                )
+            }
+        })
+        .await;
+
+        let sink = Arc::new(CapturedBookingLogSink::new());
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_logger(BookingLogger::new(sink.clone(), vec![SYN_KEY.to_string()]));
+
+        // 1. create_contract selects client via normalized email match when both have SIGN
+        let created = adapter
+            .create_contract(sample_contract_request())
+            .await
+            .expect("create_contract should resolve client link");
+        assert_eq!(created.document_id, "doc-two-signers-create");
+        assert_eq!(created.signature_url.as_deref(), Some(CLIENT_LINK));
+        assert_eq!(created.signature_link_error, None);
+
+        // 2. check_contract_status_with_hint ignores author's short_link and generates client link
+        let checked = adapter
+            .check_contract_status_with_hint("doc-two-signers-poll", Some(CLIENT_EMAIL))
+            .await
+            .expect("polling should resolve client link");
+        assert_eq!(checked.status, ContractCheckStatus::Pending);
+        assert_eq!(checked.signer_count, 2);
+        assert_eq!(checked.signature_url.as_deref(), Some(CLIENT_LINK));
+        assert_eq!(checked.signature_link_error, None);
+
+        // 3. Telemetry contains zero emails, phones, CPFs, raw public_ids, or tokens
+        let logs = sink.joined();
+        assert!(logs.contains("operation=create_contract outcome=ok"));
+        assert!(logs.contains("operation=check_contract_status outcome=ok"));
+        assert!(!logs.contains(AUTHOR_EMAIL));
+        assert!(!logs.contains(CLIENT_EMAIL));
+        assert!(!logs.contains("00000000000"));
+        assert!(!logs.contains(AUTHOR_PUBLIC_ID));
+        assert!(!logs.contains(CLIENT_PUBLIC_ID));
+        assert!(!logs.contains(SYN_KEY));
+    }
+
+    #[tokio::test]
+    async fn author_only_pending_does_not_call_create_link_mutation() {
+        use crate::public_booking::redaction::CapturedBookingLogSink;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const SYN_KEY: &str = "syn-autentique-author-only-8888";
+        const AUTHOR_PUBLIC_ID: &str = "11111111-2222-4333-8444-cccccccc0001";
+        const CLIENT_PUBLIC_ID: &str = "11111111-2222-4333-8444-cccccccc0002";
+        let link_calls = Arc::new(AtomicUsize::new(0));
+        let link_calls_srv = link_calls.clone();
+
+        let url = spawn_mock_graphql(move |body| {
+            let link_calls = link_calls_srv.clone();
+            async move {
+                if body.contains("CreateLinkToSignatureMutation") {
+                    link_calls.fetch_add(1, Ordering::SeqCst);
+                }
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "document": {
+                                "id": "doc-author-only",
+                                "signatures": [
+                                    { "public_id": AUTHOR_PUBLIC_ID, "action": null, "link": null, "signed": null, "rejected": null },
+                                    { "public_id": CLIENT_PUBLIC_ID, "email": "cliente-sintetico@example.invalid", "action": { "name": "SIGN" }, "link": null, "signed": { "created_at": "2027-01-01T12:00:00Z" }, "rejected": null }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            }
+        })
+        .await;
+
+        let sink = Arc::new(CapturedBookingLogSink::new());
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_logger(BookingLogger::new(sink.clone(), vec![SYN_KEY.to_string()]));
+
+        let checked = adapter
+            .check_contract_status_with_hint(
+                "doc-author-only",
+                Some("cliente-sintetico@example.invalid"),
+            )
+            .await
+            .expect("must fail safe when only author is pending");
+        assert_eq!(checked.status, ContractCheckStatus::Pending);
+        assert_eq!(checked.signature_url, None);
+        assert_eq!(
+            checked.signature_link_error,
+            Some(SignatureLinkFallbackError::MissingPublicId)
+        );
+        assert_eq!(link_calls.load(Ordering::SeqCst), 0);
+
+        let logs = sink.joined();
+        assert!(logs.contains(
+            "operation=check_contract_status outcome=error error_category=missing_public_id"
+        ));
+        assert!(!logs.contains(AUTHOR_PUBLIC_ID));
+        assert!(!logs.contains(CLIENT_PUBLIC_ID));
+        assert!(!logs.contains("cliente-sintetico@example.invalid"));
+        assert!(!logs.contains(SYN_KEY));
     }
 }

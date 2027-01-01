@@ -274,6 +274,17 @@ pub trait SignatureProvider: Send + Sync {
         document_id: &str,
     ) -> Result<ContractCheckOutput, ProviderError>;
 
+    /// Like `check_contract_status`, but passes an optional in-memory client email
+    /// hint to disambiguate pending client signers when multiple signers exist.
+    /// Implementors must never log, store, or echo the hint.
+    async fn check_contract_status_with_hint(
+        &self,
+        document_id: &str,
+        _client_email_hint: Option<&str>,
+    ) -> Result<ContractCheckOutput, ProviderError> {
+        self.check_contract_status(document_id).await
+    }
+
     fn verify_webhook_signature(
         &self,
         raw_body: &[u8],
