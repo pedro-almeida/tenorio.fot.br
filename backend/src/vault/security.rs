@@ -328,15 +328,55 @@ fn hex_decode_32(hex: &str) -> Option<[u8; 32]> {
 }
 
 #[cfg(test)]
+pub(crate) fn vault_env_test_lock() -> &'static tokio::sync::Mutex<()> {
+    static VAULT_ENV_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    VAULT_ENV_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+#[cfg(test)]
+pub(crate) struct VaultEnvGuard {
+    prev_active_version: Option<String>,
+    prev_kek_v1: Option<String>,
+}
+
+#[cfg(test)]
+impl VaultEnvGuard {
+    pub(crate) fn set(active_version: &str, kek_v1: &str) -> Self {
+        let prev_active_version = std::env::var("VAULT_ACTIVE_KEY_VERSION").ok();
+        let prev_kek_v1 = std::env::var("VAULT_KEK_V1").ok();
+        std::env::set_var("VAULT_ACTIVE_KEY_VERSION", active_version);
+        std::env::set_var("VAULT_KEK_V1", kek_v1);
+        Self {
+            prev_active_version,
+            prev_kek_v1,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Drop for VaultEnvGuard {
+    fn drop(&mut self) {
+        match &self.prev_active_version {
+            Some(val) => std::env::set_var("VAULT_ACTIVE_KEY_VERSION", val),
+            None => std::env::remove_var("VAULT_ACTIVE_KEY_VERSION"),
+        }
+        match &self.prev_kek_v1 {
+            Some(val) => std::env::set_var("VAULT_KEK_V1", val),
+            None => std::env::remove_var("VAULT_KEK_V1"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod csrf_tests {
     use super::*;
     use axum::http::HeaderValue;
 
     #[test]
     fn session_bound_csrf_validates_in_constant_time() {
-        std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
-        std::env::set_var(
-            "VAULT_KEK_V1",
+        let _lock = vault_env_test_lock().blocking_lock();
+        let _env = VaultEnvGuard::set(
+            "1",
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
         );
         let s1 = uuid::Uuid::new_v4();

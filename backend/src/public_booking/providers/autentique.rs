@@ -614,17 +614,15 @@ mod tests {
 
     #[tokio::test]
     async fn vault_resolution_covers_present_missing_precedence_and_fail_closed() {
-        use std::sync::{Mutex, OnceLock};
+        use std::sync::Mutex;
 
         use crate::error::ApiError;
         use crate::vault::models::{VaultAuditEntry, VaultStatusEntry};
-        use crate::vault::security::{seal_envelope, VaultEnvelope};
+        use crate::vault::security::{
+            seal_envelope, vault_env_test_lock, VaultEnvGuard, VaultEnvelope,
+        };
 
-        static VAULT_ENV_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-        let _guard = VAULT_ENV_LOCK
-            .get_or_init(|| tokio::sync::Mutex::new(()))
-            .lock()
-            .await;
+        let _lock = vault_env_test_lock().lock().await;
 
         fn clone_env(e: &VaultEnvelope) -> VaultEnvelope {
             VaultEnvelope {
@@ -715,8 +713,7 @@ mod tests {
         )
         .expect("seal legacy");
 
-        std::env::set_var("VAULT_ACTIVE_KEY_VERSION", "1");
-        std::env::set_var("VAULT_KEK_V1", &kek_hex);
+        let _env = VaultEnvGuard::set("1", &kek_hex);
 
         // (a) api_key takes precedence over BOTH legacy api_token and env reserve.
         let vault_both = Arc::new(SyntheticAutentiqueVault {
@@ -880,8 +877,5 @@ mod tests {
             corrupt_legacy_vault.audits.lock().unwrap().as_slice(),
             &["api_token:decrypt_failed:DECRYPT_ERROR".to_string()]
         );
-
-        std::env::remove_var("VAULT_ACTIVE_KEY_VERSION");
-        std::env::remove_var("VAULT_KEK_V1");
     }
 }
