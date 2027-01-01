@@ -32,6 +32,7 @@ pub struct AutentiquePollReport {
     pub pending_count: usize,
     pub inconclusive_count: usize,
     pub error_count: usize,
+    pub signature_link_backfill_error_count: usize,
     pub polled_at: DateTime<Utc>,
 }
 
@@ -46,6 +47,7 @@ impl AutentiquePollReport {
             pending_count: 0,
             inconclusive_count: 0,
             error_count: 0,
+            signature_link_backfill_error_count: 0,
             polled_at: now,
         }
     }
@@ -60,6 +62,7 @@ impl AutentiquePollReport {
             pending_count: 0,
             inconclusive_count: 0,
             error_count: 0,
+            signature_link_backfill_error_count: 0,
             polled_at: now,
         }
     }

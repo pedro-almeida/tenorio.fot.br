@@ -214,6 +214,7 @@ fn adaptive_schedule_and_graphql_parser_cover_all_states() {
             signed_count: 2,
             rejected_count: 0,
             signature_url: None,
+            signature_link_error: None,
         }
     );
 
@@ -314,6 +315,7 @@ async fn webhook_never_transitions_without_api_confirmation_and_handles_partial_
             signed_count: 1,
             rejected_count: 0,
             signature_url: None,
+            signature_link_error: None,
         },
     );
     let body1 = json!({
@@ -470,6 +472,7 @@ async fn poll_backfills_missing_signature_url_without_overwriting_existing() {
             signed_count: 0,
             rejected_count: 0,
             signature_url: Some("https://assina.ae/SHOULD_NOT_OVERWRITE".to_string()),
+            signature_link_error: None,
         },
     );
 
@@ -526,11 +529,13 @@ async fn poll_backfills_missing_signature_url_without_overwriting_existing() {
             signed_count: 0,
             rejected_count: 0,
             signature_url: Some("https://assina.ae/BACKFILLED_LINK".to_string()),
+            signature_link_error: None,
         },
     );
 
     let rep = service.run_autentique_poll_cycle().await.unwrap();
     assert_eq!(rep.checked_count, 2);
+    assert_eq!(rep.signature_link_backfill_error_count, 0);
 
     let after_existing = store
         .get_booking(booking_with_url)
@@ -553,4 +558,88 @@ async fn poll_backfills_missing_signature_url_without_overwriting_existing() {
 
     clock.advance(Duration::minutes(10));
     assert_no_pii_or_secret(&logs.joined());
+}
+
+#[tokio::test]
+async fn poll_surfaces_signature_link_backfill_errors_without_dropping_pending_contract() {
+    use tenorio_zorya_backend::public_booking::providers::SignatureLinkFallbackError;
+
+    let start = Utc.with_ymd_and_hms(2026, 12, 31, 12, 0, 0).unwrap();
+    let (service, store, sig, logs, _clock) = make_service(polling_config(true), start);
+
+    let slot_start = Utc
+        .with_ymd_and_hms(2027, 6, 20, 10, 0, 0)
+        .single()
+        .unwrap();
+    let catalog = tenorio_zorya_backend::catalog::store::InMemoryCatalogStore::new();
+    let req: CreateBookingHoldRequest = serde_json::from_value(json!({
+        "idempotency_key": "idem-134-hold-backfill-error",
+        "package_code": "essencial",
+        "service_kind": "Ensaio Individual",
+        "city": "Recife",
+        "slot_start_at": slot_start,
+        "client_name": "Cliente Sintetico Backfill Erro",
+        "client_cpf": FAKE_CPF,
+        "client_email": FAKE_EMAIL,
+        "client_phone": FAKE_PHONE,
+        "client_birth_date": NaiveDate::from_ymd_opt(1995, 5, 10).unwrap(),
+        "terms_accepted": true,
+        "image_use_consent": ImageUseConsent::No,
+    }))
+    .expect("valid hold request JSON");
+    let (_status, created) = service
+        .create_hold(&catalog, req, None)
+        .await
+        .expect("create hold");
+
+    let doc_id = "doc-backfill-err".to_string();
+    store
+        .complete_contract_creation(
+            created.booking_id,
+            None,
+            "contract:backfill-error",
+            &doc_id,
+            None,
+            start,
+        )
+        .await
+        .unwrap();
+
+    sig.set_contract_check_output(
+        &doc_id,
+        ContractCheckOutput {
+            status: ContractCheckStatus::Pending,
+            signer_count: 1,
+            signed_count: 0,
+            rejected_count: 0,
+            signature_url: None,
+            signature_link_error: Some(SignatureLinkFallbackError::GraphQlErrors),
+        },
+    );
+
+    let rep = service.run_autentique_poll_cycle().await.unwrap();
+    assert_eq!(rep.checked_count, 1);
+    assert_eq!(rep.pending_count, 1);
+    assert_eq!(rep.error_count, 0);
+    assert_eq!(rep.signature_link_backfill_error_count, 1);
+
+    // Pending contract must remain intact (not dropped)
+    let after = store
+        .get_booking(created.booking_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.contract_status, ContractStatus::Pending);
+    assert_eq!(
+        after.autentique_document_id.as_deref(),
+        Some(doc_id.as_str())
+    );
+    assert_eq!(after.autentique_signature_url, None);
+
+    let joined_logs = logs.joined();
+    assert!(joined_logs.contains("event=autentique_signature_link_backfill_failed"));
+    assert!(joined_logs
+        .contains("operation=check_contract_status outcome=error error_category=graphql_errors"));
+    assert!(joined_logs.contains("signature_link_backfill_errors=1"));
+    assert_no_pii_or_secret(&joined_logs);
 }

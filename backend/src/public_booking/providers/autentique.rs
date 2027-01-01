@@ -18,8 +18,9 @@ use crate::public_booking::models::{ContractStatus, PublicBookingConfig};
 use crate::public_booking::providers::{
     verify_hmac_sha256_constant_time, ContractCheckOutput, ContractCheckStatus,
     ContractCreationOutput, ContractCreationRequest, ParsedSignatureWebhook, ProviderError,
-    SignatureProvider, SignerRole,
+    SignatureLinkFallbackError, SignatureProvider, SignerRole,
 };
+use crate::public_booking::redaction::{BookingLogger, StderrBookingLogSink};
 use crate::vault::routes::resolve_autentique_api_key_vault_first;
 use crate::vault::VaultStore;
 
@@ -35,6 +36,7 @@ pub struct AutentiqueAdapter {
     api_key: Option<String>,
     webhook_secret: Option<String>,
     vault_store: Option<Arc<dyn VaultStore>>,
+    logger: BookingLogger,
     client: reqwest::Client,
 }
 
@@ -60,6 +62,7 @@ impl AutentiqueAdapter {
             .timeout(Duration::from_secs(15))
             .build()
             .map_err(|_| ProviderError::Upstream("failed to initialize HTTP client".to_string()))?;
+        let logger = BookingLogger::new(Arc::new(StderrBookingLogSink), cfg.configured_secrets());
         Ok(Self {
             enabled: cfg.autentique_enabled,
             sandbox: cfg.autentique_sandbox,
@@ -67,8 +70,15 @@ impl AutentiqueAdapter {
             api_key: cfg.autentique_api_key.clone(),
             webhook_secret: cfg.autentique_webhook_secret.clone(),
             vault_store: None,
+            logger,
             client,
         })
+    }
+
+    /// Attaches a custom redacted `BookingLogger` (e.g. `CapturedBookingLogSink` in tests).
+    pub fn with_logger(mut self, logger: BookingLogger) -> Self {
+        self.logger = logger;
+        self
     }
 
     /// Attaches the owner-only integrations vault so `autentique.api_key` (or legacy
@@ -129,14 +139,20 @@ impl AutentiqueAdapter {
         let api_key = self.resolve_api_key().await?;
         self.create_signature_link_with_key(&api_key, &validated_id)
             .await
+            .map_err(fallback_error_to_provider_error)
     }
 
     async fn create_signature_link_with_key(
         &self,
         api_key: &str,
         public_id: &str,
-    ) -> Result<Option<String>, ProviderError> {
-        let validated_id = validate_signature_public_id(public_id)?;
+    ) -> Result<Option<String>, SignatureLinkFallbackError> {
+        let validated_id = validate_signature_public_id(public_id).map_err(|err| match err {
+            ProviderError::Upstream(msg) if msg == "missing signature public_id" => {
+                SignatureLinkFallbackError::MissingPublicId
+            }
+            _ => SignatureLinkFallbackError::InvalidPublicId,
+        })?;
         let body = json!({
             "query": CREATE_LINK_TO_SIGNATURE_MUTATION,
             "variables": { "public_id": validated_id }
@@ -150,49 +166,118 @@ impl AutentiqueAdapter {
             .await
             .map_err(|err| {
                 if err.is_timeout() {
-                    ProviderError::Upstream(
-                        "Autentique createLinkToSignature timed out".to_string(),
-                    )
+                    SignatureLinkFallbackError::Timeout
                 } else {
-                    ProviderError::Upstream(
-                        "Autentique createLinkToSignature HTTP request failed".to_string(),
-                    )
+                    SignatureLinkFallbackError::HttpRequestFailed
                 }
             })?;
 
         let status = response.status();
         if !status.is_success() {
-            return Err(ProviderError::Upstream(format!(
-                "Autentique createLinkToSignature returned HTTP {}",
-                status.as_u16()
-            )));
+            return Err(SignatureLinkFallbackError::HttpStatus(status.as_u16()));
         }
 
-        let payload: Value = response.json().await.map_err(|_| {
-            ProviderError::Upstream(
-                "Autentique createLinkToSignature returned non-JSON response".to_string(),
-            )
-        })?;
+        let payload: Value = response
+            .json()
+            .await
+            .map_err(|_| SignatureLinkFallbackError::NonJsonResponse)?;
         parse_create_link_to_signature(&payload)
+            .map_err(|_| SignatureLinkFallbackError::GraphQlErrors)
     }
 
-    /// Best-effort fallback helper used after `createDocument` or `document(id)` when
-    /// `signatures[].link.short_link` is missing. Fails safe with `None` if no valid
-    /// pending signer `public_id` is present or if the follow-up mutation fails.
+    /// Fallback helper used after `createDocument` or `document(id)` when
+    /// `signatures[].link.short_link` is missing. Never swallows errors silently:
+    /// emits a sanitized structured diagnostic log (`operation`, `outcome`,
+    /// `error_category`, optional `http_status`) and returns the typed error so
+    /// callers can surface telemetry without dropping an already-created pending contract.
     async fn resolve_missing_signature_url(
         &self,
         api_key: &str,
+        operation: &'static str,
         signatures: Option<&[Value]>,
-    ) -> Option<String> {
-        let signatures = signatures?;
-        let public_id = extract_pending_signer_public_id(signatures)
-            .ok()
-            .flatten()?;
-        self.create_signature_link_with_key(api_key, &public_id)
+    ) -> Result<String, SignatureLinkFallbackError> {
+        let Some(signatures) = signatures else {
+            let err = SignatureLinkFallbackError::MissingPublicId;
+            self.log_signature_link_fallback_error(operation, err);
+            return Err(err);
+        };
+        let public_id = match extract_pending_signer_public_id(signatures) {
+            Ok(Some(id)) => id,
+            Ok(None) => {
+                let err = SignatureLinkFallbackError::MissingPublicId;
+                self.log_signature_link_fallback_error(operation, err);
+                return Err(err);
+            }
+            Err(_) => {
+                let err = SignatureLinkFallbackError::InvalidPublicId;
+                self.log_signature_link_fallback_error(operation, err);
+                return Err(err);
+            }
+        };
+        match self
+            .create_signature_link_with_key(api_key, &public_id)
             .await
-            .ok()
-            .flatten()
+        {
+            Ok(Some(url)) => {
+                self.logger.info(
+                    "autentique_signature_link_fallback",
+                    None,
+                    &format!("operation={operation} outcome=ok"),
+                );
+                Ok(url)
+            }
+            Ok(None) => {
+                let err = SignatureLinkFallbackError::MissingOrInvalidUrl;
+                self.log_signature_link_fallback_error(operation, err);
+                Err(err)
+            }
+            Err(err) => {
+                self.log_signature_link_fallback_error(operation, err);
+                Err(err)
+            }
+        }
     }
+
+    fn log_signature_link_fallback_error(
+        &self,
+        operation: &'static str,
+        err: SignatureLinkFallbackError,
+    ) {
+        self.logger.warn(
+            "autentique_signature_link_fallback",
+            None,
+            &format!(
+                "operation={operation} outcome=error {}",
+                err.sanitized_detail()
+            ),
+        );
+    }
+}
+
+fn fallback_error_to_provider_error(err: SignatureLinkFallbackError) -> ProviderError {
+    let msg = match err {
+        SignatureLinkFallbackError::MissingPublicId => "missing signature public_id".to_string(),
+        SignatureLinkFallbackError::InvalidPublicId => "invalid signature public_id".to_string(),
+        SignatureLinkFallbackError::Timeout => {
+            "Autentique createLinkToSignature timed out".to_string()
+        }
+        SignatureLinkFallbackError::HttpRequestFailed => {
+            "Autentique createLinkToSignature HTTP request failed".to_string()
+        }
+        SignatureLinkFallbackError::HttpStatus(code) => {
+            format!("Autentique createLinkToSignature returned HTTP {code}")
+        }
+        SignatureLinkFallbackError::NonJsonResponse => {
+            "Autentique createLinkToSignature returned non-JSON response".to_string()
+        }
+        SignatureLinkFallbackError::GraphQlErrors => {
+            "Autentique GraphQL createLinkToSignature returned errors".to_string()
+        }
+        SignatureLinkFallbackError::MissingOrInvalidUrl => {
+            "Autentique createLinkToSignature returned missing or invalid short_link".to_string()
+        }
+    };
+    ProviderError::Upstream(msg)
 }
 
 fn validate_signature_public_id(raw: &str) -> Result<String, ProviderError> {
@@ -407,18 +492,26 @@ impl SignatureProvider for AutentiqueAdapter {
             .to_string();
 
         let signatures = doc.get("signatures").and_then(Value::as_array);
-        let signature_url =
+        let (signature_url, signature_link_error) =
             match signatures.and_then(|arr| extract_signature_url_from_signatures(arr)) {
-                Some(url) => Some(url),
-                None => {
-                    self.resolve_missing_signature_url(&api_key, signatures.map(Vec::as_slice))
-                        .await
-                }
+                Some(url) => (Some(url), None),
+                None => match self
+                    .resolve_missing_signature_url(
+                        &api_key,
+                        "create_contract",
+                        signatures.map(Vec::as_slice),
+                    )
+                    .await
+                {
+                    Ok(url) => (Some(url), None),
+                    Err(err) => (None, Some(err)),
+                },
             };
 
         Ok(ContractCreationOutput {
             document_id,
             signature_url,
+            signature_link_error,
         })
     }
 
@@ -475,9 +568,19 @@ impl SignatureProvider for AutentiqueAdapter {
                 .pointer("/data/document/signatures")
                 .and_then(Value::as_array)
                 .map(Vec::as_slice);
-            output.signature_url = self
-                .resolve_missing_signature_url(&api_key, signatures)
-                .await;
+            match self
+                .resolve_missing_signature_url(&api_key, "check_contract_status", signatures)
+                .await
+            {
+                Ok(url) => {
+                    output.signature_url = Some(url);
+                    output.signature_link_error = None;
+                }
+                Err(err) => {
+                    output.signature_url = None;
+                    output.signature_link_error = Some(err);
+                }
+            }
         }
         Ok(output)
     }
@@ -537,6 +640,7 @@ pub fn parse_autentique_contract_check(
             signed_count: 0,
             rejected_count: 0,
             signature_url: None,
+            signature_link_error: None,
         });
     };
 
@@ -548,6 +652,7 @@ pub fn parse_autentique_contract_check(
             signed_count: 0,
             rejected_count: 0,
             signature_url: None,
+            signature_link_error: None,
         });
     }
 
@@ -583,6 +688,7 @@ pub fn parse_autentique_contract_check(
         signed_count,
         rejected_count,
         signature_url,
+        signature_link_error: None,
     })
 }
 
@@ -1306,7 +1412,11 @@ mod tests {
 
     #[tokio::test]
     async fn missing_invalid_public_id_and_upstream_errors_fail_safe_without_leaking_secrets() {
+        use crate::public_booking::redaction::CapturedBookingLogSink;
+
         const SYN_KEY: &str = "syn-autentique-secret-do-not-leak-5555";
+        const BAD_PUBLIC_ID: &str = "not-a-valid-uuid";
+        const VALID_PUBLIC_ID: &str = "22222222-3333-4444-8555-666666666666";
         let url = spawn_mock_graphql(move |body| async move {
             if body.contains("CreateDocumentMutation") {
                 (
@@ -1316,7 +1426,7 @@ mod tests {
                             "createDocument": {
                                 "id": "doc-invalid-pub-id",
                                 "signatures": [
-                                    { "public_id": "not-a-valid-uuid", "link": null }
+                                    { "public_id": BAD_PUBLIC_ID, "link": null }
                                 ]
                             }
                         }
@@ -1330,7 +1440,7 @@ mod tests {
                             "document": {
                                 "id": "doc-upstream-err",
                                 "signatures": [
-                                    { "public_id": "22222222-3333-4444-8555-666666666666", "link": null, "signed": null, "rejected": null }
+                                    { "public_id": VALID_PUBLIC_ID, "link": null, "signed": null, "rejected": null }
                                 ]
                             }
                         }
@@ -1353,19 +1463,20 @@ mod tests {
         })
         .expect("disabled adapter");
         assert!(matches!(
-            disabled
-                .create_signature_link("22222222-3333-4444-8555-666666666666")
-                .await,
+            disabled.create_signature_link(VALID_PUBLIC_ID).await,
             Err(ProviderError::Disabled(_))
         ));
 
+        let sink = Arc::new(CapturedBookingLogSink::new());
+        let logger = BookingLogger::new(sink.clone(), vec![SYN_KEY.to_string()]);
         let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
             autentique_enabled: true,
             autentique_api_url: url,
             autentique_api_key: Some(SYN_KEY.to_string()),
             ..Default::default()
         })
-        .expect("enabled adapter");
+        .expect("enabled adapter")
+        .with_logger(logger);
 
         for bad in ["", "   ", "not-a-uuid", "\") { injected }"] {
             let err = adapter
@@ -1379,25 +1490,52 @@ mod tests {
             }
         }
 
-        // createDocument with invalid public_id fails safe (keeps document_id, signature_url=None)
+        // createDocument with invalid public_id keeps document_id and surfaces InvalidPublicId
         let created = adapter
             .create_contract(sample_contract_request())
             .await
             .expect("create_contract stays fail-safe");
         assert_eq!(created.document_id, "doc-invalid-pub-id");
         assert_eq!(created.signature_url, None);
+        assert_eq!(
+            created.signature_link_error,
+            Some(SignatureLinkFallbackError::InvalidPublicId)
+        );
 
-        // check_contract_status when createLinkToSignature returns 500 stays fail-safe
+        // check_contract_status when createLinkToSignature returns 500 keeps Pending and surfaces HttpStatus(500)
         let checked = adapter
             .check_contract_status("doc-upstream-err")
             .await
             .expect("status lookup stays fail-safe");
         assert_eq!(checked.status, ContractCheckStatus::Pending);
         assert_eq!(checked.signature_url, None);
+        assert_eq!(
+            checked.signature_link_error,
+            Some(SignatureLinkFallbackError::HttpStatus(500))
+        );
+
+        // Verify sanitized structured logs: operation/outcome/category present, zero raw IDs or secrets
+        let logs = sink.joined();
+        assert!(logs
+            .contains("operation=create_contract outcome=error error_category=invalid_public_id"));
+        assert!(logs.contains("operation=check_contract_status outcome=error error_category=http_status_error http_status=500"));
+        assert!(
+            !logs.contains(BAD_PUBLIC_ID),
+            "must not log raw invalid public_id"
+        );
+        assert!(
+            !logs.contains(VALID_PUBLIC_ID),
+            "must not log raw signer public_id"
+        );
+        assert!(!logs.contains(SYN_KEY), "must not log API key");
+        assert!(
+            !logs.contains("upstream boom"),
+            "must not log raw upstream payload"
+        );
 
         // direct create_signature_link surfaces Upstream error without leaking key
         let direct_err = adapter
-            .create_signature_link("22222222-3333-4444-8555-666666666666")
+            .create_signature_link(VALID_PUBLIC_ID)
             .await
             .expect_err("upstream 500 should error");
         assert!(matches!(direct_err, ProviderError::Upstream(_)));
@@ -1411,5 +1549,126 @@ mod tests {
             .expect("parse"),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn graphql_errors_and_invalid_url_emit_sanitized_logs_without_leaking_payload() {
+        use crate::public_booking::redaction::CapturedBookingLogSink;
+
+        const SYN_KEY: &str = "syn-autentique-gql-secret-6666";
+        const SIGNER_PUBLIC_ID: &str = "33333333-4444-4555-8666-777777777777";
+        const LEAK_MARKER: &str = "RAW_GQL_PAYLOAD_MUST_NOT_APPEAR";
+        const BAD_SHORT_LINK: &str = "javascript:alert('xss-marker')";
+
+        // 1. GraphQL 200 OK with `errors` array
+        let gql_err_url = spawn_mock_graphql(move |body| async move {
+            if body.contains("DocumentQuery") {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "document": {
+                                "id": "doc-gql-err",
+                                "signatures": [
+                                    { "public_id": SIGNER_PUBLIC_ID, "link": null, "signed": null, "rejected": null }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "errors": [{ "message": format!("{LEAK_MARKER} {SYN_KEY}") }]
+                    }),
+                )
+            }
+        })
+        .await;
+
+        let sink = Arc::new(CapturedBookingLogSink::new());
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: gql_err_url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_logger(BookingLogger::new(sink.clone(), vec![SYN_KEY.to_string()]));
+
+        let checked = adapter
+            .check_contract_status("doc-gql-err")
+            .await
+            .expect("status lookup stays pending on fallback GraphQL error");
+        assert_eq!(checked.status, ContractCheckStatus::Pending);
+        assert_eq!(checked.signature_url, None);
+        assert_eq!(
+            checked.signature_link_error,
+            Some(SignatureLinkFallbackError::GraphQlErrors)
+        );
+        let logs = sink.joined();
+        assert!(logs.contains(
+            "operation=check_contract_status outcome=error error_category=graphql_errors"
+        ));
+        assert!(!logs.contains(SIGNER_PUBLIC_ID));
+        assert!(!logs.contains(LEAK_MARKER));
+        assert!(!logs.contains(SYN_KEY));
+
+        // 2. GraphQL 200 OK with invalid short_link scheme
+        let bad_link_url = spawn_mock_graphql(move |body| async move {
+            if body.contains("CreateDocumentMutation") {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "createDocument": {
+                                "id": "doc-bad-link",
+                                "signatures": [
+                                    { "public_id": SIGNER_PUBLIC_ID, "link": null }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": { "createLinkToSignature": { "short_link": BAD_SHORT_LINK } }
+                    }),
+                )
+            }
+        })
+        .await;
+
+        let sink2 = Arc::new(CapturedBookingLogSink::new());
+        let adapter2 = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: bad_link_url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter2")
+        .with_logger(BookingLogger::new(sink2.clone(), vec![SYN_KEY.to_string()]));
+
+        let created = adapter2
+            .create_contract(sample_contract_request())
+            .await
+            .expect("create_contract keeps document_id on invalid short_link");
+        assert_eq!(created.document_id, "doc-bad-link");
+        assert_eq!(created.signature_url, None);
+        assert_eq!(
+            created.signature_link_error,
+            Some(SignatureLinkFallbackError::MissingOrInvalidUrl)
+        );
+        let logs2 = sink2.joined();
+        assert!(logs2.contains(
+            "operation=create_contract outcome=error error_category=missing_or_invalid_url"
+        ));
+        assert!(!logs2.contains(SIGNER_PUBLIC_ID));
+        assert!(!logs2.contains(BAD_SHORT_LINK));
+        assert!(!logs2.contains("xss-marker"));
+        assert!(!logs2.contains(SYN_KEY));
     }
 }
