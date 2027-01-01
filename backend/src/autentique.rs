@@ -44,20 +44,18 @@ pub struct CreatedDocument {
 impl AutentiqueClient {
     /// Builds an Autentique client from environment variables.
     ///
-    /// Note: `AUTENTIQUE_SANDBOX` defaults to `true` when unset (project
-    /// invariant). Only an explicit `AUTENTIQUE_SANDBOX=false` disables it.
-    /// All contract, signature, billing, and webhook gates remain OFF by default.
+    /// Resolves `AUTENTIQUE_API_KEY` first, falling back to legacy `AUTENTIQUE_TOKEN`.
+    /// Note: `AUTENTIQUE_SANDBOX` defaults to `true` when unset, empty, or invalid
+    /// (project invariant). Only an explicit falsey value (`false`, `0`, `no`, `off`)
+    /// disables it. All contract, signature, billing, and webhook gates remain OFF by default.
     pub fn from_env() -> Result<Self, ApiError> {
-        let token = std::env::var("AUTENTIQUE_TOKEN")
-            .ok()
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| {
-                ApiError::ServiceUnavailable(
-                    "AUTENTIQUE_TOKEN is not configured on the server".into(),
-                )
-            })?;
-        let sandbox = parse_sandbox(std::env::var("AUTENTIQUE_SANDBOX").ok().as_deref());
+        let token = resolve_autentique_env_token().ok_or_else(|| {
+            ApiError::ServiceUnavailable(
+                "AUTENTIQUE_API_KEY (or legacy AUTENTIQUE_TOKEN) is not configured on the server"
+                    .into(),
+            )
+        })?;
+        let sandbox = parse_sandbox_flag(std::env::var("AUTENTIQUE_SANDBOX").ok().as_deref());
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(AUTENTIQUE_HTTP_TIMEOUT_SECS))
             .build()
@@ -147,9 +145,51 @@ impl AutentiqueClient {
     }
 }
 
-/// Sandbox is ON unless the value is an explicit `false`.
+/// Normalizes an Autentique credential by trimming whitespace and rejecting empty
+/// strings or `REPLACE_WITH_` placeholders.
+pub fn normalize_autentique_credential(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with("REPLACE_WITH_") {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Resolves an Autentique API credential from explicit optional inputs using
+/// canonical precedence: `AUTENTIQUE_API_KEY` first, then legacy `AUTENTIQUE_TOKEN`.
+pub fn resolve_autentique_env_token_from(
+    api_key: Option<&str>,
+    legacy_token: Option<&str>,
+) -> Option<String> {
+    api_key
+        .and_then(normalize_autentique_credential)
+        .or_else(|| legacy_token.and_then(normalize_autentique_credential))
+}
+
+/// Reads the Autentique API credential from the server environment, preferring
+/// `AUTENTIQUE_API_KEY` and falling back to legacy `AUTENTIQUE_TOKEN`.
+pub fn resolve_autentique_env_token() -> Option<String> {
+    let api_key = std::env::var("AUTENTIQUE_API_KEY").ok();
+    let legacy_token = std::env::var("AUTENTIQUE_TOKEN").ok();
+    resolve_autentique_env_token_from(api_key.as_deref(), legacy_token.as_deref())
+}
+
+/// Fail-safe parser for `AUTENTIQUE_SANDBOX`.
+/// Defaults to `true` when missing, empty, whitespace-only, or invalid.
+/// Only an explicit falsey value (`false`, `0`, `no`, `off`, case-insensitive
+/// trimmed) disables sandbox mode.
+pub fn parse_sandbox_flag(raw: Option<&str>) -> bool {
+    !matches!(
+        raw.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+        Some("false" | "0" | "no" | "off")
+    )
+}
+
+/// Sandbox is ON unless the value is an explicit falsey token.
+#[cfg(test)]
 fn parse_sandbox(raw: Option<&str>) -> bool {
-    !raw.is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+    parse_sandbox_flag(raw)
 }
 
 fn graphql_data(value: &Value) -> Result<&Value, ApiError> {
@@ -289,10 +329,58 @@ mod tests {
     fn sandbox_defaults_to_true_unless_explicit_false() {
         assert!(parse_sandbox(None));
         assert!(parse_sandbox(Some("")));
+        assert!(parse_sandbox(Some("   ")));
         assert!(parse_sandbox(Some("true")));
+        assert!(parse_sandbox(Some("1")));
+        assert!(parse_sandbox(Some("yes")));
+        assert!(parse_sandbox(Some("on")));
         assert!(parse_sandbox(Some("garbage")));
+        assert!(parse_sandbox(Some("enabled")));
         assert!(!parse_sandbox(Some("false")));
         assert!(!parse_sandbox(Some(" FALSE ")));
+        assert!(!parse_sandbox(Some("0")));
+        assert!(!parse_sandbox(Some(" 0 ")));
+        assert!(!parse_sandbox(Some("no")));
+        assert!(!parse_sandbox(Some(" NO ")));
+        assert!(!parse_sandbox(Some("off")));
+        assert!(!parse_sandbox(Some(" Off ")));
+    }
+
+    #[test]
+    fn env_credential_resolver_prefers_api_key_over_legacy_token() {
+        assert_eq!(
+            resolve_autentique_env_token_from(
+                Some("  syn-api-key-primary  "),
+                Some("syn-legacy-token"),
+            )
+            .as_deref(),
+            Some("syn-api-key-primary")
+        );
+        assert_eq!(
+            resolve_autentique_env_token_from(None, Some("  syn-legacy-token  ")).as_deref(),
+            Some("syn-legacy-token")
+        );
+        assert_eq!(
+            resolve_autentique_env_token_from(Some("   "), Some("syn-legacy-token")).as_deref(),
+            Some("syn-legacy-token")
+        );
+        assert_eq!(
+            resolve_autentique_env_token_from(
+                Some("REPLACE_WITH_AUTENTIQUE_KEY"),
+                Some("syn-legacy-token"),
+            )
+            .as_deref(),
+            Some("syn-legacy-token")
+        );
+        assert_eq!(resolve_autentique_env_token_from(None, None), None);
+        assert_eq!(
+            resolve_autentique_env_token_from(Some(""), Some("   ")),
+            None
+        );
+        assert_eq!(
+            resolve_autentique_env_token_from(Some("REPLACE_WITH_KEY"), Some("REPLACE_WITH_TOKEN"),),
+            None
+        );
     }
 
     #[test]
