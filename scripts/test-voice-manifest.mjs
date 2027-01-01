@@ -138,12 +138,15 @@ test('frontend contains no TTS key/provider and only initializes audio with prel
 
 await asyncTest('manifest and audio remain untouched until play is called; ready audio is on-demand', async () => {
   const text = 'Frozen section text';
+  const hashA = 'a'.repeat(64);
+  const hashB = 'b'.repeat(64);
   const entry = {
     id: 'inicio',
     locale: 'pt-BR',
     status: 'ready',
     textSha256: sha256(text),
-    audioPath: 'assets/audio/voice/pt-BR/inicio.mp3'
+    audioPath: 'assets/audio/voice/pt-BR/inicio.mp3',
+    audioSha256: hashA
   };
   let fetchCalls = 0;
   let audioCreates = 0;
@@ -187,7 +190,7 @@ await asyncTest('manifest and audio remain untouched until play is called; ready
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(audioCreates, 1);
   assert.equal(mockAudio.preload, 'none');
-  assert.match(mockAudio.src, /^https:\/\/tenorio\.fot\.br\/assets\/audio\/voice\/pt-BR\/inicio\.mp3$/);
+  assert.equal(mockAudio.src, `https://tenorio.fot.br/assets/audio/voice/pt-BR/inicio.mp3?v=${hashA}`);
   assert.ok(statuses.includes('speaking'));
   assert.equal(controller.pause(), true);
   assert.ok(statuses.includes('paused'));
@@ -195,6 +198,25 @@ await asyncTest('manifest and audio remain untouched until play is called; ready
   assert.equal(controller.isActive(), true);
   controller.stop(false);
   assert.equal(controller.isActive(), false);
+
+  let mockAudioB;
+  const controllerB = audioApi.createController({
+    fetch: async () => ({ ok: true, json: async () => ({ entries: [{ ...entry, audioSha256: hashB }] }) }),
+    document: {
+      createElement(tag) {
+        assert.equal(tag, 'audio');
+        mockAudioB = { preload: '', src: '', pause() {}, removeAttribute() {}, load() {}, play() { return Promise.resolve(); } };
+        return mockAudioB;
+      }
+    },
+    window: windowRef,
+    crypto: crypto.webcrypto,
+    getLanguage: () => 'pt-BR'
+  });
+  controllerB.play('inicio', text);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(mockAudioB.src, `https://tenorio.fot.br/assets/audio/voice/pt-BR/inicio.mp3?v=${hashB}`);
+  assert.notEqual(mockAudioB.src, mockAudio.src);
 });
 
 await asyncTest('pending, network failure, text mismatch, and unsafe path use the browser-reader fallback', async () => {
