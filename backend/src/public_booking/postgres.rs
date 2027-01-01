@@ -703,6 +703,33 @@ impl PublicBookingStore for PgPublicBookingStore {
         Ok(())
     }
 
+    async fn update_contract_signature_url(
+        &self,
+        booking_id: Uuid,
+        signature_url: &str,
+        now: DateTime<Utc>,
+    ) -> Result<bool, ApiError> {
+        let trimmed = signature_url.trim();
+        if trimmed.is_empty() {
+            return Ok(false);
+        }
+        let result = sqlx::query(
+            r#"
+            UPDATE public_bookings
+            SET autentique_signature_url = $2, updated_at = $3
+            WHERE booking_id = $1
+              AND contract_status = 'pending'
+              AND autentique_signature_url IS NULL
+            "#,
+        )
+        .bind(booking_id)
+        .bind(trimmed)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     async fn prepare_checkout_creation(
         &self,
         booking_id: Uuid,

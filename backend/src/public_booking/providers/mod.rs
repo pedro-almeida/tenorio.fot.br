@@ -210,6 +210,7 @@ pub struct ContractCheckOutput {
     pub signer_count: usize,
     pub signed_count: usize,
     pub rejected_count: usize,
+    pub signature_url: Option<String>,
 }
 
 #[async_trait]

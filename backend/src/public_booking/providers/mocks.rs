@@ -86,6 +86,7 @@ impl MockSignatureProvider {
                 signer_count,
                 signed_count,
                 rejected_count,
+                signature_url: None,
             },
         );
     }
@@ -173,6 +174,7 @@ impl SignatureProvider for MockSignatureProvider {
                 signer_count: 1,
                 signed_count: 0,
                 rejected_count: 0,
+                signature_url: None,
             }),
         }
     }

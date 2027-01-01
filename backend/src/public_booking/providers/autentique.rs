@@ -26,6 +26,8 @@ use crate::vault::VaultStore;
 // Autentique v2 webhook HMAC-SHA256 header: raw hex digest, no `sha256=` prefix.
 pub const AUTENTIQUE_SIGNATURE_HEADERS: &[&str] = &["x-autentique-signature"];
 
+const CREATE_LINK_TO_SIGNATURE_MUTATION: &str = "mutation CreateLinkToSignatureMutation($public_id: UUID!) { createLinkToSignature(public_id: $public_id) { short_link } }";
+
 pub struct AutentiqueAdapter {
     enabled: bool,
     sandbox: bool,
@@ -109,6 +111,157 @@ impl AutentiqueAdapter {
             )),
         }
     }
+
+    /// Calls Autentique v2 GraphQL mutation `createLinkToSignature(public_id)` to
+    /// generate a signer link when `link.short_link` is absent from `createDocument`
+    /// or `document(id)`. Validates `public_id` strictly and never leaks credentials
+    /// or raw upstream payloads in errors.
+    pub async fn create_signature_link(
+        &self,
+        public_id: &str,
+    ) -> Result<Option<String>, ProviderError> {
+        if !self.enabled {
+            return Err(ProviderError::Disabled(
+                "AUTENTIQUE_ENABLED is false".to_string(),
+            ));
+        }
+        let validated_id = validate_signature_public_id(public_id)?;
+        let api_key = self.resolve_api_key().await?;
+        self.create_signature_link_with_key(&api_key, &validated_id)
+            .await
+    }
+
+    async fn create_signature_link_with_key(
+        &self,
+        api_key: &str,
+        public_id: &str,
+    ) -> Result<Option<String>, ProviderError> {
+        let validated_id = validate_signature_public_id(public_id)?;
+        let body = json!({
+            "query": CREATE_LINK_TO_SIGNATURE_MUTATION,
+            "variables": { "public_id": validated_id }
+        });
+        let response = self
+            .client
+            .post(&self.api_url)
+            .header("Authorization", format!("Bearer {api_key}"))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| {
+                if err.is_timeout() {
+                    ProviderError::Upstream(
+                        "Autentique createLinkToSignature timed out".to_string(),
+                    )
+                } else {
+                    ProviderError::Upstream(
+                        "Autentique createLinkToSignature HTTP request failed".to_string(),
+                    )
+                }
+            })?;
+
+        let status = response.status();
+        if !status.is_success() {
+            return Err(ProviderError::Upstream(format!(
+                "Autentique createLinkToSignature returned HTTP {}",
+                status.as_u16()
+            )));
+        }
+
+        let payload: Value = response.json().await.map_err(|_| {
+            ProviderError::Upstream(
+                "Autentique createLinkToSignature returned non-JSON response".to_string(),
+            )
+        })?;
+        parse_create_link_to_signature(&payload)
+    }
+
+    /// Best-effort fallback helper used after `createDocument` or `document(id)` when
+    /// `signatures[].link.short_link` is missing. Fails safe with `None` if no valid
+    /// pending signer `public_id` is present or if the follow-up mutation fails.
+    async fn resolve_missing_signature_url(
+        &self,
+        api_key: &str,
+        signatures: Option<&[Value]>,
+    ) -> Option<String> {
+        let signatures = signatures?;
+        let public_id = extract_pending_signer_public_id(signatures)
+            .ok()
+            .flatten()?;
+        self.create_signature_link_with_key(api_key, &public_id)
+            .await
+            .ok()
+            .flatten()
+    }
+}
+
+fn validate_signature_public_id(raw: &str) -> Result<String, ProviderError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ProviderError::Upstream(
+            "missing signature public_id".to_string(),
+        ));
+    }
+    uuid::Uuid::parse_str(trimmed)
+        .map(|_| trimmed.to_string())
+        .map_err(|_| ProviderError::Upstream("invalid signature public_id".to_string()))
+}
+
+fn validate_signature_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if !trimmed.is_empty() && (trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
+}
+
+fn extract_signature_url_from_signatures(signatures: &[Value]) -> Option<String> {
+    signatures.iter().find_map(|sig| {
+        let (signed_at, rejected_at) = crate::autentique::signature_timestamps(sig);
+        if signed_at.is_some() || rejected_at.is_some() {
+            return None;
+        }
+        sig.pointer("/link/short_link")
+            .and_then(Value::as_str)
+            .and_then(validate_signature_url)
+    })
+}
+
+fn extract_pending_signer_public_id(signatures: &[Value]) -> Result<Option<String>, ProviderError> {
+    let mut saw_invalid = false;
+    for sig in signatures {
+        let (signed_at, rejected_at) = crate::autentique::signature_timestamps(sig);
+        if signed_at.is_some() || rejected_at.is_some() {
+            continue;
+        }
+        let Some(raw_id) = sig.get("public_id").and_then(Value::as_str) else {
+            continue;
+        };
+        match validate_signature_public_id(raw_id) {
+            Ok(valid) => return Ok(Some(valid)),
+            Err(_) => saw_invalid = true,
+        }
+    }
+    if saw_invalid {
+        Err(ProviderError::Upstream(
+            "invalid signature public_id".to_string(),
+        ))
+    } else {
+        Ok(None)
+    }
+}
+
+fn parse_create_link_to_signature(payload: &Value) -> Result<Option<String>, ProviderError> {
+    if payload.get("errors").is_some() {
+        return Err(ProviderError::Upstream(
+            "Autentique GraphQL createLinkToSignature returned errors".to_string(),
+        ));
+    }
+    Ok(payload
+        .pointer("/data/createLinkToSignature/short_link")
+        .and_then(Value::as_str)
+        .and_then(validate_signature_url))
 }
 
 /// Renders deterministic pt-BR contract HTML strictly from the real Ajustado 6 baseline (10 clauses)
@@ -253,20 +406,15 @@ impl SignatureProvider for AutentiqueAdapter {
             .ok_or_else(|| ProviderError::Upstream("missing createDocument.id".to_string()))?
             .to_string();
 
-        // TODO(verify-doc): Confirm whether `signatures[].link.short_link` is populated directly
-        // on `createDocument` for e-mail signers or requires a second `createLinkToSignature` mutation.
-        let signature_url = doc
-            .get("signatures")
-            .and_then(Value::as_array)
-            .and_then(|arr| {
-                arr.iter().find_map(|sig| {
-                    sig.pointer("/link/short_link")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string)
-                })
-            });
+        let signatures = doc.get("signatures").and_then(Value::as_array);
+        let signature_url =
+            match signatures.and_then(|arr| extract_signature_url_from_signatures(arr)) {
+                Some(url) => Some(url),
+                None => {
+                    self.resolve_missing_signature_url(&api_key, signatures.map(Vec::as_slice))
+                        .await
+                }
+            };
 
         Ok(ContractCreationOutput {
             document_id,
@@ -290,7 +438,7 @@ impl SignatureProvider for AutentiqueAdapter {
         }
 
         let body = json!({
-            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id signed { created_at } rejected { created_at } } } }",
+            "query": "query DocumentQuery($id: UUID!) { document(id: $id) { id signatures { public_id link { short_link } signed { created_at } rejected { created_at } } } }",
             "variables": { "id": trimmed_id }
         });
 
@@ -321,7 +469,17 @@ impl SignatureProvider for AutentiqueAdapter {
             ProviderError::Upstream("Autentique status response was not valid JSON".to_string())
         })?;
 
-        parse_autentique_contract_check(&payload)
+        let mut output = parse_autentique_contract_check(&payload)?;
+        if output.status == ContractCheckStatus::Pending && output.signature_url.is_none() {
+            let signatures = payload
+                .pointer("/data/document/signatures")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice);
+            output.signature_url = self
+                .resolve_missing_signature_url(&api_key, signatures)
+                .await;
+        }
+        Ok(output)
     }
 
     fn verify_webhook_signature(
@@ -378,6 +536,7 @@ pub fn parse_autentique_contract_check(
             signer_count: 0,
             signed_count: 0,
             rejected_count: 0,
+            signature_url: None,
         });
     };
 
@@ -388,6 +547,7 @@ pub fn parse_autentique_contract_check(
             signer_count: 0,
             signed_count: 0,
             rejected_count: 0,
+            signature_url: None,
         });
     }
 
@@ -411,11 +571,18 @@ pub fn parse_autentique_contract_check(
         ContractCheckStatus::Pending
     };
 
+    let signature_url = if status == ContractCheckStatus::Pending {
+        extract_signature_url_from_signatures(signatures)
+    } else {
+        None
+    };
+
     Ok(ContractCheckOutput {
         status,
         signer_count,
         signed_count,
         rejected_count,
+        signature_url,
     })
 }
 
@@ -878,6 +1045,371 @@ mod tests {
         assert_eq!(
             corrupt_legacy_vault.audits.lock().unwrap().as_slice(),
             &["api_token:decrypt_failed:DECRYPT_ERROR".to_string()]
+        );
+    }
+
+    fn sample_contract_request() -> ContractCreationRequest {
+        use crate::public_booking::models::{ImageUseConsent, PackageCode};
+        use crate::public_booking::providers::ContractSigner;
+        use chrono::Utc;
+        use uuid::Uuid;
+
+        let now = Utc::now();
+        ContractCreationRequest {
+            booking_id: Uuid::new_v4(),
+            order_nsu: "TEN-SYN-001".to_string(),
+            package_code: PackageCode::Essencial,
+            treated_photos: 15,
+            catalog_pix_cents: 50_000,
+            catalog_card_cents: 55_000,
+            expected_deposit_cents: 27_500,
+            extra_photo_cents: 2_500,
+            service_kind: "ensaio_externo".to_string(),
+            slot_city: "Natal".to_string(),
+            slot_start_at: now,
+            slot_end_at: now + chrono::Duration::hours(1),
+            hold_expires_at: now + chrono::Duration::hours(24),
+            is_minor: false,
+            image_use_consent: ImageUseConsent::No,
+            image_use_consent_at: now,
+            signers: vec![ContractSigner {
+                role: SignerRole::Client,
+                name: "Cliente Sintetico".to_string(),
+                cpf: "00000000000".to_string(),
+                email: Some("cliente-sintetico@example.invalid".to_string()),
+                phone: None,
+                relationship: None,
+            }],
+        }
+    }
+
+    async fn spawn_mock_graphql<F, Fut>(handler: F) -> String
+    where
+        F: Fn(String) -> Fut + Clone + Send + Sync + 'static,
+        Fut: std::future::Future<Output = (axum::http::StatusCode, Value)> + Send,
+    {
+        use axum::{routing::post, Json, Router};
+
+        let app = Router::new().route(
+            "/v2/graphql",
+            post(move |body: String| {
+                let handler = handler.clone();
+                async move {
+                    let (status, json) = handler(body).await;
+                    (status, Json(json))
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("local_addr");
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve mock");
+        });
+        format!("http://{addr}/v2/graphql")
+    }
+
+    #[tokio::test]
+    async fn create_contract_falls_back_to_create_link_to_signature_when_short_link_is_null() {
+        use std::sync::Mutex;
+
+        const SYN_KEY: &str = "syn-autentique-api-key-create-fallback-9999";
+        let sig_public_id = "11111111-2222-4333-8444-555555555555";
+        let doc_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        let expected_link = "https://assina.ae/SYNTHETIC_FALLBACK_01";
+        let seen_ops: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen_ops_srv = seen_ops.clone();
+
+        let url = spawn_mock_graphql(move |body| {
+            let seen_ops = seen_ops_srv.clone();
+            async move {
+                if body.contains("CreateDocumentMutation") {
+                    seen_ops.lock().unwrap().push("createDocument".to_string());
+                    assert!(
+                        body.contains("\"sandbox\":true"),
+                        "sandbox must default to true"
+                    );
+                    (
+                        axum::http::StatusCode::OK,
+                        json!({
+                            "data": {
+                                "createDocument": {
+                                    "id": doc_id,
+                                    "name": "Contrato Sintetico",
+                                    "signatures": [
+                                        { "public_id": sig_public_id, "name": "Cliente", "action": { "name": "SIGN" }, "link": null }
+                                    ]
+                                }
+                            }
+                        }),
+                    )
+                } else if body.contains("CreateLinkToSignatureMutation") {
+                    seen_ops
+                        .lock()
+                        .unwrap()
+                        .push("createLinkToSignature".to_string());
+                    assert!(body.contains(sig_public_id));
+                    (
+                        axum::http::StatusCode::OK,
+                        json!({
+                            "data": {
+                                "createLinkToSignature": {
+                                    "short_link": expected_link
+                                }
+                            }
+                        }),
+                    )
+                } else {
+                    (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        json!({ "errors": [{ "message": "unexpected operation" }] }),
+                    )
+                }
+            }
+        })
+        .await;
+
+        let cfg = PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        };
+        assert!(cfg.autentique_sandbox, "sandbox must fail-safe to true");
+        let adapter = AutentiqueAdapter::from_config(&cfg).expect("adapter");
+        let out = adapter
+            .create_contract(sample_contract_request())
+            .await
+            .expect("create_contract should succeed with fallback link");
+        assert_eq!(out.document_id, doc_id);
+        assert_eq!(out.signature_url.as_deref(), Some(expected_link));
+        assert_eq!(
+            seen_ops.lock().unwrap().as_slice(),
+            &["createDocument", "createLinkToSignature"]
+        );
+    }
+
+    #[tokio::test]
+    async fn create_contract_skips_create_link_mutation_when_short_link_already_present() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const SYN_KEY: &str = "syn-autentique-api-key-direct-link-8888";
+        let doc_id = "aaaaaaaa-bbbb-4ccc-8ddd-000000000001";
+        let direct_link = "https://assina.ae/DIRECT_01";
+        let link_calls = Arc::new(AtomicUsize::new(0));
+        let link_calls_srv = link_calls.clone();
+
+        let url = spawn_mock_graphql(move |body| {
+            let link_calls = link_calls_srv.clone();
+            async move {
+                if body.contains("CreateLinkToSignatureMutation") {
+                    link_calls.fetch_add(1, Ordering::SeqCst);
+                }
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "createDocument": {
+                                "id": doc_id,
+                                "signatures": [
+                                    {
+                                        "public_id": "11111111-2222-4333-8444-555555555555",
+                                        "link": { "short_link": direct_link }
+                                    }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            }
+        })
+        .await;
+
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter");
+        let out = adapter
+            .create_contract(sample_contract_request())
+            .await
+            .expect("create_contract should succeed");
+        assert_eq!(out.signature_url.as_deref(), Some(direct_link));
+        assert_eq!(link_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn check_contract_status_backfills_missing_link_for_unsigned_signer() {
+        const SYN_KEY: &str = "syn-autentique-api-key-status-backfill-7777";
+        let signed_public_id = "11111111-2222-4333-8444-000000000001";
+        let unsigned_public_id = "11111111-2222-4333-8444-000000000002";
+        let expected_link = "https://assina.ae/UNSIGNED_SIGNER_LINK";
+
+        let url = spawn_mock_graphql(move |body| async move {
+            if body.contains("DocumentQuery") {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "document": {
+                                "id": "doc-1",
+                                "signatures": [
+                                    { "public_id": signed_public_id, "link": null, "signed": { "created_at": "2027-01-01T10:00:00Z" }, "rejected": null },
+                                    { "public_id": unsigned_public_id, "link": null, "signed": null, "rejected": null }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else if body.contains("CreateLinkToSignatureMutation") {
+                assert!(
+                    body.contains(unsigned_public_id) && !body.contains(signed_public_id),
+                    "must request link for unsigned signer only"
+                );
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "createLinkToSignature": { "short_link": expected_link }
+                        }
+                    }),
+                )
+            } else {
+                (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    json!({ "errors": [{ "message": "unexpected" }] }),
+                )
+            }
+        })
+        .await;
+
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter");
+
+        let out = adapter
+            .check_contract_status("doc-1")
+            .await
+            .expect("status lookup should succeed");
+        assert_eq!(out.status, ContractCheckStatus::Pending);
+        assert_eq!(out.signer_count, 2);
+        assert_eq!(out.signed_count, 1);
+        assert_eq!(out.signature_url.as_deref(), Some(expected_link));
+    }
+
+    #[tokio::test]
+    async fn missing_invalid_public_id_and_upstream_errors_fail_safe_without_leaking_secrets() {
+        const SYN_KEY: &str = "syn-autentique-secret-do-not-leak-5555";
+        let url = spawn_mock_graphql(move |body| async move {
+            if body.contains("CreateDocumentMutation") {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "createDocument": {
+                                "id": "doc-invalid-pub-id",
+                                "signatures": [
+                                    { "public_id": "not-a-valid-uuid", "link": null }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else if body.contains("DocumentQuery") {
+                (
+                    axum::http::StatusCode::OK,
+                    json!({
+                        "data": {
+                            "document": {
+                                "id": "doc-upstream-err",
+                                "signatures": [
+                                    { "public_id": "22222222-3333-4444-8555-666666666666", "link": null, "signed": null, "rejected": null }
+                                ]
+                            }
+                        }
+                    }),
+                )
+            } else {
+                (
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    json!({ "errors": [{ "message": format!("upstream boom {SYN_KEY}") }] }),
+                )
+            }
+        })
+        .await;
+
+        let disabled = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: false,
+            autentique_api_url: url.clone(),
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("disabled adapter");
+        assert!(matches!(
+            disabled
+                .create_signature_link("22222222-3333-4444-8555-666666666666")
+                .await,
+            Err(ProviderError::Disabled(_))
+        ));
+
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("enabled adapter");
+
+        for bad in ["", "   ", "not-a-uuid", "\") { injected }"] {
+            let err = adapter
+                .create_signature_link(bad)
+                .await
+                .expect_err("invalid public_id must fail");
+            let msg = err.to_string();
+            assert!(!msg.contains(SYN_KEY), "must not leak API key");
+            if !bad.trim().is_empty() {
+                assert!(!msg.contains(bad), "must not echo raw invalid public_id");
+            }
+        }
+
+        // createDocument with invalid public_id fails safe (keeps document_id, signature_url=None)
+        let created = adapter
+            .create_contract(sample_contract_request())
+            .await
+            .expect("create_contract stays fail-safe");
+        assert_eq!(created.document_id, "doc-invalid-pub-id");
+        assert_eq!(created.signature_url, None);
+
+        // check_contract_status when createLinkToSignature returns 500 stays fail-safe
+        let checked = adapter
+            .check_contract_status("doc-upstream-err")
+            .await
+            .expect("status lookup stays fail-safe");
+        assert_eq!(checked.status, ContractCheckStatus::Pending);
+        assert_eq!(checked.signature_url, None);
+
+        // direct create_signature_link surfaces Upstream error without leaking key
+        let direct_err = adapter
+            .create_signature_link("22222222-3333-4444-8555-666666666666")
+            .await
+            .expect_err("upstream 500 should error");
+        assert!(matches!(direct_err, ProviderError::Upstream(_)));
+        assert!(!direct_err.to_string().contains(SYN_KEY));
+
+        // javascript: URLs are rejected
+        assert_eq!(
+            parse_create_link_to_signature(&json!({
+                "data": { "createLinkToSignature": { "short_link": "javascript:alert(1)" } }
+            }))
+            .expect("parse"),
+            None
         );
     }
 }
