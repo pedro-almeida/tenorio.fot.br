@@ -1276,7 +1276,7 @@ impl PublicBookingService {
 
         let check = match self
             .signature_provider
-            .check_contract_status(document_id)
+            .check_contract_status_with_hint(document_id, Some(&booking.client_email))
             .await
         {
             Ok(check) => check,
