@@ -559,16 +559,6 @@
       if (rate === 1) option.selected = true;
       rateSelect.appendChild(option);
     });
-    var voiceLabel = createEl('label', 'a11y-group-label', i18nText('a11y.voiceLabel', 'Browser voice'));
-    voiceLabel.setAttribute('for', 'a11y-speech-voice');
-    var voiceSelect = createEl('select', 'a11y-select');
-    voiceSelect.id = 'a11y-speech-voice';
-    voiceSelect.disabled = true;
-    var voiceSelectGroup = createEl('div', 'a11y-speech-voice-group');
-    voiceSelectGroup.appendChild(voiceLabel);
-    voiceSelectGroup.appendChild(voiceSelect);
-    voiceSelectGroup.hidden = true;
-    var voiceDisclosure = createEl('p', 'a11y-voice-disclosure', i18nText('a11y.voiceSynthetic', 'This is synthetic browser speech, not Pedro’s voice or external AI.'));
     var transcript = createEl('p', 'a11y-transcript', '');
     transcript.hidden = true;
     transcript.setAttribute('lang', currentLang);
@@ -634,24 +624,17 @@
     rateSelect.addEventListener('change', function () {
       if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.setRate(rateSelect.value);
     });
-    voiceSelect.addEventListener('change', function () {
-      if (window.TENORIO_PAGE_SPEECH_READER) window.TENORIO_PAGE_SPEECH_READER.setVoice(voiceSelect.value);
-    });
     speechGroup.appendChild(speechTitle);
     speechGroup.appendChild(listenPageBtn);
     speechGroup.appendChild(speechControls);
     speechGroup.appendChild(rateLabel);
     speechGroup.appendChild(rateSelect);
-    speechGroup.appendChild(voiceSelectGroup);
-    speechGroup.appendChild(voiceDisclosure);
     speechGroup.appendChild(transcript);
     panel.appendChild(speechGroup);
 
     var speechApi = window.TENORIO_PAGE_SPEECH;
     if (speechApi && typeof speechApi.createController === 'function') {
       window.TENORIO_PAGE_SPEECH_READER = speechApi.createController({
-        synth: window.speechSynthesis || null,
-        Utterance: window.SpeechSynthesisUtterance || null,
         getLanguage: function () { return currentLang; },
         onStatus: function (state) {
           var stateKeys = {
@@ -674,17 +657,6 @@
           transcript.textContent = text;
           transcript.hidden = !text;
           transcript.lang = currentLang;
-        },
-        onVoices: function (voices, selectedVoice) {
-          voiceSelect.textContent = '';
-          voiceSelectGroup.hidden = voices.length < 2;
-          voiceSelect.disabled = voices.length < 2;
-          voices.forEach(function (voice) {
-            var option = createEl('option', '', voice.name + ' (' + voice.lang + ')');
-            option.value = voice.voiceURI;
-            option.selected = selectedVoice === voice;
-            voiceSelect.appendChild(option);
-          });
         }
       });
     }
@@ -770,8 +742,6 @@
       resumeBtn.textContent = i18nText('a11y.voiceResume', 'Resume');
       stopBtn.textContent = i18nText('a11y.voiceStop', 'Stop');
       rateLabel.textContent = i18nText('a11y.voiceSpeed', 'Speech speed');
-      voiceLabel.textContent = i18nText('a11y.voiceLabel', 'Browser voice');
-      voiceDisclosure.textContent = i18nText('a11y.voiceSynthetic', 'This is synthetic browser speech, not Pedro’s voice or external AI.');
       transcript.setAttribute('aria-label', i18nText('a11y.voiceTranscript', 'Translated text for reading'));
       sectionListenButtons.forEach(function (btn) {
         var target = document.getElementById(btn.getAttribute('data-speech-section'));

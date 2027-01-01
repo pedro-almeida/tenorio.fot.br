@@ -46,151 +46,41 @@ function contrast(foreground, background) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
-test('speech chooses only active-language voices and prefers local voices', () => {
+test('speech controller never invokes browser speechSynthesis and fails cleanly with transcript', () => {
   let lang = 'pt-BR';
-  const voices = [
-    { lang: 'en-GB', name: 'English', voiceURI: 'en', localService: true },
-    { lang: 'pt-BR', name: 'Português remoto', voiceURI: 'pt-cloud', localService: false },
-    { lang: 'pt-BR', name: 'Português local', voiceURI: 'pt-local', localService: true },
-    { lang: 'it-IT', name: 'Italiano', voiceURI: 'it', localService: true }
-  ];
-  const utterances = [];
-  const events = {};
-  const calls = { pause: 0, resume: 0, cancel: 0 };
-  const statuses = [];
-  const synth = {
-    getVoices: () => voices,
-    addEventListener: (name, callback) => { events[name] = callback; },
-    speak: (utterance) => utterances.push(utterance),
-    cancel() { calls.cancel += 1; },
-    pause() { calls.pause += 1; },
-    resume() { calls.resume += 1; }
-  };
-  class MockUtterance {
-    constructor(text) { this.text = text; }
-  }
-  const reader = speech.createController({
-    synth,
-    Utterance: MockUtterance,
-    getLanguage: () => lang,
-    onVoices: (available) => { assert.equal(available.length, 2); },
-    onStatus: (value) => statuses.push(value)
-  });
-  const portuguese = reader.getMatchingVoices(lang);
-  assert.deepEqual(portuguese.map((voice) => voice.voiceURI), ['pt-local', 'pt-cloud']);
-  assert.ok(reader.speak(['Título', 'Parágrafo curto']));
-  assert.equal(utterances[0].lang, 'pt-BR');
-  assert.equal(utterances[0].voice.voiceURI, 'pt-local');
-  assert.equal(utterances[0].rate, 1);
-  for (const rate of [0.75, 1, 1.25, 1.5]) assert.equal(reader.setRate(rate), true);
-  assert.equal(reader.setRate(2), false);
-  reader.setRate(1.25);
-  assert.equal(utterances[0].rate, 1.25);
-  reader.pause();
-  reader.resume();
-  assert.equal(calls.pause, 1);
-  assert.equal(calls.resume, 1);
-  utterances[0].onend();
-  assert.equal(utterances[1].text, 'Parágrafo curto');
-  assert.equal(utterances[1].rate, 1.25);
-  reader.pause();
-  assert.equal(statuses.at(-1), 'paused');
-  utterances[1].onerror({ error: 'interrupted' });
-  assert.equal(statuses.at(-1), 'paused', 'pause interruption must not replace the paused state with an error');
-  reader.stop();
-  utterances[1].onerror({ error: 'interrupted' });
-  assert.equal(utterances.length, 2);
-  assert.ok(calls.cancel > 0);
-  assert.equal(statuses.at(-1), 'stopped');
-  assert.ok(!statuses.includes('error'), 'intentional pause-then-stop cancellation must not become an error');
-});
-
-test('speech synthesis failures still announce an error', () => {
-  const statuses = [];
-  const utterances = [];
-  const synth = {
-    getVoices: () => [{ lang: 'en-GB', name: 'English', voiceURI: 'en', localService: true }],
-    speak: (utterance) => utterances.push(utterance),
-    cancel() {}
-  };
-  class MockUtterance {
-    constructor(text) { this.text = text; }
-  }
-  const reader = speech.createController({
-    synth,
-    Utterance: MockUtterance,
-    getLanguage: () => 'en-GB',
-    onStatus: (value) => statuses.push(value)
-  });
-  assert.equal(reader.speak(['A real synthesis failure']), true);
-  reader.pause();
-  reader.resume();
-  utterances[0].onerror({ error: 'interrupted' });
-  assert.ok(!statuses.includes('error'), 'late pause interruption after resume must not become an error');
-  utterances[0].onerror({ error: 'synthesis-failed' });
-  assert.equal(statuses.at(-1), 'error');
-});
-
-test('speech fallback and voiceschanged never use another language', () => {
-  let lang = 'uk';
-  let voiceList = [{ lang: 'en-US', name: 'English', voiceURI: 'en', localService: true }];
-  const spoken = [];
   const statuses = [];
   const transcripts = [];
-  let cancelled = 0;
-  const events = {};
-  const synth = {
-    getVoices: () => voiceList,
-    addEventListener: (name, callback) => { events[name] = callback; },
-    speak: (utterance) => spoken.push(utterance),
-    cancel: () => { cancelled += 1; },
-    pause() {},
-    resume() {}
-  };
-  class MockUtterance {
-    constructor(text) { this.text = text; }
-  }
+  const voiceUpdates = [];
   const reader = speech.createController({
-    synth,
-    Utterance: MockUtterance,
     getLanguage: () => lang,
+    onVoices: (available, selected) => voiceUpdates.push({ available, selected }),
     onStatus: (value) => statuses.push(value),
     onTranscript: (value) => transcripts.push(value)
   });
-  assert.equal(reader.speak(['Український текст']), false);
-  assert.deepEqual(spoken, []);
-  assert.equal(transcripts.at(-1), 'Український текст');
+  assert.deepEqual(reader.getMatchingVoices(lang), []);
+  assert.deepEqual(reader.refreshVoices(), []);
+  assert.deepEqual(voiceUpdates.at(-1), { available: [], selected: null });
+  for (const rate of [0.75, 1, 1.25, 1.5]) assert.equal(reader.setRate(rate), true);
+  assert.equal(reader.setRate(2), false);
+  assert.equal(reader.setVoice('microsoft-daniel'), false);
+  assert.equal(reader.speak(['Título', 'Parágrafo curto']), false);
+  assert.equal(transcripts.at(-1), 'Título Parágrafo curto');
   assert.equal(statuses.at(-1), 'fallback');
-  lang = 'es';
-  voiceList = [{ lang: 'es-ES', name: 'Español', voiceURI: 'es', localService: false }];
-  events.voiceschanged();
-  assert.equal(reader.getMatchingVoices(lang)[0].lang, 'es-ES');
+  reader.pause();
+  reader.resume();
+  assert.equal(statuses.at(-1), 'fallback', 'pause/resume must not fabricate synthetic speech states');
+  lang = 'en-GB';
   reader.languageChanged();
-  assert.ok(cancelled > 0, 'language changes cancel queued speech');
   assert.equal(statuses.at(-1), 'stopped');
-  assert.ok(reader.speak(['Texto en español']));
-  assert.equal(spoken.at(-1).lang, 'es');
-  assert.equal(spoken.at(-1).voice.voiceURI, 'es');
-  const spanishUtterance = spoken.at(-1);
-  lang = 'pt-BR';
-  reader.languageChanged();
-  spanishUtterance.onerror({ error: 'canceled' });
-  assert.equal(statuses.at(-1), 'stopped');
-  assert.ok(!statuses.includes('error'), 'language-change cancellation must not become an error');
-  lang = 'pt-BR';
-  voiceList = voiceList.concat([{ lang: 'pt-BR', name: 'Português', voiceURI: 'pt-cloud', localService: false }]);
-  reader.languageChanged();
-  reader.setVoice('pt-cloud');
-  assert.ok(reader.speak(['A selected browser voice']));
-  assert.equal(spoken.at(-1).voice.voiceURI, 'pt-cloud');
+  assert.equal(transcripts.at(-1), '');
+  assert.equal(reader.speak([]), false);
+  assert.equal(statuses.at(-1), 'empty');
 });
 
 test('missing browser speech API exposes a text-only fallback', () => {
   const status = [];
   const transcript = [];
   const reader = speech.createController({
-    synth: null,
-    Utterance: null,
     getLanguage: () => 'it',
     onStatus: (value) => status.push(value),
     onTranscript: (value) => transcript.push(value)
@@ -222,31 +112,27 @@ test('speech extraction emits short, language-safe content blocks', () => {
   assert.ok(!blocks.some((block) => block.includes('Descrição em português')));
 });
 
-test('voice controls and speech disclosure are translated in all five languages', () => {
+test('voice controls are translated and browser synthetic speech selector/fallback are removed', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(generatedI18nSandbox.window.TENORIO_I18N_DATA.translations)), dictionaries);
   for (const lang of ['pt-BR', 'en-GB', 'uk', 'it', 'es']) {
     for (const key of [
       'a11y.listenPage', 'a11y.listenSection', 'a11y.voicePause', 'a11y.voiceResume',
-      'a11y.voiceStop', 'a11y.voiceSpeed', 'a11y.voiceLabel', 'a11y.voiceSynthetic',
-      'a11y.voiceUnavailable', 'a11y.voiceTranscript', 'portfolio.filterCount',
-      'portfolio.filterEmpty', 'quote.requiredLabel', 'quote.error.name',
-      'quote.error.type', 'quote.error.city', 'quote.error.summary', 'quote.summaryAria'
+      'a11y.voiceStop', 'a11y.voiceSpeed', 'a11y.voiceUnavailable', 'a11y.voiceTranscript',
+      'portfolio.filterCount', 'portfolio.filterEmpty', 'quote.requiredLabel',
+      'quote.error.name', 'quote.error.type', 'quote.error.city', 'quote.error.summary',
+      'quote.summaryAria'
     ]) {
       assert.ok(dictionaries[lang][key]?.trim(), `Missing ${key} for ${lang}`);
     }
-    assert.match(dictionaries[lang]['a11y.voiceSynthetic'], /Pedro/);
-    assert.match(dictionaries[lang]['a11y.voiceSynthetic'], /IA|AI|ШІ/);
   }
   assert.match(index, /assets\/js\/page-speech\.js/);
-  assert.match(panel, /speechSynthesis|speechApi\.createController/);
-  assert.match(panel, /a11y\.voiceSynthetic/);
-  assert.match(panel, /voiceSelect\.disabled = voices\.length < 2/);
+  assert.match(panel, /speechApi\.createController/);
+  assert.doesNotMatch(panel, /speechSynthesis|SpeechSynthesisUtterance|a11y-speech-voice|voiceSelect/);
   assert.match(panel, /\[0\.75, 1, 1\.25, 1\.5\]/);
   assert.match(panel, /data-speech-section/);
   const speechSource = fs.readFileSync(path.join(root, 'assets/js/page-speech.js'), 'utf8');
   assert.doesNotMatch(speechSource, /\bfetch\s*\(/);
-  assert.match(speechSource, /getVoices/);
-  assert.match(speechSource, /voiceschanged/);
+  assert.doesNotMatch(speechSource, /speechSynthesis|SpeechSynthesisUtterance|getVoices|voiceschanged/);
   assert.match(speechSource, /nav,header,footer/);
   assert.match(speechSource, /window\.addEventListener\('languagechange'/);
   assert.match(speechSource, /window\.addEventListener\('pagehide'/);
