@@ -1,10 +1,10 @@
 /*
-[PT-BR]: Leitor de página opcional usando somente a síntese de voz nativa do navegador, com seleção estrita de idioma.
-[EN-GB]: Optional page reader using only the browser's native speech synthesis, with strict language matching.
+[PT-BR]: Controlador de texto e leitura de acessibilidade sem síntese de voz do navegador (somente áudio MP3 aprovado).
+[EN-GB]: Accessibility text-extraction and fallback controller with no browser speech synthesis (approved MP3 audio only).
 [AI-CTX]:
-@llm-context: Public-site speech reader at assets/js/page-speech.js, loaded by index.html.
-@llm-invariant: Never sends text to a service or speaks with a voice from a different active language; falls back to visible text.
-@llm-ui: Exposes short-block extraction, language-filtered voices, playback controls, and a live status callback.
+@llm-context: Public-site speech helper at assets/js/page-speech.js, loaded by index.html.
+@llm-invariant: Never uses synthetic browser speech or sends text to a service; fails cleanly to visible text transcript and status callback.
+@llm-ui: Exposes short-block extraction, no-op playback controls for non-MP3 fallback, and a live status callback.
 */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -53,78 +53,25 @@
 
   function createController(options) {
     var opts = options || {};
-    var synth = opts.synth || null;
-    var Utterance = opts.Utterance || null;
-    var getLanguage = opts.getLanguage || function () { return 'pt-BR'; };
     var onStatus = opts.onStatus || function () {};
     var onVoices = opts.onVoices || function () {};
     var onTranscript = opts.onTranscript || function () {};
-    var voices = [];
-    var selectedVoice = null;
     var queue = [];
-    var current = null;
     var rate = 1;
-    var stopped = true;
     var hasTranscript = false;
 
-    function matchingVoices(lang) {
-      var base = languageBase(lang);
-      return voices.filter(function (voice) {
-        return languageBase(voice.lang) === base;
-      }).sort(function (a, b) {
-        return Number(Boolean(b.localService)) - Number(Boolean(a.localService));
-      });
+    function matchingVoices() {
+      return [];
     }
 
     function refreshVoices() {
-      if (!synth || typeof synth.getVoices !== 'function') {
-        voices = [];
-      } else {
-        voices = Array.prototype.slice.call(synth.getVoices() || []);
-      }
-      var matches = matchingVoices(getLanguage());
-      if (!selectedVoice || matches.indexOf(selectedVoice) === -1) selectedVoice = matches[0] || null;
-      onVoices(matches.slice(), selectedVoice);
-      return matches.slice();
-    }
-
-    function advance() {
-      if (stopped || !queue.length) {
-        if (!stopped) {
-          stopped = true;
-          current = null;
-          onStatus('finished');
-        }
-        return;
-      }
-      if (!synth || typeof synth.speak !== 'function' || !Utterance || !selectedVoice) {
-        showFallback();
-        return;
-      }
-      var text = queue.shift();
-      var utterance = new Utterance(text);
-      utterance.lang = getLanguage();
-      utterance.voice = selectedVoice;
-      utterance.rate = rate;
-      current = utterance;
-      utterance.onend = advance;
-      utterance.onerror = function (event) {
-        var interruption = event && (event.error === 'canceled' || event.error === 'interrupted');
-        if (utterance._tenorioIntentionalCancel || utterance._tenorioPaused || current !== utterance || interruption) return;
-        stopped = true;
-        current = null;
-        if (synth && typeof synth.cancel === 'function') synth.cancel();
-        onStatus('error');
-      };
-      synth.speak(utterance);
-      onStatus('speaking');
+      onVoices([], null);
+      return [];
     }
 
     function showFallback() {
       var transcript = queue.join(' ').trim();
       queue = [];
-      stopped = true;
-      current = null;
       hasTranscript = Boolean(transcript);
       onTranscript(transcript);
       onStatus('fallback');
@@ -132,7 +79,6 @@
 
     function speak(blocks) {
       stop(false);
-      refreshVoices();
       queue = (Array.isArray(blocks) ? blocks : []).reduce(function (all, block) {
         return all.concat(splitBlock(block));
       }, []);
@@ -141,22 +87,12 @@
         onStatus('empty');
         return false;
       }
-      if (!matchingVoices(getLanguage()).length || !synth || typeof synth.speak !== 'function' || !Utterance) {
-        showFallback();
-        return false;
-      }
-      onTranscript('');
-      stopped = false;
-      advance();
-      return true;
+      showFallback();
+      return false;
     }
 
     function stop(announce) {
-      if (current) current._tenorioIntentionalCancel = true;
-      if (synth && typeof synth.cancel === 'function') synth.cancel();
       queue = [];
-      current = null;
-      stopped = true;
       hasTranscript = false;
       onTranscript('');
       if (announce !== false) onStatus('stopped');
@@ -166,44 +102,24 @@
       var next = Number(value);
       if ([0.75, 1, 1.25, 1.5].indexOf(next) === -1) return false;
       rate = next;
-      if (current) current.rate = rate;
       return true;
     }
 
-    function setVoice(uri) {
-      var matches = matchingVoices(getLanguage());
-      selectedVoice = matches.filter(function (voice) { return voice.voiceURI === uri; })[0] || matches[0] || null;
+    function setVoice() {
+      return false;
     }
 
-    function pause() {
-      if (!stopped && current && synth && typeof synth.pause === 'function') {
-        current._tenorioPaused = true;
-        synth.pause();
-        onStatus('paused');
-      }
-    }
+    function pause() {}
 
-    function resume() {
-      if (!stopped && current && synth && typeof synth.resume === 'function') {
-        current._tenorioPaused = false;
-        synth.resume();
-        onStatus('resumed');
-      }
-    }
+    function resume() {}
 
     function languageChanged() {
-      var shouldAnnounceStop = !stopped || hasTranscript;
+      var shouldAnnounceStop = hasTranscript;
       stop(false);
-      selectedVoice = null;
       refreshVoices();
       if (shouldAnnounceStop) onStatus('stopped');
     }
 
-    if (synth && typeof synth.addEventListener === 'function') {
-      synth.addEventListener('voiceschanged', refreshVoices);
-    } else if (synth) {
-      synth.onvoiceschanged = refreshVoices;
-    }
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('languagechange', languageChanged);
       window.addEventListener('pagehide', function () { stop(false); });
@@ -213,6 +129,7 @@
     return {
       refreshVoices: refreshVoices,
       getMatchingVoices: matchingVoices,
+      getRate: function () { return rate; },
       speak: speak,
       pause: pause,
       resume: resume,
