@@ -123,9 +123,10 @@ impl AutentiqueAdapter {
     }
 
     /// Calls Autentique v2 GraphQL mutation `createLinkToSignature(public_id)` to
-    /// generate a signer link when `link.short_link` is absent from `createDocument`
-    /// or `document(id)`. Validates `public_id` strictly and never leaks credentials
-    /// or raw upstream payloads in errors.
+    /// generate a fresh signer link for the eligible pending client signer (including
+    /// when `signatures[].link.short_link` is already present, since sandbox direct
+    /// links can return `Not found`). Validates `public_id` strictly and never leaks
+    /// credentials or raw upstream payloads in errors.
     pub async fn create_signature_link(
         &self,
         public_id: &str,
@@ -185,11 +186,13 @@ impl AutentiqueAdapter {
             .map_err(|_| SignatureLinkFallbackError::GraphQlErrors)
     }
 
-    /// Fallback helper used after `createDocument` or `document(id)` when
-    /// `signatures[].link.short_link` is missing. Never swallows errors silently:
-    /// emits a sanitized structured diagnostic log (`operation`, `outcome`,
+    /// Requests a fresh signer link via `createLinkToSignature(public_id)` for the
+    /// eligible pending client signer after `createDocument` or `document(id)`, even
+    /// when `signatures[].link.short_link` is already present. Never swallows errors
+    /// silently: emits a sanitized structured diagnostic log (`operation`, `outcome`,
     /// `error_category`, optional `http_status`) and returns the typed error so
-    /// callers can surface telemetry without dropping an already-created pending contract.
+    /// callers can preserve any existing valid link and surface telemetry without
+    /// dropping an already-created pending contract.
     async fn resolve_missing_signature_url(
         &self,
         api_key: &str,
@@ -297,11 +300,29 @@ fn validate_signature_public_id(raw: &str) -> Result<String, ProviderError> {
 
 fn validate_signature_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if !trimmed.is_empty() && (trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-        Some(trimmed.to_string())
-    } else {
-        None
+    if trimmed.is_empty() {
+        return None;
     }
+    let after_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))?;
+    let authority = after_scheme
+        .split(['/', '\\', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.trim().is_empty() || authority.starts_with(':') {
+        return None;
+    }
+    let parsed = reqwest::Url::parse(trimmed).ok()?;
+    let scheme = parsed.scheme();
+    if scheme != "https" && scheme != "http" {
+        return None;
+    }
+    let host = parsed.host_str()?;
+    if host.trim().is_empty() {
+        return None;
+    }
+    Some(trimmed.to_string())
 }
 
 fn normalize_email_for_match(raw: &str) -> Option<String> {
@@ -623,23 +644,21 @@ impl SignatureProvider for AutentiqueAdapter {
 
         let author_user_id = document_author_id(doc);
         let signatures = doc.get("signatures").and_then(Value::as_array);
-        let (signature_url, signature_link_error) = match signatures.and_then(|arr| {
+        let existing_link = signatures.and_then(|arr| {
             extract_signature_url_from_signatures(arr, client_email_hint, author_user_id)
-        }) {
-            Some(url) => (Some(url), None),
-            None => match self
-                .resolve_missing_signature_url(
-                    &api_key,
-                    "create_contract",
-                    signatures.map(Vec::as_slice),
-                    client_email_hint,
-                    author_user_id,
-                )
-                .await
-            {
-                Ok(url) => (Some(url), None),
-                Err(err) => (None, Some(err)),
-            },
+        });
+        let (signature_url, signature_link_error) = match self
+            .resolve_missing_signature_url(
+                &api_key,
+                "create_contract",
+                signatures.map(Vec::as_slice),
+                client_email_hint,
+                author_user_id,
+            )
+            .await
+        {
+            Ok(url) => (Some(url), None),
+            Err(err) => (existing_link, Some(err)),
         };
 
         Ok(ContractCreationOutput {
@@ -714,30 +733,26 @@ impl SignatureProvider for AutentiqueAdapter {
                 .pointer("/data/document/signatures")
                 .and_then(Value::as_array)
                 .map(Vec::as_slice);
-            if client_email_hint.is_some() || author_user_id.is_some() {
-                output.signature_url = signatures.and_then(|arr| {
-                    extract_signature_url_from_signatures(arr, client_email_hint, author_user_id)
-                });
-            }
-            if output.signature_url.is_none() {
-                match self
-                    .resolve_missing_signature_url(
-                        &api_key,
-                        "check_contract_status",
-                        signatures,
-                        client_email_hint,
-                        author_user_id,
-                    )
-                    .await
-                {
-                    Ok(url) => {
-                        output.signature_url = Some(url);
-                        output.signature_link_error = None;
-                    }
-                    Err(err) => {
-                        output.signature_url = None;
-                        output.signature_link_error = Some(err);
-                    }
+            let existing_link = signatures.and_then(|arr| {
+                extract_signature_url_from_signatures(arr, client_email_hint, author_user_id)
+            });
+            match self
+                .resolve_missing_signature_url(
+                    &api_key,
+                    "check_contract_status",
+                    signatures,
+                    client_email_hint,
+                    author_user_id,
+                )
+                .await
+            {
+                Ok(url) => {
+                    output.signature_url = Some(url);
+                    output.signature_link_error = None;
+                }
+                Err(err) => {
+                    output.signature_url = existing_link;
+                    output.signature_link_error = Some(err);
                 }
             }
         }
@@ -1459,12 +1474,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_contract_skips_create_link_mutation_when_short_link_already_present() {
+    async fn create_contract_requests_fresh_link_even_when_short_link_already_present() {
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         const SYN_KEY: &str = "syn-autentique-api-key-direct-link-8888";
+        let sig_public_id = "11111111-2222-4333-8444-555555555555";
         let doc_id = "aaaaaaaa-bbbb-4ccc-8ddd-000000000001";
-        let direct_link = "https://assina.ae/DIRECT_01";
+        let stale_direct_link = "https://assina.ae/STALE_DIRECT_01";
+        let fresh_link = "https://assina.ae/FRESH_CREATED_01";
         let link_calls = Arc::new(AtomicUsize::new(0));
         let link_calls_srv = link_calls.clone();
 
@@ -1473,23 +1490,33 @@ mod tests {
             async move {
                 if body.contains("CreateLinkToSignatureMutation") {
                     link_calls.fetch_add(1, Ordering::SeqCst);
-                }
-                (
-                    axum::http::StatusCode::OK,
-                    json!({
-                        "data": {
-                            "createDocument": {
-                                "id": doc_id,
-                                "signatures": [
-                                    {
-                                        "public_id": "11111111-2222-4333-8444-555555555555",
-                                        "link": { "short_link": direct_link }
-                                    }
-                                ]
+                    assert!(body.contains(sig_public_id));
+                    (
+                        axum::http::StatusCode::OK,
+                        json!({
+                            "data": {
+                                "createLinkToSignature": { "short_link": fresh_link }
                             }
-                        }
-                    }),
-                )
+                        }),
+                    )
+                } else {
+                    (
+                        axum::http::StatusCode::OK,
+                        json!({
+                            "data": {
+                                "createDocument": {
+                                    "id": doc_id,
+                                    "signatures": [
+                                        {
+                                            "public_id": sig_public_id,
+                                            "link": { "short_link": stale_direct_link }
+                                        }
+                                    ]
+                                }
+                            }
+                        }),
+                    )
+                }
             }
         })
         .await;
@@ -1505,8 +1532,172 @@ mod tests {
             .create_contract(sample_contract_request())
             .await
             .expect("create_contract should succeed");
-        assert_eq!(out.signature_url.as_deref(), Some(direct_link));
-        assert_eq!(link_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(out.signature_url.as_deref(), Some(fresh_link));
+        assert_eq!(out.signature_link_error, None);
+        assert_eq!(link_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn check_status_requests_fresh_link_and_preserves_valid_existing_link_on_failure() {
+        use crate::public_booking::redaction::CapturedBookingLogSink;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        const SYN_KEY: &str = "syn-autentique-refresh-status-9999";
+        const AUTHOR_USER_ID: &str = "99999999-8888-4777-8666-dddddddd0001";
+        const AUTHOR_PUBLIC_ID: &str = "11111111-2222-4333-8444-dddddddd0001";
+        const CLIENT_PUBLIC_ID: &str = "11111111-2222-4333-8444-dddddddd0002";
+        const CLIENT_EMAIL: &str = "cliente-sintetico@example.invalid";
+        const EXISTING_CLIENT_LINK: &str = "https://assina.ae/EXISTING_CLIENT_LINK";
+        const FRESH_CLIENT_LINK: &str = "https://assina.ae/FRESH_CLIENT_LINK";
+        const AUTHOR_LINK: &str = "https://assina.ae/AUTHOR_LINK";
+
+        let should_fail = Arc::new(AtomicBool::new(false));
+        let should_fail_srv = should_fail.clone();
+
+        let url = spawn_mock_graphql(move |body| {
+            let should_fail = should_fail_srv.clone();
+            async move {
+                if body.contains("DocumentQuery") {
+                    (
+                        axum::http::StatusCode::OK,
+                        json!({
+                            "data": {
+                                "document": {
+                                    "id": "doc-refresh-status",
+                                    "author": { "id": AUTHOR_USER_ID },
+                                    "signatures": [
+                                        {
+                                            "public_id": AUTHOR_PUBLIC_ID,
+                                            "email": "autor@example.invalid",
+                                            "user": { "id": AUTHOR_USER_ID },
+                                            "action": { "name": "SIGN" },
+                                            "link": { "short_link": AUTHOR_LINK },
+                                            "signed": null,
+                                            "rejected": null
+                                        },
+                                        {
+                                            "public_id": CLIENT_PUBLIC_ID,
+                                            "email": CLIENT_EMAIL,
+                                            "user": null,
+                                            "action": { "name": "SIGN" },
+                                            "link": { "short_link": EXISTING_CLIENT_LINK },
+                                            "signed": null,
+                                            "rejected": null
+                                        }
+                                    ]
+                                }
+                            }
+                        }),
+                    )
+                } else if body.contains("CreateLinkToSignatureMutation") {
+                    assert!(
+                        body.contains(CLIENT_PUBLIC_ID) && !body.contains(AUTHOR_PUBLIC_ID),
+                        "must request fresh link for pending client signer only"
+                    );
+                    if should_fail.load(Ordering::SeqCst) {
+                        (
+                            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                            json!({ "errors": [{ "message": "temporary failure" }] }),
+                        )
+                    } else {
+                        (
+                            axum::http::StatusCode::OK,
+                            json!({
+                                "data": { "createLinkToSignature": { "short_link": FRESH_CLIENT_LINK } }
+                            }),
+                        )
+                    }
+                } else {
+                    (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        json!({ "errors": [{ "message": "unexpected" }] }),
+                    )
+                }
+            }
+        })
+        .await;
+
+        let sink = Arc::new(CapturedBookingLogSink::new());
+        let adapter = AutentiqueAdapter::from_config(&PublicBookingConfig {
+            autentique_enabled: true,
+            autentique_api_url: url,
+            autentique_api_key: Some(SYN_KEY.to_string()),
+            ..Default::default()
+        })
+        .expect("adapter")
+        .with_logger(BookingLogger::new(sink.clone(), vec![SYN_KEY.to_string()]));
+
+        // 1. Success: replaces stale short_link with fresh link from createLinkToSignature
+        let refreshed = adapter
+            .check_contract_status_with_hint("doc-refresh-status", Some(CLIENT_EMAIL))
+            .await
+            .expect("refresh should succeed");
+        assert_eq!(refreshed.status, ContractCheckStatus::Pending);
+        assert_eq!(refreshed.signature_url.as_deref(), Some(FRESH_CLIENT_LINK));
+        assert_eq!(refreshed.signature_link_error, None);
+
+        // 2. Fallback failure: preserves existing valid client link and surfaces error
+        should_fail.store(true, Ordering::SeqCst);
+        let preserved = adapter
+            .check_contract_status_with_hint("doc-refresh-status", Some(CLIENT_EMAIL))
+            .await
+            .expect("fallback failure should stay Pending");
+        assert_eq!(preserved.status, ContractCheckStatus::Pending);
+        assert_eq!(
+            preserved.signature_url.as_deref(),
+            Some(EXISTING_CLIENT_LINK)
+        );
+        assert_eq!(
+            preserved.signature_link_error,
+            Some(SignatureLinkFallbackError::HttpStatus(500))
+        );
+
+        let logs = sink.joined();
+        assert!(logs.contains("operation=check_contract_status outcome=ok"));
+        assert!(logs.contains(
+            "operation=check_contract_status outcome=error error_category=http_status_error http_status=500"
+        ));
+        assert!(!logs.contains(AUTHOR_USER_ID));
+        assert!(!logs.contains(AUTHOR_PUBLIC_ID));
+        assert!(!logs.contains(CLIENT_PUBLIC_ID));
+        assert!(!logs.contains(CLIENT_EMAIL));
+        assert!(!logs.contains(EXISTING_CLIENT_LINK));
+        assert!(!logs.contains(FRESH_CLIENT_LINK));
+        assert!(!logs.contains(AUTHOR_LINK));
+        assert!(!logs.contains(SYN_KEY));
+    }
+
+    #[test]
+    fn validate_signature_url_requires_http_or_https_and_non_empty_host() {
+        assert_eq!(
+            validate_signature_url("https://assina.ae/abc"),
+            Some("https://assina.ae/abc".to_string())
+        );
+        assert_eq!(
+            validate_signature_url("http://localhost:8080/sign/1"),
+            Some("http://localhost:8080/sign/1".to_string())
+        );
+        assert_eq!(
+            validate_signature_url("  https://assina.ae/trimmed  "),
+            Some("https://assina.ae/trimmed".to_string())
+        );
+        for bad in [
+            "",
+            "   ",
+            "https://",
+            "http://",
+            "https:///no-host",
+            "http:///no-host",
+            "https://\\no-host",
+            "https://?query=1",
+            "https://#frag",
+            "https://:8080/path",
+            "ftp://assina.ae/file",
+            "javascript:alert(1)",
+            "not-a-url",
+        ] {
+            assert_eq!(validate_signature_url(bad), None, "must reject {bad:?}");
+        }
     }
 
     #[tokio::test]
