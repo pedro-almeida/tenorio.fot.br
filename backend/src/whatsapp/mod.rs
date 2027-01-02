@@ -8,6 +8,7 @@
 */
 
 pub mod models;
+pub mod phase2_guards;
 pub mod postgres;
 pub mod routes;
 pub mod security;
