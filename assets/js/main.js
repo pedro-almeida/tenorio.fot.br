@@ -611,13 +611,16 @@
       idEl.hidden = !flags.publicIdentificationSkeletonEnabled;
       if (flags.publicIdentificationSkeletonEnabled) {
         var params = activeConfig.publicIdentificationParams || {};
-        var legalName = String(params.legalName || '').trim() || '[PENDENTE]';
-        var taxId = String(params.taxId || '').trim() || '[PENDENTE]';
-        var address = String(params.address || '').trim() || '[PENDENTE]';
-        var email = String(params.email || '').trim() || '[PENDENTE]';
+        var fields = [
+          ['razão social', params.legalName],
+          ['documento', params.taxId],
+          ['endereço', params.address],
+          ['e-mail', params.email]
+        ].filter(function (entry) { return String(entry[1] || '').trim() !== ''; })
+         .map(function (entry) { return entry[0] + ' ' + String(entry[1]).trim(); });
         var p = idEl.querySelector('p');
         if (p) {
-          p.textContent = '[PLACEHOLDER INTERNO — FLAG OFF EM PRODUÇÃO] Identificação pública: razão social ' + legalName + ' · documento ' + taxId + ' · endereço ' + address + ' · e-mail ' + email + '.';
+          p.textContent = fields.length ? 'Identificação pública: ' + fields.join(' · ') + '.' : '';
         }
       }
     }

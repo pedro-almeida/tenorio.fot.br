@@ -72,6 +72,8 @@ assert.match(pubIdMatch[0], /\bhidden\b/, '#skeleton-public-id must have hidden 
 assert.doesNotMatch(pubIdMatch[1], /<(?:input|select|textarea|form)\b/i, '#skeleton-public-id must not collect data');
 assert.doesNotMatch(pubIdMatch[1], /\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/, '#skeleton-public-id must not contain a CNPJ');
 assert.doesNotMatch(pubIdMatch[1], /\d{3}\.\d{3}\.\d{3}-\d{2}/, '#skeleton-public-id must not contain a CPF');
+assert.doesNotMatch(indexHtml, /PLACEHOLDER INTERNO/i, 'index.html must not expose PLACEHOLDER INTERNO');
+assert.doesNotMatch(indexHtml, /\bPENDENTE\b/i, 'index.html must not expose PENDENTE');
 
 // 4. Verify mock DOM hydration toggles hidden properly
 function createMockDoc() {
