@@ -89,4 +89,30 @@ assert.strictEqual(filtered[0].id, 'valid');
 assert.strictEqual(filtered[0].displayName, 'Kaylane');
 assert.strictEqual(filtered[0].sourceUrl, 'https://www.instagram.com/p/test/');
 
-console.log('OK: Issue #182 Instagram elogios flag OFF, hidden section, Kaylane/José queue without family labels, and strict curation gate verified.');
+// 5. Admin curation screen and controller
+const adminHtml = fs.readFileSync(path.join(repoRoot, 'curadoria-elogios.html'), 'utf8');
+assert.match(adminHtml, /noindex,\s*nofollow/i, 'Admin curation page must be noindex, nofollow');
+assert.match(adminHtml, /curadoria-elogios\.js/, 'Admin curation page must load curadoria-elogios.js');
+assert.match(adminHtml, /id="curadoria-list"/, 'Admin curation page must contain #curadoria-list');
+assert.ok(!familyPattern.test(adminHtml), 'Admin curation page must not contain family labels');
+
+const curadoria = require(path.join(repoRoot, 'assets/js/curadoria-elogios.js'));
+const blockedApprove = curadoria.applyDecision(kaylane, 'approved', {});
+assert.strictEqual(blockedApprove.ok, false, 'Approving Kaylane without source/photo/consent must fail');
+assert.strictEqual(blockedApprove.item.status, 'pending', 'Failed approval must remain pending');
+assert.ok(blockedApprove.missing.length >= 3, 'Missing fields must be reported');
+
+const rejectedJose = curadoria.applyDecision(jose, 'rejected', {});
+assert.strictEqual(rejectedJose.ok, true);
+assert.strictEqual(rejectedJose.item.status, 'rejected');
+
+const approvedSynthetic = curadoria.applyDecision(kaylane, 'approved', {
+  sourceUrl: 'https://www.instagram.com/p/test/',
+  profilePhotoSrc: 'https://example.invalid/k.jpg',
+  consentRecorded: true,
+  consentDate: '2027-01-02'
+});
+assert.strictEqual(approvedSynthetic.ok, true);
+assert.strictEqual(approvedSynthetic.item.status, 'approved');
+
+console.log('OK: Issue #182 Instagram elogios flag OFF, hidden section, Kaylane/José queue without family labels, admin curation screen, and strict gating verified.');
