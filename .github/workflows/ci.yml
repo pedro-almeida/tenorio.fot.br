@@ -62,6 +62,8 @@ jobs:
         run: node scripts/test-public-leak-guard.mjs
       - name: Run minimal public-edge Nginx persistence and gate guards
         run: node scripts/test-nginx-public-edge.mjs
+      - name: Run isolated Nginx config and Pages packaging guards
+        run: node scripts/test-nginx-isolated.mjs
       - name: Run admin mobile/vault/Calendar/Postpone checklist and parity guards
         run: node scripts/test-admin-mobile-checklist.mjs
 
