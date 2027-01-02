@@ -144,7 +144,7 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, &'static str> {
 
     let bytes = clean.as_bytes();
     let mut out = Vec::with_capacity((bytes.len() / 4) * 3);
-    for chunk in bytes.chunks_exact(4) {
+    for chunk in bytes.as_chunks::<4>().0 {
         let a = val(chunk[0])?;
         let b = val(chunk[1])?;
         if chunk[2] == b'=' {

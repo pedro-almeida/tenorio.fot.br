@@ -377,7 +377,7 @@ impl MailflowStore for InMemoryMailflowStore {
             .cloned()
             .collect();
 
-        items.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        items.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         items.truncate(limit);
         Ok((items, counts))
     }
@@ -397,7 +397,7 @@ impl MailflowStore for InMemoryMailflowStore {
             .filter(|e| e.message_id == Some(message_id))
             .cloned()
             .collect();
-        audit_trail.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        audit_trail.sort_by_key(|a| std::cmp::Reverse(a.created_at));
 
         Ok(Some(MailMessageDetailResponse {
             message,
@@ -624,7 +624,7 @@ impl MailflowStore for InMemoryMailflowStore {
         let st = self.inner.lock().await;
         let take = limit.clamp(1, 200) as usize;
         let mut entries = st.audit.clone();
-        entries.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        entries.sort_by_key(|a| std::cmp::Reverse(a.created_at));
         entries.truncate(take);
         Ok(entries)
     }
