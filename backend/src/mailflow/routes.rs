@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{Extension, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
 use axum::http::header::HeaderName;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::routing::{get, post};
@@ -25,7 +25,7 @@ use crate::mailflow::models::{
     AuditEventState, CreateDraftRequest, CreateReplyDraftRequest, MailAuditListResponse,
     MailDirection, MailListQuery, MailMessageDetailResponse, MailMessageRecord,
     MailMessagesListResponse, MailStatus, MailWebhookResponse, MailflowStatusResponse,
-    SendMailResponse, UpdateMailMessageRequest,
+    SendMailResponse, UpdateMailMessageRequest, MAX_RESEND_WEBHOOK_BYTES,
 };
 use crate::mailflow::security::{
     compute_mail_approval_hash, redact_email_for_log, sanitize_svix_id, verify_mail_approval_hash,
@@ -86,7 +86,10 @@ impl MailflowService {
 }
 
 pub fn public_mailflow_routes() -> Router<AppState> {
-    Router::new().route(MAILFLOW_WEBHOOK_PATH, post(receive_resend_webhook))
+    Router::new().route(
+        MAILFLOW_WEBHOOK_PATH,
+        post(receive_resend_webhook).layer(DefaultBodyLimit::max(MAX_RESEND_WEBHOOK_BYTES)),
+    )
 }
 
 pub fn protected_mailflow_routes() -> Router<AppState> {

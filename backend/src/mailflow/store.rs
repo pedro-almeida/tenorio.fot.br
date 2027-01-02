@@ -132,6 +132,7 @@ impl InMemoryState {
             inbox: 0,
             unread: 0,
             starred: 0,
+            drafts: 0,
             sent: 0,
             archive: 0,
             spam: 0,
@@ -140,6 +141,7 @@ impl InMemoryState {
         for m in self.messages.values() {
             match m.folder {
                 MailFolder::Inbox => counts.inbox += 1,
+                MailFolder::Drafts => counts.drafts += 1,
                 MailFolder::Sent => counts.sent += 1,
                 MailFolder::Archive => counts.archive += 1,
                 MailFolder::Spam => counts.spam += 1,
@@ -466,7 +468,7 @@ impl MailflowStore for InMemoryMailflowStore {
         let record = MailMessageRecord {
             message_id,
             direction: MailDirection::Outbound,
-            folder: MailFolder::Sent,
+            folder: MailFolder::Drafts,
             status: MailStatus::Draft,
             is_read: true,
             is_starred: false,
@@ -604,7 +606,11 @@ impl MailflowStore for InMemoryMailflowStore {
         let Some(msg) = st.messages.get_mut(&message_id) else {
             return Ok(None);
         };
-        msg.status = MailStatus::Failed;
+        if msg.direction != MailDirection::Outbound || msg.provider_send_id.is_some() {
+            return Ok(None);
+        }
+        msg.status = MailStatus::Approved;
+        msg.folder = MailFolder::Drafts;
         msg.updated_at = Utc::now();
         let updated = msg.clone();
 

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS mailflow_messages (
     message_id UUID PRIMARY KEY,
     direction TEXT NOT NULL CHECK (direction IN ('inbound', 'outbound')),
     folder TEXT NOT NULL DEFAULT 'inbox'
-        CHECK (folder IN ('inbox', 'sent', 'archive', 'spam', 'trash')),
+        CHECK (folder IN ('inbox', 'drafts', 'sent', 'archive', 'spam', 'trash')),
     status TEXT NOT NULL DEFAULT 'received'
         CHECK (status IN ('received', 'processed', 'draft', 'approved', 'sent', 'failed')),
     is_read BOOLEAN NOT NULL DEFAULT FALSE,

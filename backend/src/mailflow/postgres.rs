@@ -496,7 +496,7 @@ impl MailflowStore for PgMailflowStore {
                 from_address, to_addresses, cc_addresses, bcc_addresses,
                 subject, body_text, in_reply_to, thread_key
             )
-            VALUES ($1, 'outbound', 'sent', 'draft', TRUE, FALSE,
+            VALUES ($1, 'outbound', 'drafts', 'draft', TRUE, FALSE,
                     $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *, 0::BIGINT AS attachment_count
             "#,
@@ -681,9 +681,12 @@ impl MailflowStore for PgMailflowStore {
         let row = sqlx::query(
             r#"
             UPDATE mailflow_messages
-            SET status = 'failed',
+            SET status = 'approved',
+                folder = 'drafts',
                 updated_at = NOW()
             WHERE message_id = $1
+              AND direction = 'outbound'
+              AND provider_send_id IS NULL
             RETURNING *,
                       (SELECT COUNT(*) FROM mailflow_attachments a WHERE a.message_id = mailflow_messages.message_id) AS attachment_count
             "#,
@@ -736,6 +739,7 @@ impl MailflowStore for PgMailflowStore {
                 COUNT(*) FILTER (WHERE folder = 'inbox') AS inbox,
                 COUNT(*) FILTER (WHERE is_read = FALSE AND folder <> 'trash') AS unread,
                 COUNT(*) FILTER (WHERE is_starred = TRUE AND folder <> 'trash') AS starred,
+                COUNT(*) FILTER (WHERE folder = 'drafts') AS drafts,
                 COUNT(*) FILTER (WHERE folder = 'sent') AS sent,
                 COUNT(*) FILTER (WHERE folder = 'archive') AS archive,
                 COUNT(*) FILTER (WHERE folder = 'spam') AS spam,
@@ -750,6 +754,7 @@ impl MailflowStore for PgMailflowStore {
             inbox: row.try_get::<i64, _>("inbox").unwrap_or(0).max(0) as usize,
             unread: row.try_get::<i64, _>("unread").unwrap_or(0).max(0) as usize,
             starred: row.try_get::<i64, _>("starred").unwrap_or(0).max(0) as usize,
+            drafts: row.try_get::<i64, _>("drafts").unwrap_or(0).max(0) as usize,
             sent: row.try_get::<i64, _>("sent").unwrap_or(0).max(0) as usize,
             archive: row.try_get::<i64, _>("archive").unwrap_or(0).max(0) as usize,
             spam: row.try_get::<i64, _>("spam").unwrap_or(0).max(0) as usize,

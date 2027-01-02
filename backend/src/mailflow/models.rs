@@ -15,11 +15,13 @@ use crate::error::ApiError;
 use crate::mailflow::security::MAX_ATTACHMENT_BYTES;
 
 pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
+pub const MAX_RESEND_WEBHOOK_BYTES: usize = 1024 * 1024; // 1 MiB
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MailFolder {
     Inbox,
+    Drafts,
     Sent,
     Archive,
     Spam,
@@ -30,6 +32,7 @@ impl MailFolder {
     pub fn as_str(&self) -> &'static str {
         match self {
             MailFolder::Inbox => "inbox",
+            MailFolder::Drafts => "drafts",
             MailFolder::Sent => "sent",
             MailFolder::Archive => "archive",
             MailFolder::Spam => "spam",
@@ -39,6 +42,7 @@ impl MailFolder {
 
     pub fn from_db(value: &str) -> Self {
         match value {
+            "drafts" => MailFolder::Drafts,
             "sent" => MailFolder::Sent,
             "archive" => MailFolder::Archive,
             "spam" => MailFolder::Spam,
@@ -225,6 +229,7 @@ pub struct MailflowCounts {
     pub inbox: usize,
     pub unread: usize,
     pub starred: usize,
+    pub drafts: usize,
     pub sent: usize,
     pub archive: usize,
     pub spam: usize,
@@ -473,6 +478,11 @@ fn json_string_array(value: Option<&serde_json::Value>) -> Vec<String> {
 pub fn parse_resend_webhook(
     raw_body: &[u8],
 ) -> Result<(String, Option<ParsedInboundEmail>), ApiError> {
+    if raw_body.len() > MAX_RESEND_WEBHOOK_BYTES {
+        return Err(ApiError::BadRequest(format!(
+            "Resend webhook payload exceeds maximum allowed size ({MAX_RESEND_WEBHOOK_BYTES} bytes)"
+        )));
+    }
     let payload: ResendWebhookPayload = serde_json::from_slice(raw_body)
         .map_err(|_| ApiError::BadRequest("invalid Resend webhook JSON payload".to_string()))?;
 

@@ -27,6 +27,7 @@ use tenorio_zorya_backend::catalog::store::InMemoryCatalogStore;
 use tenorio_zorya_backend::finance::store::InMemoryFinanceStore;
 use tenorio_zorya_backend::inbound::store::InMemoryInboundStore;
 use tenorio_zorya_backend::jobs::store::InMemoryJobStore;
+use tenorio_zorya_backend::mailflow::models::{parse_resend_webhook, MAX_RESEND_WEBHOOK_BYTES};
 use tenorio_zorya_backend::mailflow::routes::{MailflowService, MAILFLOW_WEBHOOK_PATH};
 use tenorio_zorya_backend::mailflow::security::{compute_svix_signature, MailflowConfig};
 use tenorio_zorya_backend::mailflow::sender::MockMailSender;
@@ -385,6 +386,9 @@ async fn admin_endpoints_require_auth_and_support_folders_search_flags_and_appro
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(draft["folder"], "drafts");
+    assert_eq!(draft["status"], "draft");
+    assert!(sender.sent_messages().is_empty());
     let draft_id = draft["message_id"].as_str().unwrap().to_string();
 
     // Send with flag OFF must fail even before approval
@@ -451,6 +455,21 @@ async fn admin_endpoints_require_auth_and_support_folders_search_flags_and_appro
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(unapproved_draft["folder"], "drafts");
+    assert_eq!(unapproved_draft["status"], "draft");
+    assert!(sender.sent_messages().is_empty());
+    let (st, drafts_list) = send_req(
+        &app_flag_on,
+        "GET",
+        "/api/v1/mailflow/messages?folder=drafts",
+        admin_headers(),
+        vec![],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(drafts_list["counts"]["drafts"], 2);
+    assert_eq!(drafts_list["counts"]["sent"], 0);
+
     let unapproved_id = unapproved_draft["message_id"].as_str().unwrap().to_string();
     let (st, _) = send_req(
         &app_flag_on,
@@ -476,7 +495,7 @@ async fn admin_endpoints_require_auth_and_support_folders_search_flags_and_appro
     assert_eq!(sent_resp["status"], "sent");
     assert_eq!(sender.sent_messages().len(), 1);
 
-    // Mock sender failure records failed status & audit state
+    // Mock sender failure records failed audit state, reverts message to approved/drafts, and allows clean retry
     let (st, fail_draft) = send_req(
         &app_flag_on,
         "POST",
@@ -491,6 +510,8 @@ async fn admin_endpoints_require_auth_and_support_folders_search_flags_and_appro
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(fail_draft["folder"], "drafts");
+    assert_eq!(fail_draft["status"], "draft");
     let fail_id = fail_draft["message_id"].as_str().unwrap().to_string();
     let (st, _) = send_req(
         &app_flag_on,
@@ -512,10 +533,99 @@ async fn admin_endpoints_require_auth_and_support_folders_search_flags_and_appro
     .await;
     assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE);
 
+    // Reverted cleanly to approved + drafts with no provider_send_id and no duplicate send
+    let (st, detail_after_fail) = send_req(
+        &app_flag_on,
+        "GET",
+        &format!("/api/v1/mailflow/messages/{fail_id}"),
+        admin_headers(),
+        vec![],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(detail_after_fail["message"]["status"], "approved");
+    assert_eq!(detail_after_fail["message"]["folder"], "drafts");
+    assert!(detail_after_fail["message"]["provider_send_id"].is_null());
+    assert_eq!(sender.sent_messages().len(), 1);
+
+    // Clean retry without re-approval succeeds once and moves message to sent
+    let (st, retry_resp) = send_req(
+        &app_flag_on,
+        "POST",
+        &format!("/api/v1/mailflow/messages/{fail_id}/send"),
+        admin_headers(),
+        vec![],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(retry_resp["status"], "sent");
+    assert_eq!(sender.sent_messages().len(), 2);
+
+    let (st, detail_after_retry) = send_req(
+        &app_flag_on,
+        "GET",
+        &format!("/api/v1/mailflow/messages/{fail_id}"),
+        admin_headers(),
+        vec![],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(detail_after_retry["message"]["status"], "sent");
+    assert_eq!(detail_after_retry["message"]["folder"], "sent");
+    assert!(detail_after_retry["message"]["provider_send_id"].is_string());
+
     let audit = store.list_audit(100).await.unwrap();
     let states: Vec<&str> = audit.iter().map(|e| e.event_state.as_str()).collect();
     assert!(states.contains(&"approved"));
     assert!(states.contains(&"sent"));
     assert!(states.contains(&"failed"));
     assert!(states.contains(&"rejected"));
+}
+
+#[tokio::test]
+async fn webhook_enforces_payload_size_limit_before_deserialization() {
+    // Boundary: valid JSON payload padded to exactly MAX_RESEND_WEBHOOK_BYTES is accepted.
+    let base = sample_inbound_payload("em_limit_ok", "Limite exato", "Corpo ok");
+    assert!(base.len() < MAX_RESEND_WEBHOOK_BYTES);
+    let mut at_limit = base.clone();
+    at_limit.resize(MAX_RESEND_WEBHOOK_BYTES, b' ');
+    let (event_type, parsed) =
+        parse_resend_webhook(&at_limit).expect("payload at exact limit should be accepted");
+    assert_eq!(event_type, "email.received");
+    assert!(parsed.is_some());
+
+    // Boundary: valid JSON padded to MAX_RESEND_WEBHOOK_BYTES + 1 is rejected BEFORE parse.
+    let mut over_limit_valid = at_limit;
+    over_limit_valid.push(b' ');
+    let err = parse_resend_webhook(&over_limit_valid)
+        .expect_err("payload over limit must be rejected")
+        .to_string();
+    assert!(
+        err.contains("exceeds maximum allowed size"),
+        "expected size-limit error, got: {err}"
+    );
+
+    // Invalid/malformed oversized payload must fail on size check, not JSON parse error.
+    let over_limit_invalid = vec![b'{'; MAX_RESEND_WEBHOOK_BYTES + 1];
+    let err = parse_resend_webhook(&over_limit_invalid)
+        .expect_err("oversized invalid payload must be rejected before parse")
+        .to_string();
+    assert!(
+        err.contains("exceeds maximum allowed size"),
+        "expected size-limit error before parse, got: {err}"
+    );
+
+    // HTTP route layer rejects oversized body with 413 Payload Too Large.
+    let store = Arc::new(InMemoryMailflowStore::new());
+    let sender = Arc::new(MockMailSender::new());
+    let app = build_mailflow_app(cfg_with_secret(false), store, sender).await;
+    let (status, _) = send_req(
+        &app,
+        "POST",
+        MAILFLOW_WEBHOOK_PATH,
+        vec![],
+        over_limit_invalid,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 }
