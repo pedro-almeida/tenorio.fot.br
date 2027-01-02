@@ -49,6 +49,8 @@ server {
     location ^~ /infra/             { return 404; }
     location ^~ /api/v1/admin/      { return 404; }
     location ^~ /api/v1/admin/vault/ { return 404; }
+    location = /api/v1/mailflow      { return 404; }
+    location ^~ /api/v1/mailflow/    { return 404; }
     location ^~ /docs/               { return 404; }
     location ^~ /backend/            { return 404; }
     location ^~ /scripts/            { return 404; }
@@ -87,6 +89,8 @@ server {
     location ^~ /infra/              { return 404; }
     location ^~ /api/v1/admin/       { return 404; }
     location ^~ /api/v1/admin/vault/ { return 404; }
+    location = /api/v1/mailflow       { return 404; }
+    location ^~ /api/v1/mailflow/     { return 404; }
 
     # DISABLED / BLOCKED BY ISSUE #132 (do NOT uncomment before live config validation
     # and explicit owner approval; keep AUTENTIQUE_WEBHOOK_TEST_ENABLED=false):
