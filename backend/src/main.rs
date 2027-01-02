@@ -84,6 +84,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let finance = PgFinanceStore::new(pool.clone());
     let inbound = PgInboundStore::new(pool.clone());
     let jobs = PgJobStore::new(pool.clone());
+    let mailflow_store =
+        Arc::new(tenorio_zorya_backend::mailflow::postgres::PgMailflowStore::new(pool.clone()));
+    let mailflow = Arc::new(
+        tenorio_zorya_backend::mailflow::routes::MailflowService::from_env(mailflow_store),
+    );
     let study = PgStudyStore::new(pool.clone());
     let whatsapp_store =
         Arc::new(tenorio_zorya_backend::whatsapp::postgres::PgWhatsAppStore::new(pool.clone()));
@@ -134,6 +139,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             finance: Arc::new(finance),
             inbound: Arc::new(inbound),
             jobs: Arc::new(jobs),
+            mailflow,
             study: Arc::new(study),
             whatsapp,
             auth: Arc::new(auth),

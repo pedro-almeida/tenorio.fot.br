@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/assets/css/style.css?v=20261229-1">
   <link rel="stylesheet" href="/assets/css/studio-tokens.css?v=20261229-1">
   <link rel="stylesheet" href="/admin/dashboard.css?v=20261229-1">
+  <link rel="stylesheet" href="/admin/mailflow.css?v=20270102-1">
 </head>
 <body class="studio-surface v4-panel-body">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -42,6 +43,9 @@
       <nav class="v4-nav" aria-label="Seções do painel">
         <a class="v4-nav-link" href="#secao-whatsapp-shadow">
           <span class="v4-nav-label">WhatsApp</span>
+        </a>
+        <a class="v4-nav-link" href="#secao-mailflow">
+          <span class="v4-nav-label">E-mail</span>
         </a>
         <a class="v4-nav-link" href="#secao-catalogo">
           <span class="v4-nav-label">Catálogo</span>
@@ -218,6 +222,111 @@
                   </div>
                   <p class="panel-meta" id="whatsapp-draft-status" role="status" aria-live="polite" hidden></p>
                 </form>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2b. Caixa de E-mail Mailflow / Resend (pedro@tenorio.fot.br) -->
+          <section class="v4-section" id="secao-mailflow" aria-labelledby="mailflow-titulo">
+            <div class="v4-container">
+              <div class="panel-toolbar">
+                <div>
+                  <p class="kicker">Resend · Mailflow auditado</p>
+                  <h2 id="mailflow-titulo">Caixa de e-mail (pedro@tenorio.fot.br)</h2>
+                  <p class="panel-meta">
+                    Webhook Svix assinado e idempotente. Envio bloqueado por padrão até aprovação humana e ativação explícita da flag.
+                  </p>
+                </div>
+                <div class="panel-controls">
+                  <button class="btn" id="btn-refresh-mailflow" type="button">Carregar e-mails</button>
+                </div>
+              </div>
+
+              <div class="mf-status-bar" aria-live="polite">
+                <span class="mf-badge mf-badge-off" id="mailflow-flag-badge">Envio: DESLIGADO (fail-closed)</span>
+                <span class="mf-badge mf-badge-mock" id="mailflow-mode-badge">Modo: MOCK (sem envio real)</span>
+                <span class="mf-badge" id="mailflow-webhook-badge">Webhook Svix: pendente (1Password)</span>
+              </div>
+
+              <div class="mf-folder-bar" role="toolbar" aria-label="Pastas de e-mail">
+                <button class="mf-folder-btn" type="button" data-mailflow-view="inbox" aria-pressed="true">Entrada <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="unread" aria-pressed="false">Não lidos <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="starred" aria-pressed="false">Favoritos <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="sent" aria-pressed="false">Enviados <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="archive" aria-pressed="false">Arquivo <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="spam" aria-pressed="false">Spam <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="trash" aria-pressed="false">Lixeira <span class="mf-count">0</span></button>
+                <button class="mf-folder-btn" type="button" data-mailflow-view="audit" aria-pressed="false">Auditoria</button>
+              </div>
+
+              <form class="mf-search-row" id="mailflow-search-form" novalidate>
+                <div class="form-field">
+                  <label for="mailflow-search-input">Buscar e-mail</label>
+                  <input id="mailflow-search-input" type="search" placeholder="Assunto, remetente ou texto…" autocomplete="off">
+                </div>
+                <button class="btn" type="submit">Buscar</button>
+              </form>
+
+              <div class="state-box state-error" id="mailflow-error" role="alert" aria-live="assertive" hidden>
+                <p id="mailflow-error-text"></p>
+              </div>
+
+              <div class="state-box state-empty" id="mailflow-empty" aria-live="polite">
+                <p>Caixa ainda não carregada. Clique em "Carregar e-mails" para consultar.</p>
+              </div>
+
+              <div class="mf-layout">
+                <ul class="mf-list" id="mailflow-list" aria-label="Lista de mensagens" hidden></ul>
+
+                <article class="mf-detail-card" id="mailflow-detail-panel" aria-labelledby="mailflow-detail-subject" hidden>
+                  <div class="mf-detail-header">
+                    <h3 class="mf-detail-subject" id="mailflow-detail-subject">Selecione uma mensagem</h3>
+                    <p class="mf-detail-meta" id="mailflow-detail-from"></p>
+                    <p class="mf-detail-meta" id="mailflow-detail-to"></p>
+                    <p class="mf-detail-meta" id="mailflow-detail-status"></p>
+                  </div>
+                  <div class="mf-detail-actions" id="mailflow-detail-actions"></div>
+                  <pre class="mf-body-preview" id="mailflow-detail-body"></pre>
+
+                  <div>
+                    <h4>Anexos</h4>
+                    <ul class="mf-attachments" id="mailflow-detail-attachments"></ul>
+                  </div>
+
+                  <div>
+                    <h4>Trilha de auditoria</h4>
+                    <ul class="mf-audit-list" id="mailflow-detail-audit"></ul>
+                  </div>
+
+                  <form class="mf-composer" id="mailflow-reply-form" novalidate>
+                    <h4>Preparar resposta</h4>
+                    <div class="form-field">
+                      <label for="mailflow-reply-body">Texto da resposta</label>
+                      <textarea id="mailflow-reply-body" rows="4" placeholder="Escreva a resposta para revisão humana…"></textarea>
+                    </div>
+                    <div class="form-field">
+                      <label for="mailflow-reply-attachment">Anexo opcional — apenas metadados nesta fase (máx. 10 MB)</label>
+                      <input id="mailflow-reply-attachment" type="file">
+                    </div>
+                    <div class="panel-form-actions">
+                      <button class="btn" id="btn-mailflow-draft" type="submit">Criar rascunho</button>
+                    </div>
+                    <label class="mf-approval-box" for="mailflow-approve-check">
+                      <input type="checkbox" id="mailflow-approve-check">
+                      <span>Confirmo que revisei destinatário, assunto, texto e anexos e aprovo explicitamente o envio desta mensagem.</span>
+                    </label>
+                    <div class="panel-form-actions">
+                      <button class="btn" id="btn-mailflow-approve" type="button" disabled>Aprovar envio</button>
+                      <button class="btn btn-primary" id="btn-mailflow-send" type="button" disabled>Enviar (bloqueado — flag desligada)</button>
+                    </div>
+                    <p class="panel-meta" id="mailflow-composer-status" role="status" aria-live="polite" hidden></p>
+                  </form>
+                </article>
+              </div>
+
+              <div class="mf-detail-card" id="mailflow-audit-panel" hidden>
+                <h3>Auditoria do Mailflow (sem corpo sensível nem segredos)</h3>
+                <ul class="mf-audit-list" id="mailflow-audit-list"></ul>
               </div>
             </div>
           </section>
@@ -666,5 +775,6 @@
   </div>
 
   <script src="/admin/dashboard.js?v=20261229-1"></script>
+  <script src="/admin/mailflow.js?v=20270102-1"></script>
 </body>
 </html>

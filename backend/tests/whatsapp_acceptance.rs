@@ -108,6 +108,9 @@ async fn build_test_app(
         inbound: Arc::new(InMemoryInboundStore::new()),
         jobs: Arc::new(InMemoryJobStore::new()),
         study: Arc::new(InMemoryStudyStore::new()),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         whatsapp: gateway,
         auth: test_auth_store().await,
         auth_config: AuthConfig::default(),

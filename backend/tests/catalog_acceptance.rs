@@ -96,6 +96,9 @@ async fn build_test_app(catalog: Arc<dyn CatalogStore>, auth: Arc<dyn AuthStore>
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         auth,
         auth_config: AuthConfig::default(),
         login_limiter: LoginRateLimiter::new(),

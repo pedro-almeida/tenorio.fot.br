@@ -1,0 +1,285 @@
+/*
+[PT-BR]: Estilos responsivos da caixa Mailflow/Resend (pedro@tenorio.fot.br) no painel admin, usando exclusivamente tokens do estúdio e grade 8px.
+[EN-GB]: Responsive styles for the Mailflow/Resend inbox (pedro@tenorio.fot.br) inside the admin panel, reusing studio tokens and strict 8px grid.
+[AI-CTX]:
+@llm-context: Stylesheet at infra/tailnet/admin/mailflow.css loaded strictly inside /admin/ (never public root).
+@llm-invariant: Zero external fonts/CDNs, zero horizontal overflow on 320px/375px/414px/768px, respects prefers-reduced-motion.
+@llm-design: Uses --studio-* tokens, minmax(0, 1fr) grids, WCAG 2.1 AA contrast, visible focus outlines.
+*/
+
+.mf-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.mf-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--studio-ink, #161514);
+  background-color: var(--studio-surface, #ffffff);
+  color: var(--studio-ink, #161514);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mf-badge-off {
+  border-color: var(--studio-danger, #991b1b);
+  color: var(--studio-danger, #991b1b);
+  background-color: #fef2f2;
+}
+
+.mf-badge-mock {
+  background-color: var(--studio-surface-subtle, #ebe8e2);
+}
+
+.mf-folder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.mf-folder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 2px solid var(--studio-border, #c8c3ba);
+  background-color: var(--studio-surface, #ffffff);
+  color: var(--studio-ink, #161514);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mf-folder-btn[aria-pressed="true"] {
+  border-color: var(--studio-ink, #161514);
+  background-color: var(--studio-ink, #161514);
+  color: var(--studio-surface, #ffffff);
+}
+
+.mf-folder-btn:focus-visible {
+  outline: 3px solid var(--studio-ink, #161514);
+  outline-offset: 2px;
+}
+
+.mf-count {
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.mf-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.mf-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 960px) {
+  .mf-layout {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+  }
+}
+
+.mf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mf-list-item {
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  border: 1px solid var(--studio-border, #c8c3ba);
+  background-color: var(--studio-surface, #ffffff);
+  color: var(--studio-ink, #161514);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+.mf-list-item:hover {
+  background-color: var(--studio-surface-subtle, #ebe8e2);
+}
+
+.mf-list-item:focus-visible {
+  outline: 3px solid var(--studio-ink, #161514);
+  outline-offset: 2px;
+}
+
+.mf-list-item[data-unread="true"] {
+  border-left: 4px solid var(--studio-ink, #161514);
+}
+
+.mf-list-item[aria-current="true"] {
+  border-color: var(--studio-ink, #161514);
+  background-color: var(--studio-surface-subtle, #ebe8e2);
+}
+
+.mf-item-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.mf-item-subject {
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.mf-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--studio-muted, #4a4742);
+}
+
+.mf-detail-card {
+  border: 2px solid var(--studio-ink, #161514);
+  background-color: var(--studio-surface, #ffffff);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.mf-detail-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-bottom: 1px solid var(--studio-border, #c8c3ba);
+  padding-bottom: 12px;
+}
+
+.mf-detail-subject {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.mf-detail-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--studio-muted, #4a4742);
+  overflow-wrap: anywhere;
+}
+
+.mf-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mf-body-preview {
+  margin: 0;
+  padding: 12px;
+  background-color: var(--studio-surface-subtle, #f5f5f5);
+  border: 1px solid var(--studio-border, #c8c3ba);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.mf-attachments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mf-attachment-item {
+  padding: 8px 10px;
+  border: 1px solid var(--studio-border, #c8c3ba);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.mf-audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mf-audit-item {
+  padding: 8px 12px;
+  border-left: 3px solid var(--studio-ink, #161514);
+  background-color: var(--studio-surface-subtle, #f5f5f5);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.mf-audit-item[data-state="rejected"],
+.mf-audit-item[data-state="failed"] {
+  border-left-color: var(--studio-danger, #991b1b);
+  background-color: #fef2f2;
+}
+
+.mf-composer {
+  border-top: 2px solid var(--studio-border, #c8c3ba);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mf-approval-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--studio-ink, #161514);
+  background-color: var(--studio-surface-subtle, #f5f5f5);
+  font-size: 0.85rem;
+}
+
+.mf-approval-box input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+@media (max-width: 480px) {
+  .mf-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-list-item,
+  .mf-folder-btn {
+    transition: none;
+  }
+}

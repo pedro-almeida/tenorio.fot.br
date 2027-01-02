@@ -276,6 +276,12 @@ pub async fn require_auth_and_rbac(
                 "owner role required for postpone draft proxy".to_string(),
             ));
         }
+    } else if path.starts_with("/api/v1/mailflow") {
+        if user.role != Role::Owner {
+            return Err(ApiError::Forbidden(
+                "owner role required for mailflow inbox".to_string(),
+            ));
+        }
     } else if path.starts_with("/api/v1/finance") {
         authorize_finance_role(user.role, &method)?;
     } else if path.starts_with("/api/v1/jobs") {
