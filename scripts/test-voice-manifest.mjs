@@ -121,8 +121,14 @@ test('ready entries require an existing MP3 with a matching byte hash', () => {
 test('pending entries do not need an audio file and require null audio/voice metadata', () => {
   validateManifest(manifest, sourceTexts);
   const invalid = clone(manifest);
-  const pendingEntry = invalid.entries.find((entry) => entry.status === 'pending');
-  assert.ok(pendingEntry, 'expected at least one pending entry in manifest');
+  const pendingEntry = Object.assign(invalid.entries[0], {
+    status: 'pending',
+    audioPath: null,
+    audioSha256: null,
+    voice: null,
+    provider: null
+  });
+  validateManifest(invalid, sourceTexts);
   pendingEntry.audioPath = 'assets/audio/voice/pt-BR/inicio.mp3';
   assert.throws(() => validateManifest(invalid, sourceTexts), /pending audioPath must be null/);
 });
