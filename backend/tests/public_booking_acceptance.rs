@@ -144,6 +144,9 @@ fn build_harness(config: PublicBookingConfig, store: Arc<dyn PublicBookingStore>
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         auth: Arc::new(InMemoryAuthStore::new()),
         auth_config: AuthConfig::default(),
         login_limiter: LoginRateLimiter::new(),
@@ -1344,6 +1347,9 @@ async fn run_google_calendar_suite(store: Arc<dyn PublicBookingStore>) {
         study: Arc::new(InMemoryStudyStore::new()),
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
         ),
         auth: Arc::new(InMemoryAuthStore::new()),
         auth_config: AuthConfig::default(),

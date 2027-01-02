@@ -48,6 +48,7 @@ use crate::inbound::routes::inbound_routes;
 use crate::inbound::store::InboundStore;
 use crate::jobs::routes::{job_routes, svitanok_isolated_routes};
 use crate::jobs::store::JobStore;
+use crate::mailflow::routes::{protected_mailflow_routes, public_mailflow_routes, MailflowService};
 use crate::models::{
     CreatePrintReleaseRequest, CreateSyntheticMediaRequest, DecidePublicationApprovalRequest,
     DownloadFormat, DownloadRecord, EditQueueStatus, GalleryMetadata, PrintReleaseRecord,
@@ -74,6 +75,7 @@ pub struct AppState {
     pub finance: Arc<dyn FinanceStore>,
     pub inbound: Arc<dyn InboundStore>,
     pub jobs: Arc<dyn JobStore>,
+    pub mailflow: Arc<MailflowService>,
     pub study: Arc<dyn StudyStore>,
     pub whatsapp: Arc<WhatsAppGateway>,
     pub auth: Arc<dyn AuthStore>,
@@ -104,6 +106,7 @@ fn build_router_inner(state: AppState, vault_store: Option<Arc<dyn VaultStore>>)
         .merge(public_catalog_routes())
         .merge(public_booking_routes())
         .merge(public_whatsapp_routes())
+        .merge(public_mailflow_routes())
         .layer(axum::extract::Extension(vault_store.clone()));
 
     let client_gallery_routes = Router::new()
@@ -179,6 +182,7 @@ fn build_router_inner(state: AppState, vault_store: Option<Arc<dyn VaultStore>>)
         .merge(study_routes())
         .merge(vault_router)
         .merge(protected_whatsapp_routes())
+        .merge(protected_mailflow_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_auth_and_rbac,

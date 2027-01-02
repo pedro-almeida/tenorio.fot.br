@@ -721,6 +721,9 @@ async fn in_memory_svitanok_jobs_flow() {
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -775,6 +778,9 @@ async fn svitanok_scoped_auth_session_isolation_and_rbac() {
         study: Arc::new(InMemoryStudyStore::new()),
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
         ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
@@ -1004,6 +1010,9 @@ async fn svitanok_ai_suggestions_gate() {
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -1039,6 +1048,9 @@ async fn svitanok_ai_suggestions_gate() {
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,
         auth_config: tenorio_zorya_backend::auth::models::AuthConfig::default(),
@@ -1070,6 +1082,9 @@ async fn svitanok_ai_suggestions_gate() {
         study: Arc::new(InMemoryStudyStore::new()),
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
         ),
         ai: Arc::new(MockJobsAiProvider),
         auth: test_auth_store().await,
@@ -1128,6 +1143,9 @@ async fn postgres_svitanok_jobs_flow() {
         study: Arc::new(InMemoryStudyStore::new()),
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
         ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,

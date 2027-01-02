@@ -60,6 +60,9 @@ fn build_test_app() -> axum::Router {
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         auth,
         auth_config,
         login_limiter: LoginRateLimiter::new(),

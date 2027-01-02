@@ -86,6 +86,9 @@ fn build_finance_app(
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
         ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
+        ),
         ai,
         auth,
         auth_config: AuthConfig::default(),
@@ -1479,6 +1482,9 @@ async fn postgres_hedla_finance_flow() {
         study: Arc::new(InMemoryStudyStore::new()),
         whatsapp: Arc::new(
             tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway::default_mock(),
+        ),
+        mailflow: Arc::new(
+            tenorio_zorya_backend::mailflow::routes::MailflowService::default_mock(),
         ),
         ai: Arc::new(LocalDeterministicProvider),
         auth: test_auth_store().await,

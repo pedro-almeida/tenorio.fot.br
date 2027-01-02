@@ -25,6 +25,7 @@ pub const WEBHOOK_EXCEPTION_PATHS: &[&str] = &[
     "/api/booking/webhooks/autentique",
     "/api/booking/webhooks/infinitepay",
     "/api/v1/whatsapp/webhook",
+    "/api/v1/mailflow/webhook",
 ];
 
 pub fn is_webhook_exception(method: &Method, path: &str) -> bool {

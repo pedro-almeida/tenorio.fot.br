@@ -17,6 +17,7 @@ pub mod error;
 pub mod finance;
 pub mod inbound;
 pub mod jobs;
+pub mod mailflow;
 pub mod models;
 pub mod public_booking;
 pub mod routes;
