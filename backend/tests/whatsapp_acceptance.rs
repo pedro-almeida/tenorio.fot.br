@@ -78,6 +78,7 @@ async fn test_auth_store() -> Arc<InMemoryAuthStore> {
 fn synthetic_config(allow_unsigned_mock: bool) -> WhatsAppConfig {
     WhatsAppConfig {
         enabled: true,
+        phase2_enabled: false,
         mock_mode: true,
         live_send_enabled: false,
         allow_unsigned_webhook_mock: allow_unsigned_mock,
@@ -1292,6 +1293,14 @@ async fn phase1_send_gates_remain_locked_by_default() {
     assert!(
         !cfg.live_send_enabled,
         "WHATSAPP_LIVE_SEND_ENABLED must default to false"
+    );
+    assert!(
+        !cfg.phase2_enabled,
+        "WHATSAPP_PHASE2_ENABLED must default to false"
+    );
+    assert!(
+        !cfg.phase2_gate_open(),
+        "phase2_gate_open must remain false by default"
     );
 
     let client = CloudApiWhatsAppClient::from_config(cfg);

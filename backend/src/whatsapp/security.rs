@@ -15,6 +15,7 @@ use subtle::ConstantTimeEq;
 #[derive(Clone)]
 pub struct WhatsAppConfig {
     pub enabled: bool,
+    pub phase2_enabled: bool,
     pub mock_mode: bool,
     pub live_send_enabled: bool,
     pub allow_unsigned_webhook_mock: bool,
@@ -32,6 +33,7 @@ impl fmt::Debug for WhatsAppConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("WhatsAppConfig")
             .field("enabled", &self.enabled)
+            .field("phase2_enabled", &self.phase2_enabled)
             .field("mock_mode", &self.mock_mode)
             .field("live_send_enabled", &self.live_send_enabled)
             .field(
@@ -63,6 +65,7 @@ impl Default for WhatsAppConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            phase2_enabled: false,
             mock_mode: true,
             live_send_enabled: false,
             allow_unsigned_webhook_mock: false,
@@ -85,6 +88,11 @@ fn env_bool(name: &str, default: bool) -> bool {
     }
 }
 
+/// Fail-closed parser for high-risk flags: only exact `"true"` enables the gate.
+pub fn parse_strict_true_flag(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
 fn env_non_empty(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
@@ -94,8 +102,10 @@ fn env_non_empty(name: &str) -> Option<String> {
 
 impl WhatsAppConfig {
     pub fn from_env() -> Self {
+        let phase2_raw = std::env::var("WHATSAPP_PHASE2_ENABLED").ok();
         Self {
             enabled: env_bool("WHATSAPP_ENABLED", false),
+            phase2_enabled: parse_strict_true_flag(phase2_raw.as_deref()),
             mock_mode: env_bool("WHATSAPP_MOCK_MODE", true),
             live_send_enabled: env_bool("WHATSAPP_LIVE_SEND_ENABLED", false),
             allow_unsigned_webhook_mock: env_bool("WHATSAPP_ALLOW_UNSIGNED_WEBHOOK_MOCK", false),
@@ -120,6 +130,11 @@ impl WhatsAppConfig {
 
     pub fn unsigned_bypass_allowed(&self) -> bool {
         self.mock_mode && self.allow_unsigned_webhook_mock
+    }
+
+    /// Composite fail-closed gate for WhatsApp Phase 2: all four prerequisites must align.
+    pub fn phase2_gate_open(&self) -> bool {
+        self.enabled && self.phase2_enabled && !self.mock_mode && self.live_send_enabled
     }
 }
 
