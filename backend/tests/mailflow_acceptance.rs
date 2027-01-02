@@ -628,4 +628,15 @@ async fn webhook_enforces_payload_size_limit_before_deserialization() {
     )
     .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    // Non-object JSON and invalid event_type charset are rejected.
+    let err = parse_resend_webhook(br#"["not-an-object"]"#)
+        .expect_err("non-object webhook payload must be rejected")
+        .to_string();
+    assert!(err.contains("JSON object"));
+
+    let err = parse_resend_webhook(br#"{"type":"email.received;drop","data":{}}"#)
+        .expect_err("invalid event_type charset must be rejected")
+        .to_string();
+    assert!(err.contains("invalid webhook event type"));
 }

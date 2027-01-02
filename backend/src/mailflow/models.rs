@@ -475,6 +475,10 @@ fn json_string_array(value: Option<&serde_json::Value>) -> Vec<String> {
     }
 }
 
+/// Parses and validates a Resend webhook payload.
+///
+/// The HTTP route verifies the Svix HMAC signature before calling this parser;
+/// payload size is enforced here before any JSON deserialization occurs.
 pub fn parse_resend_webhook(
     raw_body: &[u8],
 ) -> Result<(String, Option<ParsedInboundEmail>), ApiError> {
@@ -483,37 +487,52 @@ pub fn parse_resend_webhook(
             "Resend webhook payload exceeds maximum allowed size ({MAX_RESEND_WEBHOOK_BYTES} bytes)"
         )));
     }
-    let payload: ResendWebhookPayload = serde_json::from_slice(raw_body)
+    let bounded = &raw_body[..raw_body.len().min(MAX_RESEND_WEBHOOK_BYTES)];
+    let payload: serde_json::Value = serde_json::from_slice(bounded)
         .map_err(|_| ApiError::BadRequest("invalid Resend webhook JSON payload".to_string()))?;
-
-    let event_type = payload.event_type.trim().to_string();
-    if event_type.is_empty() || event_type.len() > 128 {
+    if !payload.is_object() {
         return Err(ApiError::BadRequest(
-            "missing or invalid webhook event type".to_string(),
+            "Resend webhook payload must be a JSON object".to_string(),
         ));
     }
+
+    let event_type = payload
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        })
+        .ok_or_else(|| ApiError::BadRequest("missing or invalid webhook event type".to_string()))?
+        .to_string();
 
     if event_type != "email.received" {
         return Ok((event_type, None));
     }
 
-    let data = &payload.data;
+    let data = payload
+        .get("data")
+        .filter(|v| v.is_object())
+        .ok_or_else(|| ApiError::BadRequest("email.received missing data object".to_string()))?;
     let provider_email_id = data
         .get("email_id")
         .or_else(|| data.get("id"))
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty() && s.len() <= 256);
     let rfc_message_id = data
         .get("message_id")
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty() && s.len() <= 512);
     let from_address = data
         .get("from")
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && s.len() <= 512)
         .ok_or_else(|| ApiError::BadRequest("email.received missing data.from".to_string()))?;
     let to_addresses = json_string_array(data.get("to"));
     if to_addresses.is_empty() {
@@ -524,11 +543,13 @@ pub fn parse_resend_webhook(
     let cc_addresses = json_string_array(data.get("cc"));
     let bcc_addresses = json_string_array(data.get("bcc"));
     let reply_to_address = json_string_array(data.get("reply_to")).into_iter().next();
-    let subject = data
+    let subject: String = data
         .get("subject")
         .and_then(|v| v.as_str())
         .unwrap_or("")
-        .to_string();
+        .chars()
+        .take(1000)
+        .collect();
     let body_text = data
         .get("text")
         .and_then(|v| v.as_str())
@@ -540,10 +561,13 @@ pub fn parse_resend_webhook(
         .map(|s| s.to_string())
         .filter(|s| !s.is_empty());
 
+    let top_created_at = payload
+        .get("created_at")
+        .and_then(serde_json::Value::as_str);
     let received_at = data
         .get("created_at")
         .and_then(|v| v.as_str())
-        .or(payload.created_at.as_deref())
+        .or(top_created_at)
         .and_then(|ts| DateTime::parse_from_rfc3339(ts).ok())
         .map(|dt| dt.with_timezone(&Utc))
         .unwrap_or_else(Utc::now);
