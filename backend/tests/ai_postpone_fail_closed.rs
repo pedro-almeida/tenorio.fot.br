@@ -214,25 +214,16 @@ fn ai_provider_builder_defaults_local_and_fails_closed_on_missing_config() {
 
     // Unsupported provider fails closed.
     std::env::set_var("AI_PROVIDER", "unsupported-cloud");
-    assert!(matches!(
-        build_provider_from_env(),
-        Err(AiError::Config(_))
-    ));
+    assert!(matches!(build_provider_from_env(), Err(AiError::Config(_))));
 
     // openai-compatible missing AI_BASE_URL fails closed.
     clear_ai_env();
     std::env::set_var("AI_PROVIDER", "openai-compatible");
-    assert!(matches!(
-        build_provider_from_env(),
-        Err(AiError::Config(_))
-    ));
+    assert!(matches!(build_provider_from_env(), Err(AiError::Config(_))));
 
     // openai-compatible missing AI_MODEL fails closed.
     std::env::set_var("AI_BASE_URL", "http://127.0.0.1:1/v1");
-    assert!(matches!(
-        build_provider_from_env(),
-        Err(AiError::Config(_))
-    ));
+    assert!(matches!(build_provider_from_env(), Err(AiError::Config(_))));
 
     // openai-compatible with missing env credential fails closed.
     std::env::set_var("AI_MODEL", "synthetic-local-model");
