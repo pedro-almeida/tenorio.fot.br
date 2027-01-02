@@ -852,3 +852,453 @@ async fn whatsapp_gateway_postgres_when_database_url_set() {
     let sender = Arc::new(MockWhatsAppSender::new());
     run_full_whatsapp_gateway_assertions(store, sender).await;
 }
+
+fn make_call_webhook(calls: Vec<Value>) -> Value {
+    json!({
+        "object": "whatsapp_business_account",
+        "entry": [{
+            "id": "waba_synthetic_0001",
+            "changes": [{
+                "field": "calls",
+                "value": {
+                    "messaging_product": "whatsapp",
+                    "metadata": {
+                        "display_phone_number": "5500900000001",
+                        "phone_number_id": "phone_id_synthetic_0001"
+                    },
+                    "calls": calls
+                }
+            }]
+        }]
+    })
+}
+
+fn assert_no_callback_suggestion(draft_text: &str) {
+    let lower = draft_text.to_lowercase();
+    for forbidden in [
+        "ligar de volta",
+        "retorno por telefone",
+        "retornar a ligação",
+        "retornar a ligacao",
+        "agendar uma ligação",
+        "agendar uma ligacao",
+        "te ligo",
+        "posso ligar",
+    ] {
+        assert!(
+            !lower.contains(forbidden),
+            "deflection draft must not suggest a phone call (found '{forbidden}'): {draft_text}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn phase1_audio_and_call_create_text_only_deflection_drafts() {
+    let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
+    let sender = Arc::new(MockWhatsAppSender::new());
+    let app = build_test_app(
+        synthetic_config(false),
+        Arc::clone(&store),
+        Arc::clone(&sender),
+    )
+    .await;
+    let now_ts = Utc::now().timestamp();
+
+    // 1. Inbound audio message
+    let audio_wh = make_message_webhook(vec![json!({
+        "from": SYNTHETIC_WA_ID_A,
+        "id": "wamid.SYN_PHASE1_AUDIO_001",
+        "timestamp": now_ts.to_string(),
+        "type": "audio",
+        "audio": { "id": "media_aud_syn_1", "voice": true }
+    })]);
+    let (raw_audio, sig_audio) = signed_webhook_payload(audio_wh);
+    let (status, _) = send_raw(
+        &app,
+        "POST",
+        WHATSAPP_WEBHOOK_PATH,
+        vec![
+            ("content-type", "application/json"),
+            ("x-hub-signature-256", &sig_audio),
+        ],
+        raw_audio,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 2. Inbound call event (field=calls)
+    let call_wh = make_call_webhook(vec![json!({
+        "id": "wacid.SYN_PHASE1_CALL_001",
+        "from": SYNTHETIC_WA_ID_B,
+        "timestamp": now_ts.to_string(),
+        "event": "connect",
+        "direction": "USER_INITIATED"
+    })]);
+    let (raw_call, sig_call) = signed_webhook_payload(call_wh);
+    let (status, body) = send_raw(
+        &app,
+        "POST",
+        WHATSAPP_WEBHOOK_PATH,
+        vec![
+            ("content-type", "application/json"),
+            ("x-hub-signature-256", &sig_call),
+        ],
+        raw_call,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let call_ingest: WebhookIngestResponse =
+        serde_json::from_str(&body).expect("decode call ingest");
+    assert_eq!(call_ingest.processed_messages, 1);
+    assert_eq!(call_ingest.drafts_created, 1);
+
+    let convs = store.list_conversations().await.expect("list convs");
+    let conv_audio = convs
+        .iter()
+        .find(|c| c.wa_id_masked == "***0011")
+        .expect("audio conv");
+    let audio_draft = store
+        .list_drafts(conv_audio.conversation_id)
+        .await
+        .expect("audio drafts")
+        .into_iter()
+        .next()
+        .expect("audio draft");
+    assert_eq!(audio_draft.intent, "audio_deflection");
+    assert_eq!(audio_draft.status, DraftStatus::PendingApproval);
+    assert!(audio_draft.draft_text.contains("assistente automatizado"));
+    assert!(audio_draft.draft_text.contains("não sou o Pedro"));
+    assert!(audio_draft.draft_text.contains("texto"));
+    assert_no_callback_suggestion(&audio_draft.draft_text);
+
+    let conv_call = convs
+        .iter()
+        .find(|c| c.wa_id_masked == "***0012")
+        .expect("call conv");
+    let call_draft = store
+        .list_drafts(conv_call.conversation_id)
+        .await
+        .expect("call drafts")
+        .into_iter()
+        .next()
+        .expect("call draft");
+    assert_eq!(call_draft.intent, "call_deflection");
+    assert_eq!(call_draft.status, DraftStatus::PendingApproval);
+    assert!(call_draft.draft_text.contains("assistente automatizado"));
+    assert!(call_draft.draft_text.contains("não sou o Pedro"));
+    assert!(call_draft.draft_text.contains("texto"));
+    assert_no_callback_suggestion(&call_draft.draft_text);
+
+    // Zero outbound sends in shadow mode
+    assert!(sender.sent_messages().is_empty());
+}
+
+#[tokio::test]
+async fn phase1_catalog_pricing_inquiry_references_canonical_catalog_without_confirming() {
+    let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
+    let sender = Arc::new(MockWhatsAppSender::new());
+    let app = build_test_app(
+        synthetic_config(false),
+        Arc::clone(&store),
+        Arc::clone(&sender),
+    )
+    .await;
+    let now_ts = Utc::now().timestamp();
+
+    let pricing_wh = make_message_webhook(vec![json!({
+        "from": SYNTHETIC_WA_ID_A,
+        "id": "wamid.SYN_PHASE1_CATALOG_001",
+        "timestamp": now_ts.to_string(),
+        "type": "text",
+        "text": { "body": "Quais sao os pacotes e precos do ensaio?" }
+    })]);
+    let (raw, sig) = signed_webhook_payload(pricing_wh);
+    let (status, _) = send_raw(
+        &app,
+        "POST",
+        WHATSAPP_WEBHOOK_PATH,
+        vec![
+            ("content-type", "application/json"),
+            ("x-hub-signature-256", &sig),
+        ],
+        raw,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let convs = store.list_conversations().await.expect("list convs");
+    let conv = &convs[0];
+    let drafts = store
+        .list_drafts(conv.conversation_id)
+        .await
+        .expect("list drafts");
+    let draft = &drafts[0];
+
+    assert_eq!(draft.intent, "pricing_inquiry");
+    assert_eq!(draft.status, DraftStatus::PendingApproval);
+    assert!(draft.draft_text.contains("assistente automatizado"));
+    assert!(draft.draft_text.contains("não sou o Pedro"));
+    // Canonical seed catalog items and prices from CatalogSnapshot::approved_seed
+    assert!(draft.draft_text.contains("Essencial"));
+    assert!(draft.draft_text.contains("R$ 299,90"));
+    assert!(draft.draft_text.contains("R$ 329,90"));
+    assert!(draft.draft_text.contains("Completo"));
+    assert!(draft.draft_text.contains("R$ 449,90"));
+    assert!(draft.draft_text.contains("Premium"));
+    assert!(draft.draft_text.contains("R$ 599,90"));
+    assert!(draft.draft_text.contains("Foto extra tratada"));
+    // Explicit non-confirmation disclaimer
+    assert!(draft
+        .draft_text
+        .contains("não confirma datas, descontos, reservas, contratos nem pagamentos"));
+
+    let audit = store
+        .list_audit(conv.conversation_id)
+        .await
+        .expect("list audit");
+    let created_audit = audit
+        .iter()
+        .find(|e| e.action == "draft_created_pending_approval")
+        .expect("draft audit");
+    assert_eq!(
+        created_audit.details_json["catalog_source"].as_str(),
+        Some("catalog_store:get_public_catalog")
+    );
+    assert_eq!(
+        created_audit.details_json["catalog_version"].as_i64(),
+        Some(1)
+    );
+    assert!(sender.sent_messages().is_empty());
+}
+
+#[tokio::test]
+async fn phase1_sender_hard_blocks_on_recipient_or_text_hash_mismatch() {
+    use tenorio_zorya_backend::whatsapp::models::{build_text_message_payload, OutboxPayloadKind};
+    use tenorio_zorya_backend::whatsapp::security::{compute_approval_hash, verify_approval_hash};
+    use tenorio_zorya_backend::whatsapp::store::EnqueueOutboxInput;
+
+    // Direct 1-char sensitivity check on the deterministic hash lock
+    let base_text = "Olá! Sou um assistente automatizado da Tenório Fotografias.";
+    let h = compute_approval_hash(SYNTHETIC_WA_ID_A, base_text);
+    assert!(verify_approval_hash(SYNTHETIC_WA_ID_A, base_text, &h));
+    assert!(!verify_approval_hash(
+        "5500900000010", // 1 digit changed
+        base_text,
+        &h
+    ));
+    assert!(!verify_approval_hash(
+        SYNTHETIC_WA_ID_A,
+        "Olá! Sou um assistente automatizado da Tenório Fotografias!", // 1 char changed
+        &h
+    ));
+
+    // Case A: tampered message text (single character difference)
+    {
+        let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
+        let sender = Arc::new(MockWhatsAppSender::new());
+        let app = build_test_app(
+            synthetic_config(false),
+            Arc::clone(&store),
+            Arc::clone(&sender),
+        )
+        .await;
+        let now_ts = Utc::now().timestamp();
+
+        let wh = make_message_webhook(vec![json!({
+            "from": SYNTHETIC_WA_ID_A,
+            "id": "wamid.SYN_LOCK_TEXT_001",
+            "timestamp": now_ts.to_string(),
+            "type": "text",
+            "text": { "body": "Oi" }
+        })]);
+        let (raw, sig) = signed_webhook_payload(wh);
+        let (status, _) = send_raw(
+            &app,
+            "POST",
+            WHATSAPP_WEBHOOK_PATH,
+            vec![
+                ("content-type", "application/json"),
+                ("x-hub-signature-256", &sig),
+            ],
+            raw,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let conv = store.list_conversations().await.expect("convs").remove(0);
+        let draft = store
+            .list_drafts(conv.conversation_id)
+            .await
+            .expect("drafts")
+            .remove(0);
+
+        let approved_text = "Mensagem aprovada exatamente assim.";
+        let (status, _) = send_admin_json(
+            &app,
+            "POST",
+            &format!("/api/v1/whatsapp/drafts/{}/decide", draft.draft_id),
+            true,
+            true,
+            Some(json!({ "decision": "approve", "edited_text": approved_text })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        // Tamper by 1 character ('!' instead of '.') directly in outbox payload
+        let tampered_payload =
+            build_text_message_payload(SYNTHETIC_WA_ID_A, "Mensagem aprovada exatamente assim!");
+        let (item, _) = store
+            .enqueue_outbox_idempotent(EnqueueOutboxInput {
+                conversation_id: conv.conversation_id,
+                draft_id: draft.draft_id,
+                payload_kind: OutboxPayloadKind::Text,
+                template_name: None,
+                payload_json: tampered_payload,
+                max_attempts: 3,
+            })
+            .await
+            .expect("enqueue tampered");
+
+        let (status, proc_val) = send_admin_json(
+            &app,
+            "POST",
+            "/api/v1/whatsapp/outbox/process",
+            true,
+            true,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let proc_res: OutboxProcessResponse =
+            serde_json::from_value(proc_val).expect("decode proc");
+        assert_eq!(proc_res.sent_mock, 0);
+        assert_eq!(proc_res.dead_lettered, 1);
+        assert!(
+            sender.sent_messages().is_empty(),
+            "sender must never be invoked when text hash mismatches"
+        );
+        let outbox = store
+            .list_outbox_for_conversation(conv.conversation_id)
+            .await
+            .expect("list outbox");
+        assert_eq!(outbox[0].outbox_id, item.outbox_id);
+        assert_eq!(outbox[0].status, OutboxStatus::DeadLetter);
+        assert_eq!(
+            outbox[0].last_error_code.as_deref(),
+            Some("APPROVAL_HASH_MISMATCH")
+        );
+    }
+
+    // Case B: tampered recipient (single digit difference)
+    {
+        let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
+        let sender = Arc::new(MockWhatsAppSender::new());
+        let app = build_test_app(
+            synthetic_config(false),
+            Arc::clone(&store),
+            Arc::clone(&sender),
+        )
+        .await;
+        let now_ts = Utc::now().timestamp();
+
+        let wh = make_message_webhook(vec![json!({
+            "from": SYNTHETIC_WA_ID_A,
+            "id": "wamid.SYN_LOCK_RECIP_001",
+            "timestamp": now_ts.to_string(),
+            "type": "text",
+            "text": { "body": "Oi" }
+        })]);
+        let (raw, sig) = signed_webhook_payload(wh);
+        let (status, _) = send_raw(
+            &app,
+            "POST",
+            WHATSAPP_WEBHOOK_PATH,
+            vec![
+                ("content-type", "application/json"),
+                ("x-hub-signature-256", &sig),
+            ],
+            raw,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let conv = store.list_conversations().await.expect("convs").remove(0);
+        let draft = store
+            .list_drafts(conv.conversation_id)
+            .await
+            .expect("drafts")
+            .remove(0);
+
+        let approved_text = "Mensagem aprovada para destinatario exato.";
+        let (status, _) = send_admin_json(
+            &app,
+            "POST",
+            &format!("/api/v1/whatsapp/drafts/{}/decide", draft.draft_id),
+            true,
+            true,
+            Some(json!({ "decision": "approve", "edited_text": approved_text })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let tampered_payload = build_text_message_payload("5500900000010", approved_text);
+        store
+            .enqueue_outbox_idempotent(EnqueueOutboxInput {
+                conversation_id: conv.conversation_id,
+                draft_id: draft.draft_id,
+                payload_kind: OutboxPayloadKind::Text,
+                template_name: None,
+                payload_json: tampered_payload,
+                max_attempts: 3,
+            })
+            .await
+            .expect("enqueue tampered recipient");
+
+        let (status, proc_val) = send_admin_json(
+            &app,
+            "POST",
+            "/api/v1/whatsapp/outbox/process",
+            true,
+            true,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let proc_res: OutboxProcessResponse =
+            serde_json::from_value(proc_val).expect("decode proc");
+        assert_eq!(proc_res.sent_mock, 0);
+        assert_eq!(proc_res.dead_lettered, 1);
+        assert!(
+            sender.sent_messages().is_empty(),
+            "sender must never be invoked when recipient mismatches"
+        );
+        let outbox = store
+            .list_outbox_for_conversation(conv.conversation_id)
+            .await
+            .expect("list outbox");
+        assert_eq!(outbox[0].status, OutboxStatus::DeadLetter);
+        assert_eq!(
+            outbox[0].last_error_code.as_deref(),
+            Some("APPROVAL_RECIPIENT_MISMATCH")
+        );
+    }
+}
+
+#[tokio::test]
+async fn phase1_send_gates_remain_locked_by_default() {
+    let cfg = WhatsAppConfig::default();
+    assert!(!cfg.enabled, "WHATSAPP_ENABLED must default to false");
+    assert!(cfg.mock_mode, "WHATSAPP_MOCK_MODE must default to true");
+    assert!(
+        !cfg.live_send_enabled,
+        "WHATSAPP_LIVE_SEND_ENABLED must default to false"
+    );
+
+    let client = CloudApiWhatsAppClient::from_config(cfg);
+    assert!(!client.is_live_enabled());
+    let err = client
+        .send_payload(&json!({"type": "text"}))
+        .await
+        .expect_err("live send must never fire with default gates");
+    assert_eq!(err.class, MetaErrorClass::Disabled);
+}

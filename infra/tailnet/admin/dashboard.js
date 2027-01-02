@@ -3109,6 +3109,10 @@
           const detail = await client.getWhatsappConversation(conv.id);
           const normalized = normalizeWhatsappConversationDetail(detail);
           if (waHistoryList) {
+            const draftsByTrigger = new Map();
+            (Array.isArray(normalized.drafts) ? normalized.drafts : []).forEach((draft) => {
+              if (draft.triggerMessageId) draftsByTrigger.set(draft.triggerMessageId, draft);
+            });
             normalized.messages.forEach((msg) => {
               const li = doc.createElement('li');
               li.className = `wa-message-item ${msg.direction === 'outbound' ? 'is-outbound' : 'is-inbound'}`;
@@ -3121,6 +3125,21 @@
               body.textContent = msg.body;
               li.appendChild(header);
               li.appendChild(body);
+              const linkedDraft = msg.messageId ? draftsByTrigger.get(msg.messageId) : null;
+              if (linkedDraft) {
+                const draftBox = doc.createElement('div');
+                draftBox.className = 'wa-message-draft';
+                draftBox.setAttribute('data-draft-id', linkedDraft.draftId);
+                const draftMeta = doc.createElement('div');
+                draftMeta.className = 'wa-message-meta';
+                draftMeta.textContent = `Rascunho vinculado (assistente automatizado · ${linkedDraft.status} · ${linkedDraft.intent || 'geral'} · somente leitura)`;
+                const draftText = doc.createElement('p');
+                draftText.className = 'wa-message-body';
+                draftText.textContent = linkedDraft.draftText;
+                draftBox.appendChild(draftMeta);
+                draftBox.appendChild(draftText);
+                li.appendChild(draftBox);
+              }
               waHistoryList.appendChild(li);
             });
           }
@@ -4386,16 +4405,31 @@
         const direction = String(msg.direction || '').toLowerCase() === 'outbound' ? 'outbound' : 'inbound';
         const body = String(msg.body_text ?? msg.body ?? msg.text ?? '');
         const status = String(msg.status || '');
-        return { direction, body, status, timestamp };
+        const messageId = String(msg.message_id || msg.id || '');
+        const messageType = String(msg.message_type || msg.type || '');
+        return { messageId, direction, messageType, body, status, timestamp };
       })
       .sort((a, b) => {
         const ta = Date.parse(a.timestamp) || 0;
         const tb = Date.parse(b.timestamp) || 0;
         return ta - tb;
       });
-    const draftsCount = Array.isArray(data.drafts) ? data.drafts.length : 0;
+    const rawDrafts = Array.isArray(data.drafts) ? data.drafts : [];
+    const drafts = rawDrafts.map((row) => {
+      const draft = row && typeof row === 'object' ? row : {};
+      return {
+        draftId: String(draft.draft_id || draft.id || ''),
+        triggerMessageId: String(draft.trigger_message_id || ''),
+        intent: String(draft.intent || ''),
+        handoffRecommended: draft.handoff_recommended === true,
+        draftText: String(draft.draft_text || ''),
+        status: String(draft.status || 'pending_approval')
+      };
+    });
+    const draftsCount = drafts.length;
     return {
       messages,
+      drafts,
       draftsCount,
       within24hWindow: data.within_24h_window === true,
       readOnly: true,

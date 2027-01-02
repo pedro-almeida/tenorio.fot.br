@@ -26,13 +26,15 @@ use crate::routes::AppState;
 use crate::vault::security::{open_envelope, VaultKekConfig};
 use crate::vault::store::VaultStore;
 use crate::whatsapp::models::{
-    build_template_message_payload, build_text_message_payload, classify_inbound_text,
-    parse_cloud_api_webhook, ConversationDetailResponse, DecideDraftRequest, DraftStatus,
-    EnqueueDraftRequest, OptInStatus, OutboxPayloadKind, OutboxProcessResponse, UpdateOptInRequest,
+    build_phase1_shadow_draft_text, build_template_message_payload, build_text_message_payload,
+    classify_inbound_message, format_catalog_reference_ptbr, parse_cloud_api_webhook,
+    ConversationDetailResponse, DecideDraftRequest, DraftStatus, EnqueueDraftRequest, OptInStatus,
+    OutboxPayloadKind, OutboxProcessResponse, OutboxStatus, UpdateOptInRequest,
     WebhookIngestResponse, WhatsAppAiDraft, WhatsAppConversation, WhatsAppOutboxItem,
 };
 use crate::whatsapp::security::{
-    constant_time_str_eq, resolve_secret_vault_first, verify_hub_signature_256, WhatsAppConfig,
+    compute_approval_hash, constant_time_str_eq, resolve_secret_vault_first, verify_approval_hash,
+    verify_hub_signature_256, WhatsAppConfig,
 };
 use crate::whatsapp::sender::{CloudApiWhatsAppClient, MockWhatsAppSender, WhatsAppSender};
 use crate::whatsapp::store::{
@@ -232,7 +234,8 @@ async fn receive_webhook(
         }
         processed_messages += 1;
 
-        let classification = classify_inbound_text(&parsed_msg.body_text);
+        let classification =
+            classify_inbound_message(&parsed_msg.message_type, &parsed_msg.body_text);
         let mut conv = outcome.conversation;
 
         if classification.is_opt_out {
@@ -303,20 +306,24 @@ async fn receive_webhook(
             .await
             .map(|res| res.output)
             .unwrap_or_else(|_| {
-                "Rascunho pendente de revisao humana para atendimento Tenorio Fotografia."
+                "Rascunho pendente de revisao humana para atendimento Tenorio Fotografias."
                     .to_string()
             });
 
-        let draft_text = if classification.handoff_recommended {
-            format!(
-                "[HANDOFF HUMANO RECOMENDADO] Ola! Encaminhei sua mensagem para atendimento humano da Tenorio Fotografia. ({ai_output})"
-            )
+        let (catalog_ref, catalog_version) = if classification.intent == "pricing_inquiry" {
+            match state.catalog.get_public_catalog().await {
+                Ok(catalog) => (
+                    Some(format_catalog_reference_ptbr(&catalog)),
+                    Some(catalog.version),
+                ),
+                Err(_) => (None, None),
+            }
         } else {
-            format!(
-                "Ola! Obrigado pelo contato com a Tenorio Fotografia. Intencao detectada: {}. ({ai_output})",
-                classification.intent
-            )
+            (None, None)
         };
+
+        let draft_text =
+            build_phase1_shadow_draft_text(&classification, &ai_output, catalog_ref.as_deref());
 
         let (draft, created) = state
             .whatsapp
@@ -332,6 +339,16 @@ async fn receive_webhook(
 
         if created {
             drafts_created += 1;
+            let mut details = json!({
+                "draft_id": draft.draft_id,
+                "trigger_message_id": draft.trigger_message_id,
+                "intent": draft.intent,
+                "handoff_recommended": draft.handoff_recommended
+            });
+            if let Some(version) = catalog_version {
+                details["catalog_source"] = json!("catalog_store:get_public_catalog");
+                details["catalog_version"] = json!(version);
+            }
             let _ = state
                 .whatsapp
                 .store
@@ -339,11 +356,7 @@ async fn receive_webhook(
                     Some(conv.conversation_id),
                     "ai_assist_mock",
                     "draft_created_pending_approval",
-                    json!({
-                        "draft_id": draft.draft_id,
-                        "intent": draft.intent,
-                        "handoff_recommended": draft.handoff_recommended
-                    }),
+                    details,
                 )
                 .await?;
         }
@@ -455,6 +468,20 @@ async fn decide_draft(
             &session.user.username,
         )
         .await?;
+    let mut details = json!({
+        "draft_id": updated.draft_id,
+        "status": updated.status
+    });
+    if updated.status == DraftStatus::Approved {
+        let conv = state
+            .whatsapp
+            .store
+            .get_conversation(updated.conversation_id)
+            .await?
+            .ok_or_else(|| ApiError::NotFound("whatsapp conversation not found".to_string()))?;
+        let approval_hash = compute_approval_hash(&conv.wa_id_target, &updated.draft_text);
+        details["approval_hash"] = json!(approval_hash);
+    }
     let _ = state
         .whatsapp
         .store
@@ -462,7 +489,7 @@ async fn decide_draft(
             Some(updated.conversation_id),
             &session.user.username,
             "draft_decided",
-            json!({ "draft_id": updated.draft_id, "status": updated.status }),
+            details,
         )
         .await?;
     Ok(Json(updated))
@@ -571,6 +598,77 @@ async fn enqueue_draft(
     Ok((code, Json(item)))
 }
 
+async fn verify_outbox_approval_lock(
+    store: &dyn WhatsAppStore,
+    item: &WhatsAppOutboxItem,
+) -> Result<(), &'static str> {
+    let draft = store
+        .get_draft(item.draft_id)
+        .await
+        .map_err(|_| "APPROVAL_LOCK_STORE_ERROR")?
+        .ok_or("APPROVAL_DRAFT_NOT_FOUND")?;
+    if draft.status != DraftStatus::Approved {
+        return Err("APPROVAL_DRAFT_NOT_APPROVED");
+    }
+
+    let conv = store
+        .get_conversation(item.conversation_id)
+        .await
+        .map_err(|_| "APPROVAL_LOCK_STORE_ERROR")?
+        .ok_or("APPROVAL_CONVERSATION_NOT_FOUND")?;
+    if draft.conversation_id != conv.conversation_id {
+        return Err("APPROVAL_CONVERSATION_MISMATCH");
+    }
+
+    let audit_entries = store
+        .list_audit(item.conversation_id)
+        .await
+        .map_err(|_| "APPROVAL_LOCK_STORE_ERROR")?;
+    let draft_id_str = item.draft_id.to_string();
+    let recorded_hash = audit_entries
+        .iter()
+        .find(|entry| {
+            entry.action == "draft_decided"
+                && entry.details_json.get("draft_id").and_then(|v| v.as_str())
+                    == Some(draft_id_str.as_str())
+                && entry.details_json.get("status").and_then(|v| v.as_str()) == Some("approved")
+        })
+        .and_then(|entry| {
+            entry
+                .details_json
+                .get("approval_hash")
+                .and_then(|v| v.as_str())
+        })
+        .ok_or("APPROVAL_HASH_MISSING")?;
+
+    if !verify_approval_hash(&conv.wa_id_target, &draft.draft_text, recorded_hash) {
+        return Err("APPROVAL_HASH_MISMATCH");
+    }
+
+    let payload_recipient = item
+        .payload_json
+        .get("to")
+        .and_then(|v| v.as_str())
+        .ok_or("APPROVAL_RECIPIENT_MISSING")?;
+    if !constant_time_str_eq(payload_recipient, &conv.wa_id_target) {
+        return Err("APPROVAL_RECIPIENT_MISMATCH");
+    }
+
+    if item.payload_kind == OutboxPayloadKind::Text {
+        let payload_text = item
+            .payload_json
+            .get("text")
+            .and_then(|t| t.get("body"))
+            .and_then(|b| b.as_str())
+            .ok_or("APPROVAL_TEXT_MISSING")?;
+        if !verify_approval_hash(payload_recipient, payload_text, recorded_hash) {
+            return Err("APPROVAL_HASH_MISMATCH");
+        }
+    }
+
+    Ok(())
+}
+
 async fn process_outbox(
     State(state): State<AppState>,
     Extension(session): Extension<AuthenticatedSession>,
@@ -583,6 +681,34 @@ async fn process_outbox(
 
     for item in pending {
         processed += 1;
+        if let Err(lock_err_code) =
+            verify_outbox_approval_lock(state.whatsapp.store.as_ref(), &item).await
+        {
+            let updated = state
+                .whatsapp
+                .store
+                .mark_outbox_failed(item.outbox_id, true, lock_err_code, "policy_violation")
+                .await?;
+            let _ = state
+                .whatsapp
+                .store
+                .append_audit(
+                    Some(item.conversation_id),
+                    &session.user.username,
+                    "outbox_blocked_approval_hash_mismatch",
+                    json!({
+                        "outbox_id": item.outbox_id,
+                        "draft_id": item.draft_id,
+                        "error_code": lock_err_code,
+                        "status": updated.status
+                    }),
+                )
+                .await?;
+            if updated.status == OutboxStatus::DeadLetter {
+                dead_lettered += 1;
+            }
+            continue;
+        }
         match state.whatsapp.sender.send_payload(&item.payload_json).await {
             Ok(success) => {
                 let _ = state

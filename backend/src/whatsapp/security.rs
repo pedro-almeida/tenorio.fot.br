@@ -194,6 +194,29 @@ pub fn mask_wa_id(wa_id: &str) -> String {
     format!("***{suffix}")
 }
 
+/// Computes a deterministic SHA-256 hex lock binding the exact approved recipient and exact approved message text.
+/// Length-prefixes both fields so no delimiter ambiguity is possible; a single-character change alters the hash.
+pub fn compute_approval_hash(recipient_wa_id: &str, exact_text: &str) -> String {
+    let canonical = format!(
+        "v1\nrecipient:{}:{}\ntext:{}:{}",
+        recipient_wa_id.len(),
+        recipient_wa_id,
+        exact_text.len(),
+        exact_text
+    );
+    let digest = Sha256::digest(canonical.as_bytes());
+    hex::encode(digest)
+}
+
+/// Verifies a recipient + exact text approval hash in constant time.
+pub fn verify_approval_hash(recipient_wa_id: &str, exact_text: &str, expected_hash: &str) -> bool {
+    if expected_hash.len() != 64 {
+        return false;
+    }
+    let computed = compute_approval_hash(recipient_wa_id, exact_text);
+    constant_time_str_eq(&computed, expected_hash)
+}
+
 /// Resolves a webhook secret with Vault-first precedence, falling back to env only when Vault is unset/empty.
 /// Returns `None` when both are missing/blank so callers fail closed.
 pub fn resolve_secret_vault_first(
