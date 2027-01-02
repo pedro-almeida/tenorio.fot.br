@@ -61,13 +61,13 @@ impl AiProvider for SpyProvider {
     }
 }
 
-async fn test_auth_store() -> Arc<dyn AuthStore> {
+async fn test_auth_store(role: Role) -> Arc<dyn AuthStore> {
     let store = InMemoryAuthStore::new();
     let user = store
         .create_user(
             "syn-fail-closed-member",
             "$argon2id$v=19$m=19456,t=2,p=1$YWFhYWFhYWFhYWFhYWFhYQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            Role::Member,
+            role,
         )
         .await
         .expect("seed synthetic test user");
@@ -80,7 +80,7 @@ async fn test_auth_store() -> Arc<dyn AuthStore> {
     Arc::new(store)
 }
 
-async fn build_app(ai: Arc<dyn AiProvider>, ai_enabled: bool) -> axum::Router {
+async fn build_app(ai: Arc<dyn AiProvider>, ai_enabled: bool, role: Role) -> axum::Router {
     build_router(AppState {
         store: Arc::new(InMemoryGalleryStore::new()),
         booking: Arc::new(InMemoryBookingStore::new()),
@@ -93,7 +93,7 @@ async fn build_app(ai: Arc<dyn AiProvider>, ai_enabled: bool) -> axum::Router {
         study: Arc::new(InMemoryStudyStore::new()),
         whatsapp: Arc::new(WhatsAppGateway::default_mock()),
         ai,
-        auth: test_auth_store().await,
+        auth: test_auth_store(role).await,
         auth_config: AuthConfig::default(),
         login_limiter: tenorio_zorya_backend::auth::middleware::LoginRateLimiter::new(),
         ai_enabled,
@@ -181,6 +181,7 @@ async fn ai_route_fails_closed_without_invoking_provider_when_disabled() {
             calls: calls.clone(),
         }),
         false,
+        Role::Member,
     )
     .await;
 
@@ -269,7 +270,18 @@ async fn postpone_draft_proxy_defaults_off_and_fails_closed_offline() {
     let _guard = ENV_LOCK.lock().await;
     clear_postpone_env();
 
-    let app = build_app(Arc::new(LocalDeterministicProvider), false).await;
+    // Non-owner callers fail closed at auth middleware with 403.
+    let member_app = build_app(Arc::new(LocalDeterministicProvider), false, Role::Member).await;
+    let (member_status, _) = send_json(
+        &member_app,
+        "POST",
+        "/api/v1/postpone/draft",
+        Some(json!({ "account": "@tenorio.fot.br", "text": "synthetic draft" })),
+    )
+    .await;
+    assert_eq!(member_status, StatusCode::FORBIDDEN);
+
+    let app = build_app(Arc::new(LocalDeterministicProvider), false, Role::Owner).await;
 
     // Unsupported account fails closed with 400.
     let (bad_status, _) = send_json(
