@@ -13,7 +13,7 @@ use axum::body::Bytes;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::header::HeaderName;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::Utc;
 use uuid::Uuid;
@@ -123,7 +123,7 @@ fn with_strict_csp<T>(status: StatusCode, body: T) -> (StatusCode, HeaderMap, Js
 }
 
 fn actor_name(auth: Option<&Extension<AuthenticatedSession>>) -> String {
-    auth.map(|a| a.username.clone())
+    auth.map(|a| a.user.username.clone())
         .unwrap_or_else(|| "owner".to_string())
 }
 

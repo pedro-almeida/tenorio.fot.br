@@ -406,9 +406,7 @@ pub fn validate_attachment_inputs(
                 "invalid attachment size_bytes".to_string(),
             ));
         }
-        let size_bytes = decoded_len
-            .map(|actual| actual.max(declared))
-            .unwrap_or(declared);
+        let size_bytes = decoded_len.map_or(declared, |actual| actual.max(declared));
         if !(0..=MAX_ATTACHMENT_BYTES).contains(&size_bytes) {
             return Err(ApiError::BadRequest(
                 "attachment exceeds maximum allowed size".to_string(),

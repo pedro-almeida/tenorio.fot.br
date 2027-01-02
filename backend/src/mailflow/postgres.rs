@@ -334,7 +334,7 @@ impl MailflowStore for PgMailflowStore {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|s| format!("%{}%", s));
+            .map(|s| format!("%{s}%"));
 
         let rows = sqlx::query(
             r#"

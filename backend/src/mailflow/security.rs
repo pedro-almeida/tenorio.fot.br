@@ -125,20 +125,20 @@ impl WebhookVerifyError {
 }
 
 /// Decodes a standard RFC 4648 base64 string (strictly validates alphabet and padding).
-pub fn base64_decode(input: &str) -> Result<Vec<u8>, ()> {
+pub fn base64_decode(input: &str) -> Result<Vec<u8>, &'static str> {
     let clean = input.trim();
     if clean.is_empty() || !clean.len().is_multiple_of(4) {
-        return Err(());
+        return Err("invalid base64 length");
     }
 
-    fn val(b: u8) -> Result<u8, ()> {
+    fn val(b: u8) -> Result<u8, &'static str> {
         match b {
             b'A'..=b'Z' => Ok(b - b'A'),
             b'a'..=b'z' => Ok(b - b'a' + 26),
             b'0'..=b'9' => Ok(b - b'0' + 52),
             b'+' => Ok(62),
             b'/' => Ok(63),
-            _ => Err(()),
+            _ => Err("invalid base64 character"),
         }
     }
 
@@ -149,7 +149,7 @@ pub fn base64_decode(input: &str) -> Result<Vec<u8>, ()> {
         let b = val(chunk[1])?;
         if chunk[2] == b'=' {
             if chunk[3] != b'=' {
-                return Err(());
+                return Err("invalid base64 padding");
             }
             out.push((a << 2) | (b >> 4));
         } else if chunk[3] == b'=' {
@@ -308,22 +308,23 @@ pub fn compute_mail_approval_hash(
     body_text: &str,
     attachment_fingerprints: &[String],
 ) -> String {
+    use std::fmt::Write;
     let mut canonical = String::new();
     canonical.push_str("mailflow-approval-v2\n");
-    canonical.push_str(&format!("from:{}:{}\n", from_email.len(), from_email));
+    let _ = writeln!(canonical, "from:{}:{from_email}", from_email.len());
     for to in to_addresses {
-        canonical.push_str(&format!("to:{}:{}\n", to.len(), to));
+        let _ = writeln!(canonical, "to:{}:{to}", to.len());
     }
     for cc in cc_addresses {
-        canonical.push_str(&format!("cc:{}:{}\n", cc.len(), cc));
+        let _ = writeln!(canonical, "cc:{}:{cc}", cc.len());
     }
     for bcc in bcc_addresses {
-        canonical.push_str(&format!("bcc:{}:{}\n", bcc.len(), bcc));
+        let _ = writeln!(canonical, "bcc:{}:{bcc}", bcc.len());
     }
-    canonical.push_str(&format!("subject:{}:{}\n", subject.len(), subject));
-    canonical.push_str(&format!("body:{}:{}\n", body_text.len(), body_text));
+    let _ = writeln!(canonical, "subject:{}:{subject}", subject.len());
+    let _ = writeln!(canonical, "body:{}:{body_text}", body_text.len());
     for att in attachment_fingerprints {
-        canonical.push_str(&format!("att:{}:{}\n", att.len(), att));
+        let _ = writeln!(canonical, "att:{}:{att}", att.len());
     }
     let digest = Sha256::digest(canonical.as_bytes());
     hex::encode(digest)
