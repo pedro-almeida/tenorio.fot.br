@@ -9,4 +9,8 @@ Disallow: /galeria.html
 Disallow: /admin/
 Disallow: /api/
 Disallow: /infra/
+Disallow: /docs/
+Disallow: /backend/
+Disallow: /scripts/
+Disallow: /cloudflare/
 Sitemap: https://tenorio.fot.br/sitemap.xml
