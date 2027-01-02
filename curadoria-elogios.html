@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!--
+[PT-BR]: Tela administrativa local de curadoria de elogios do Instagram (Issue #182), com aprovação/rejeição individual, registro de fonte e consentimento, e bloqueio de exibição sem dados completos.
+[EN-GB]: Local admin curation screen for Instagram elogios (Issue #182), with per-item approve/reject, source and consent recording, and strict blocking without complete verified data.
+[AI-CTX]:
+@llm-context: Standalone noindex admin view at curadoria-elogios.html paired with assets/js/curadoria-elogios.js and assets/data/instagram-elogios-curation.json.
+@llm-invariant: Zero fabricated links, photos, or consent; Kaylane and José start pending without consent; no family labels; instagramTestimonialsEnabled stays false; zero innerHTML.
+@llm-ui: Modelo B pure black/white IDV, local Chakra Petch typography, Fibonacci spacing, WCAG 2.1 AA landmarks and live status regions.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Curadoria de Elogios do Instagram — Tenório Fotografia</title>
+  <meta name="description" content="Tela administrativa para curadoria manual, registro de fonte/link original, foto de perfil e consentimento dos elogios vindos do Instagram.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png?v=20261229-2">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=20261229-2">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261229-2">
+  <link rel="stylesheet" href="assets/css/studio-tokens.css?v=20261229-2">
+</head>
+<body class="studio-surface">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Tenório Fotografia — Voltar ao site principal">
+        <img
+          class="brand-logo"
+          src="assets/img/logo-tenorio.webp"
+          alt="Tenório Fotografia"
+          width="560"
+          height="146"
+          decoding="async"
+        >
+      </a>
+
+      <nav class="site-nav" aria-label="Navegação da curadoria de elogios">
+        <a class="nav-link" href="#resumo-curadoria">Resumo</a>
+        <a class="nav-link" href="#fila-elogios">Fila de curadoria</a>
+        <a class="nav-link nav-cta" href="#exportar-curadoria">Exportar JSON</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <section class="section dashboard-intro" aria-labelledby="curadoria-titulo">
+      <div class="container">
+        <div class="studio-intro-grid">
+          <div class="section-header">
+            <p class="kicker">Tenório Fotografia · Admin local · Issue #182</p>
+            <h1 id="curadoria-titulo">Curadoria de elogios do Instagram</h1>
+            <p class="section-lead">
+              Aprove ou rejeite cada elogio manualmente antes de qualquer exibição pública. Sem link original, foto de perfil da fonte e consentimento registrado, o elogio permanece bloqueado.
+            </p>
+          </div>
+
+          <div class="dashboard-config-form" aria-label="Estado da feature flag pública">
+            <p class="health-indicator" id="curadoria-flag-status" role="status" aria-live="polite">
+              Flag pública instagramTestimonialsEnabled: desligada (false). Seção #depoimentos oculta no site público.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section panel-overview" id="resumo-curadoria" aria-label="Resumo da fila de curadoria">
+      <div class="container">
+        <div class="panel-overview-grid">
+          <div class="overview-card">
+            <span class="overview-kicker">Aguardando</span>
+            <strong class="overview-value" id="count-pending">0</strong>
+            <span class="overview-label">Pendentes</span>
+          </div>
+          <div class="overview-card">
+            <span class="overview-kicker">Validados</span>
+            <strong class="overview-value" id="count-approved">0</strong>
+            <span class="overview-label">Aprovados</span>
+          </div>
+          <div class="overview-card">
+            <span class="overview-kicker">Bloqueados</span>
+            <strong class="overview-value" id="count-rejected">0</strong>
+            <span class="overview-label">Rejeitados</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="fila-elogios" aria-labelledby="fila-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Revisão manual</p>
+          <h2 id="fila-titulo">Elogios na fila</h2>
+          <p class="section-lead">
+            Nenhum dado é inventado: preencha o link original do Instagram, a foto de perfil da fonte e o consentimento formal antes de aprovar.
+          </p>
+        </div>
+        <p class="health-indicator" id="curadoria-feedback" role="status" aria-live="polite" hidden></p>
+        <div class="testimonials-list" id="curadoria-list"></div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="exportar-curadoria" aria-labelledby="exportar-titulo">
+      <div class="container">
+        <div class="section-header">
+          <p class="kicker">Persistência segura</p>
+          <h2 id="exportar-titulo">Exportar fila atualizada</h2>
+          <p class="section-lead">
+            Gere o JSON atualizado de <code>assets/data/instagram-elogios-curation.json</code> para revisão antes de qualquer commit ou ativação de flag.
+          </p>
+        </div>
+        <div class="form-field">
+          <button type="button" class="btn btn-primary" id="btn-export-json">Gerar JSON atualizado</button>
+          <pre class="form-summary-output" id="export-json-output" hidden></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container">
+      <p>Tenório Fotografia · Curadoria administrativa isolada (`noindex, nofollow`).</p>
+    </div>
+  </footer>
+
+  <script src="assets/js/testimonials.js?v=20261229-2" defer></script>
+  <script src="assets/js/curadoria-elogios.js?v=20261229-2" defer></script>
+</body>
+</html>
