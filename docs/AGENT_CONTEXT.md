@@ -71,5 +71,6 @@ node scripts/test-graphify-local.mjs
 - **Public Booking Specification:** [`docs/specs/public-booking-flow.spec.md`](specs/public-booking-flow.spec.md).
 - **Autentique Final Webhook Decision (ADR 0001, `#133`):** [`docs/decisions/0001-autentique-final-webhook-endpoint.md`](decisions/0001-autentique-final-webhook-endpoint.md) (all gates remain `false`).
 - **Autentique Active API Confirmation & Adaptive Polling (ADR 0002, `#134`):** [`docs/decisions/0002-autentique-adaptive-polling-confirmation.md`](decisions/0002-autentique-adaptive-polling-confirmation.md) (`AUTENTIQUE_POLLING_ENABLED=false` by default).
+- **Google Calendar OAuth Vault vs. Service Account Decision (ADR 0003, `#177`):** [`docs/decisions/0003-google-calendar-oauth-vault-vs-service-account.md`](decisions/0003-google-calendar-oauth-vault-vs-service-account.md) (`GOOGLE_CALENDAR_ENABLED=false` by default; vault-stored OAuth 2.0 selected).
 - **Launch Checklist:** [`docs/checklist-lancamento.md`](checklist-lancamento.md).
 - **Sellable Local Demo & Revenue Plan:** [`docs/MRIYA2_ARCHITECTURE.md#8-sellable-local-demo-package-plan--revenue-next-steps`](MRIYA2_ARCHITECTURE.md#8-sellable-local-demo-package-plan--revenue-next-steps).

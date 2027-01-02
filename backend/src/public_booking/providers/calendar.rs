@@ -23,6 +23,36 @@ pub const DEFAULT_GOOGLE_CALENDAR_API_BASE_URL: &str = "https://www.googleapis.c
 pub const DEFAULT_GOOGLE_CALENDAR_NAME: &str = "Fotografias";
 pub const DEFAULT_GOOGLE_CALENDAR_TIMEZONE: &str = "America/Fortaleza";
 
+/// Least-privilege Google Calendar OAuth 2.0 scope for read-only availability (`freeBusy`).
+pub const GOOGLE_CALENDAR_MIN_FREEBUSY_SCOPE: &str =
+    "https://www.googleapis.com/auth/calendar.freebusy";
+/// Least-privilege Google Calendar OAuth 2.0 scope for creating confirmed events on `"Fotografias"`.
+pub const GOOGLE_CALENDAR_MIN_EVENTS_SCOPE: &str =
+    "https://www.googleapis.com/auth/calendar.events";
+/// Existing owner-only AEAD vault field names for `google_calendar` (see ADR 0003).
+pub const GOOGLE_CALENDAR_VAULT_OAUTH_FIELDS: &[&str] =
+    &["client_id", "client_secret", "refresh_token"];
+
+/// Authentication strategy for Google Calendar (ADR 0003, issue #177).
+/// Vault-stored OAuth 2.0 is the selected default direction; service account is kept
+/// solely as a deprecated, non-primary marker for legacy config compatibility.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CalendarAuthMode {
+    #[default]
+    VaultOAuth2,
+    ServiceAccountDeprecated,
+}
+
+/// Strictly allows only the minimum required Calendar OAuth 2.0 scopes.
+/// Rejects broad `https://www.googleapis.com/auth/calendar` admin/ACL access and unrelated scopes.
+pub fn is_allowed_calendar_oauth_scope(scope: &str) -> bool {
+    matches!(
+        scope.trim(),
+        GOOGLE_CALENDAR_MIN_FREEBUSY_SCOPE | GOOGLE_CALENDAR_MIN_EVENTS_SCOPE
+    )
+}
+
 /// Deterministic Google Calendar event ID derived solely from `booking_id`.
 /// Uses lowercase prefix + hex UUID characters (subset of `[a-v0-9]`).
 pub fn deterministic_calendar_event_id(booking_id: Uuid) -> String {
@@ -102,6 +132,7 @@ pub struct GoogleCalendarAdapter {
     pub calendar_id: Option<String>,
     pub calendar_name: String,
     pub timezone: String,
+    auth_mode: CalendarAuthMode,
     service_account_json: Option<String>,
 }
 
@@ -113,6 +144,7 @@ impl fmt::Debug for GoogleCalendarAdapter {
             .field("calendar_id_set", &self.calendar_id.is_some())
             .field("calendar_name", &self.calendar_name)
             .field("timezone", &self.timezone)
+            .field("auth_mode", &self.auth_mode)
             .field(
                 "service_account_json_set",
                 &self.service_account_json.is_some(),
@@ -129,6 +161,7 @@ impl GoogleCalendarAdapter {
             calendar_id: None,
             calendar_name: DEFAULT_GOOGLE_CALENDAR_NAME.to_string(),
             timezone: DEFAULT_GOOGLE_CALENDAR_TIMEZONE.to_string(),
+            auth_mode: CalendarAuthMode::VaultOAuth2,
             service_account_json: None,
         }
     }
@@ -147,8 +180,18 @@ impl GoogleCalendarAdapter {
             calendar_id: calendar_id.filter(|v| !v.trim().is_empty()),
             calendar_name,
             timezone,
+            auth_mode: CalendarAuthMode::VaultOAuth2,
             service_account_json: service_account_json.filter(|v| !v.trim().is_empty()),
         }
+    }
+
+    pub fn auth_mode(&self) -> CalendarAuthMode {
+        self.auth_mode
+    }
+
+    pub fn with_auth_mode(mut self, auth_mode: CalendarAuthMode) -> Self {
+        self.auth_mode = auth_mode;
+        self
     }
 
     fn require_ready(&self) -> Result<&str, ProviderError> {
@@ -158,12 +201,20 @@ impl GoogleCalendarAdapter {
         let cal_id = self.calendar_id.as_deref().ok_or_else(|| {
             ProviderError::Misconfigured("GOOGLE_CALENDAR_ID is unset".to_string())
         })?;
-        if self.service_account_json.is_none() {
-            return Err(ProviderError::Misconfigured(
-                "GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON is unset".to_string(),
-            ));
+        match self.auth_mode {
+            CalendarAuthMode::VaultOAuth2 => Err(ProviderError::Misconfigured(
+                "google_calendar vault OAuth2 transport is not yet activated (ADR 0003)"
+                    .to_string(),
+            )),
+            CalendarAuthMode::ServiceAccountDeprecated => {
+                if self.service_account_json.is_none() {
+                    return Err(ProviderError::Misconfigured(
+                        "GOOGLE_CALENDAR_SERVICE_ACCOUNT_JSON is unset".to_string(),
+                    ));
+                }
+                Ok(cal_id)
+            }
         }
-        Ok(cal_id)
     }
 }
 
@@ -507,5 +558,79 @@ mod tests {
         assert_eq!(first.event_id, deterministic_calendar_event_id(booking_id));
         assert_eq!(mock.created_event_count(), 1);
         assert_eq!(mock.event_create_call_count(), 2);
+    }
+
+    #[test]
+    fn calendar_auth_mode_defaults_to_vault_oauth2_and_vault_fields_match() {
+        assert_eq!(CalendarAuthMode::default(), CalendarAuthMode::VaultOAuth2);
+        let adapter = GoogleCalendarAdapter::disabled();
+        assert!(!adapter.is_enabled());
+        assert_eq!(adapter.auth_mode(), CalendarAuthMode::VaultOAuth2);
+        assert_eq!(
+            GOOGLE_CALENDAR_VAULT_OAUTH_FIELDS,
+            &["client_id", "client_secret", "refresh_token"]
+        );
+    }
+
+    #[test]
+    fn calendar_oauth_scope_allowlist_enforces_least_privilege() {
+        assert!(is_allowed_calendar_oauth_scope(
+            GOOGLE_CALENDAR_MIN_FREEBUSY_SCOPE
+        ));
+        assert!(is_allowed_calendar_oauth_scope(
+            GOOGLE_CALENDAR_MIN_EVENTS_SCOPE
+        ));
+        assert!(!is_allowed_calendar_oauth_scope(
+            "https://www.googleapis.com/auth/calendar"
+        ));
+        assert!(!is_allowed_calendar_oauth_scope(
+            "https://www.googleapis.com/auth/calendar.acls"
+        ));
+        assert!(!is_allowed_calendar_oauth_scope(
+            "https://www.googleapis.com/auth/drive"
+        ));
+        assert!(!is_allowed_calendar_oauth_scope(""));
+    }
+
+    #[tokio::test]
+    async fn calendar_vault_oauth2_fails_closed_without_network_and_redacts_debug() {
+        let synthetic_id = "synthetic-calendar-id-never-logged";
+        let synthetic_secret = "synthetic-service-account-never-logged";
+        let adapter = GoogleCalendarAdapter::new(
+            true,
+            DEFAULT_GOOGLE_CALENDAR_API_BASE_URL.to_string(),
+            Some(synthetic_id.to_string()),
+            DEFAULT_GOOGLE_CALENDAR_NAME.to_string(),
+            DEFAULT_GOOGLE_CALENDAR_TIMEZONE.to_string(),
+            Some(synthetic_secret.to_string()),
+        );
+
+        let dbg = format!("{adapter:?}");
+        assert!(!dbg.contains(synthetic_id));
+        assert!(!dbg.contains(synthetic_secret));
+        assert!(dbg.contains("VaultOAuth2"));
+
+        let err = adapter
+            .query_busy_windows(utc(2027, 1, 10, 14, 0), utc(2027, 1, 10, 16, 0))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ProviderError::Misconfigured(_)));
+        assert!(!err.to_string().contains(synthetic_id));
+        assert!(!err.to_string().contains(synthetic_secret));
+
+        let legacy = adapter.with_auth_mode(CalendarAuthMode::ServiceAccountDeprecated);
+        assert_eq!(
+            legacy.auth_mode(),
+            CalendarAuthMode::ServiceAccountDeprecated
+        );
+        let legacy_err = legacy
+            .create_confirmed_event(sample_req(
+                Uuid::new_v4(),
+                utc(2027, 1, 10, 14, 0),
+                utc(2027, 1, 10, 16, 0),
+            ))
+            .await
+            .unwrap_err();
+        assert!(matches!(legacy_err, ProviderError::Misconfigured(_)));
     }
 }
