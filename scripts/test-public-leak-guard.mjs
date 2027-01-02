@@ -27,6 +27,14 @@ const FORBIDDEN_BASENAMES = [
   'checklist-lancamento.md'
 ];
 
+const STAGED_ONLY_FORBIDDEN_PATHS = [
+  'docs/ofertas-rascunho'
+];
+
+const STAGED_ONLY_FORBIDDEN_BASENAMES = [
+  'tabela-precos-teste.json'
+];
+
 function walkRelativePaths(rootDir, currentDir = rootDir, out = []) {
   if (!fs.existsSync(currentDir)) return out;
   for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
@@ -41,16 +49,22 @@ function walkRelativePaths(rootDir, currentDir = rootDir, out = []) {
   return out;
 }
 
-export function findLeakedInternalDocs(rootDir) {
+export function findLeakedInternalDocs(rootDir, { includeDraftOffers = false } = {}) {
   const entries = walkRelativePaths(rootDir);
   const leaks = [];
+  const pathsToCheck = includeDraftOffers
+    ? [...FORBIDDEN_PATHS, ...STAGED_ONLY_FORBIDDEN_PATHS]
+    : FORBIDDEN_PATHS;
+  const basenamesToCheck = includeDraftOffers
+    ? [...FORBIDDEN_BASENAMES, ...STAGED_ONLY_FORBIDDEN_BASENAMES]
+    : FORBIDDEN_BASENAMES;
   for (const entry of entries) {
-    for (const forbidden of FORBIDDEN_PATHS) {
+    for (const forbidden of pathsToCheck) {
       if (entry.rel === forbidden || entry.rel.startsWith(`${forbidden}/`)) {
         leaks.push(`forbidden path: ${entry.rel}`);
       }
     }
-    if (!entry.isDir && FORBIDDEN_BASENAMES.includes(entry.name)) {
+    if (!entry.isDir && basenamesToCheck.includes(entry.name)) {
       const msg = `forbidden filename: ${entry.rel}`;
       if (!leaks.includes(msg)) leaks.push(msg);
     }
@@ -58,8 +72,8 @@ export function findLeakedInternalDocs(rootDir) {
   return leaks;
 }
 
-export function assertNoInternalDocLeaks(rootDir, label = rootDir) {
-  const leaks = findLeakedInternalDocs(rootDir);
+export function assertNoInternalDocLeaks(rootDir, label = rootDir, options = {}) {
+  const leaks = findLeakedInternalDocs(rootDir, options);
   if (leaks.length > 0) {
     throw new Error(`Public leak guard failed for ${label}: ${leaks.join('; ')}`);
   }
@@ -68,12 +82,23 @@ export function assertNoInternalDocLeaks(rootDir, label = rootDir) {
 // Parse optional --root <dir> flag for staged artifact verification
 let scanRoot = repoRoot;
 const rootArgIdx = process.argv.indexOf('--root');
-if (rootArgIdx !== -1 && process.argv[rootArgIdx + 1]) {
-  scanRoot = path.resolve(process.argv[rootArgIdx + 1]);
+if (rootArgIdx !== -1) {
+  const value = process.argv[rootArgIdx + 1];
+  if (!value) {
+    throw new Error('Missing directory argument after --root');
+  }
+  scanRoot = path.resolve(value);
 }
 
 // 1. Check real target root (repo root = GitHub Pages legacy main:/ source, or staged --root dir)
-assertNoInternalDocLeaks(scanRoot, scanRoot === repoRoot ? 'repo-root (Pages main:/)' : scanRoot);
+// Draft offers under docs/ofertas-rascunho/ are kept locally for test-draft-offers.mjs,
+// and must be rejected in any staged publish artifact (--root <dir>).
+const isStagedArtifact = scanRoot !== repoRoot;
+assertNoInternalDocLeaks(
+  scanRoot,
+  isStagedArtifact ? scanRoot : 'repo-root (Pages main:/)',
+  { includeDraftOffers: isStagedArtifact }
+);
 
 // 2. Negative self-tests using temporary simulated leak artifacts (cleaned up in finally)
 const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'tenorio-leak-guard-'));
@@ -102,14 +127,38 @@ try {
     'Expected guard to FAIL on simulated docs/checklist-lancamento.md leak'
   );
 
+  const simOffersDir = path.join(tmpBase, 'sim-offers-draft');
+  fs.mkdirSync(path.join(simOffersDir, 'docs', 'ofertas-rascunho'), { recursive: true });
+  fs.writeFileSync(
+    path.join(simOffersDir, 'docs', 'ofertas-rascunho', 'tenorio-fotografia.html'),
+    '<!doctype html><title>SIMULATED OFFER DRAFT LEAK</title>\n'
+  );
+  assert.throws(
+    () => assertNoInternalDocLeaks(simOffersDir, 'simulated-offers-draft-leak', { includeDraftOffers: true }),
+    /Public leak guard failed/,
+    'Expected staged guard to FAIL on simulated docs/ofertas-rascunho/ leak'
+  );
+
+  const simPricingDir = path.join(tmpBase, 'sim-pricing-json');
+  fs.mkdirSync(simPricingDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(simPricingDir, 'tabela-precos-teste.json'),
+    '{"status":"RASCUNHO"}\n'
+  );
+  assert.throws(
+    () => assertNoInternalDocLeaks(simPricingDir, 'simulated-pricing-json-leak', { includeDraftOffers: true }),
+    /Public leak guard failed/,
+    'Expected staged guard to FAIL on standalone tabela-precos-teste.json leak'
+  );
+
   const simCleanDir = path.join(tmpBase, 'sim-clean');
   fs.mkdirSync(simCleanDir, { recursive: true });
   fs.writeFileSync(path.join(simCleanDir, 'index.html'), '<!doctype html><title>ok</title>\n');
-  assertNoInternalDocLeaks(simCleanDir, 'simulated-clean-artifact');
+  assertNoInternalDocLeaks(simCleanDir, 'simulated-clean-artifact', { includeDraftOffers: true });
 } finally {
   fs.rmSync(tmpBase, { recursive: true, force: true });
 }
 
 console.log(
-  `OK: public leak guard passed (root=${path.relative(process.cwd(), scanRoot) || '.'} clean, 2 simulated leak fixtures rejected, 1 clean fixture accepted).`
+  `OK: public leak guard passed (root=${path.relative(process.cwd(), scanRoot) || '.'} clean, 4 simulated leak fixtures rejected, 1 clean fixture accepted).`
 );
