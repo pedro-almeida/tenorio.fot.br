@@ -107,6 +107,21 @@ Preencher somente com depoimento **real** enviado pela própria pessoa cliente a
 | Validação automatizada | `node scripts/check-google-cover.mjs` |
 | Status | **`aguardando aprovação exata do Pedro — NÃO PUBLICAR`** |
 
+### 2.5 Pacote de Metadados para Revisão e Compartilhamento (Issue #176)
+
+- **Issue:** `Issue #176` (`chore(vitrine): preparar capa e metadados da #138 em branch sem upload`) — não fecha a `#138`.
+- **Upload externo:** **Nenhum** (nenhum arquivo enviado ao Google ou serviço externo).
+- **Status:** `pronto para revisão de Pedro — NÃO PUBLICAR`.
+
+| Campo | Origem / Valor verificado |
+| :--- | :--- |
+| Título da capa (`serviço · local`) | `Gestante e família · Cariri Cearense` (`assets/data/consent-registry.json`, `A11`) |
+| Texto alternativo (`alt` `pt-BR`) | `Casal sorrindo em ensaio gestante ao ar livre na grama sob luz dourada de fim de tarde` (`assets/data/consent-registry.json`, `A11`) |
+| Arquivo de capa candidata | `docs/assets/google-cover/capa-google-a11-16x9.jpg` (`2120 × 1192 px`, JPEG progressivo, `375,8 KB`, sem EXIF/GPS/XMP/ICC) |
+| Prova visual de área segura | `docs/assets/google-cover/preview-safe-area-a11.png` (somente revisão em PR; **não** enviar ao Google) |
+| Metadados atuais do site (`index.html`) | `og:image` / `twitter:image`: `https://tenorio.fot.br/assets/img/portfolio/a01.webp` (`864 × 1080 px`, `image/webp`) — mantidos sem alteração nesta issue |
+| Validações locais | `node scripts/check-google-cover.mjs` e `node scripts/check-consent.mjs` |
+
 ---
 
 ## 3. Fora de Escopo e Proibições
