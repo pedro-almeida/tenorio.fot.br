@@ -85,6 +85,8 @@ for (const deniedRoute of [
   'location ^~ /infra/',
   'location ^~ /api/v1/admin/',
   'location ^~ /api/v1/admin/vault/',
+  'location = /api/v1/mailflow',
+  'location ^~ /api/v1/mailflow/',
 ]) {
   assert.ok(uncommented.includes(deniedRoute), `Template must explicitly deny ${deniedRoute}`);
 }

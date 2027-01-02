@@ -47,6 +47,8 @@ assert.ok(uncommented.includes('server_tokens off;'), 'Isolated config must set 
 assert.ok(uncommented.includes('location ^~ /docs/ofertas-rascunho/ { return 404; }'), 'Isolated config must deny /docs/ofertas-rascunho/ with 404');
 assert.ok(uncommented.includes('location ^~ /docs/'), 'Isolated config must deny /docs/ with 404');
 assert.ok(uncommented.includes('location ^~ /admin/'), 'Isolated config must deny /admin/ with 404');
+assert.ok(uncommented.includes('location = /api/v1/mailflow'), 'Isolated config must deny /api/v1/mailflow with 404');
+assert.ok(uncommented.includes('location ^~ /api/v1/mailflow/'), 'Isolated config must deny /api/v1/mailflow/ with 404');
 
 // 3. Test Pages packaging into an ephemeral temp directory
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tenorio-pages-test-'));
