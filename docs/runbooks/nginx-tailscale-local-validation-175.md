@@ -46,9 +46,18 @@
 - **`listen ... ssl http2;`:** Valid syntax on Nginx `1.18`–`1.24`. On Nginx `>= 1.25.1`, `http2` as a `listen` parameter emits a deprecation warning (still accepted); switching to `http2 on;` can be considered later if the target VPS upgrades past `1.24`.
 - **`add_header` inheritance in `nginx-tenorio-tailnet.conf.template`:** Locations `= /painel`, `= /painel.html`, `= /admin`, and `= /health` declare location-level `add_header` directives, which suppress server-level `Referrer-Policy` (and `X-Content-Type-Options` on the three `301` redirects). This is a minor hardening note, not a syntax error.
 
-## 5. Remaining Blocker & Next Step
+## 5. Remaining Blocker, Retry Log & Next Step
 
-- **Blocker:** Real `nginx -t -c <rendered-isolated-conf>` could **not** run inside this network-restricted VM because `nginx` is not preinstalled and `apt-get` cannot resolve the Ubuntu package archive. No gate or restriction was bypassed.
+- **Blocker:** Real `nginx -t -c <rendered-isolated-conf>` could **not** run inside this network-restricted VM because `nginx` is not preinstalled and `apt-get` cannot resolve any external package repository host. No system DNS, apt repo, or sandbox restriction was modified or bypassed.
+- **Retry verification executed (same session, isolated VM):**
+  - `find / -xdev -name nginx -type f -executable 2>/dev/null`: **0 matches**
+  - `ls -la /var/cache/apt/archives/*nginx*`: **no cached nginx `.deb`**
+  - `docker images`: **empty** (no local images)
+  - 3 retries of `sudo -n apt-get update -o Acquire::Retries=1 -qq && sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Acquire::Retries=1 nginx-core` with 5s sleep between attempts:
+    1. `2027-01-02T09:17:32Z` — **FAIL** (`Temporary failure resolving` on `download.docker.com`, `ppa.launchpadcontent.net`, and `us-central1.gce.archive.ubuntu.com`; `E: Unable to fetch some archives`)
+    2. `2027-01-02T09:17:41Z` — **FAIL** (same `Temporary failure resolving` errors across all 9 packages including `nginx_1.24.0-2ubuntu7.19_amd64.deb` and `nginx-core_1.24.0-2ubuntu7.19_all.deb`)
+    3. `2027-01-02T09:17:50Z` — **FAIL** (same `Temporary failure resolving` errors across all 9 packages)
+  - (Initial attempt earlier in the same session exited `100` with the identical error.)
 - **Required outside this sandbox (single next step):** Run real `nginx -t` against isolated, rendered copies of both templates (using synthetic IPs and self-signed test certificates inside a temporary directory, without touching `/etc/nginx` or reloading any service) on a host or CI runner that already has `nginx` available.
 
 ## 6. Untouched Boundaries
@@ -56,4 +65,4 @@
 - Production server: **not accessed, not reloaded, not restarted, not modified.**
 - Issue `#132`: **not modified or closed.**
 - PR `#186` (`feat/issue-183-resend-mailflow`): **not edited, commented, closed, merged, or reused.**
-- DNS, deploy pipelines, safety gates (all `false`), Tailscale ACLs, and public exposure: **unchanged.**
+- DNS (system and repo), deploy pipelines, safety gates (all `false`), Tailscale ACLs, and public exposure: **unchanged.**
