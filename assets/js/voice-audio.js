@@ -15,7 +15,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var MANIFEST_URL = 'assets/data/voice-manifest.json?v=20261231-2';
+  var MANIFEST_URL = 'assets/data/voice-manifest.json?v=20270101-1';
   var AUDIO_PREFIX = 'assets/audio/voice/';
 
   function normalizeText(text) {
