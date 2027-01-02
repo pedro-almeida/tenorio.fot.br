@@ -112,13 +112,17 @@ struct ResendAttachmentBody<'a> {
     content: &'a str,
 }
 
+fn slice_is_empty(s: &&[String]) -> bool {
+    s.is_empty()
+}
+
 #[derive(Serialize)]
 struct ResendSendRequest<'a> {
     from: &'a str,
     to: &'a [String],
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "slice_is_empty")]
     cc: &'a [String],
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "slice_is_empty")]
     bcc: &'a [String],
     subject: &'a str,
     text: &'a str,
