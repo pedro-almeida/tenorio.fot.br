@@ -162,11 +162,107 @@
     container.appendChild(frag);
   }
 
+  function sanitizeProfilePhotoSrc(value) {
+    if (typeof value !== 'string') return null;
+    var trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^https:\/\//i.test(trimmed)) return trimmed;
+    if (/^assets\/[a-zA-Z0-9._/-]+$/.test(trimmed) && trimmed.indexOf('..') === -1) return trimmed;
+    return null;
+  }
+
+  function filterCuratedInstagramElogios(items) {
+    if (!Array.isArray(items)) return [];
+    var out = [];
+    for (var i = 0; i < items.length; i += 1) {
+      var item = items[i];
+      if (!item || typeof item !== 'object') continue;
+      if (item.status !== 'approved') continue;
+      if (item.consentRecorded !== true) continue;
+      if (item.source !== 'instagram_comment') continue;
+      if (typeof item.text !== 'string' || !item.text.trim()) continue;
+      if (typeof item.displayName !== 'string' || !item.displayName.trim()) continue;
+      var safeSourceUrl = sanitizeHttpsUrl(item.sourceUrl);
+      if (!safeSourceUrl) continue;
+      var safePhotoSrc = sanitizeProfilePhotoSrc(item.profilePhotoSrc);
+      if (!safePhotoSrc) continue;
+
+      out.push({
+        id: String(item.id || 'elogio-' + i),
+        displayName: item.displayName.trim(),
+        text: item.text.trim(),
+        source: item.source,
+        sourceUrl: safeSourceUrl,
+        profilePhotoSrc: safePhotoSrc,
+        profilePhotoAlt:
+          typeof item.profilePhotoAlt === 'string' && item.profilePhotoAlt.trim()
+            ? item.profilePhotoAlt.trim()
+            : item.displayName.trim(),
+        consentDate: item.consentDate ? String(item.consentDate) : null
+      });
+    }
+    return out;
+  }
+
+  function renderCuratedElogios(container, items) {
+    if (!container || typeof document === 'undefined') return;
+    container.textContent = '';
+    var approved = filterCuratedInstagramElogios(items);
+    if (!approved.length) return;
+
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < approved.length; i += 1) {
+      var entry = approved[i];
+      var card = document.createElement('article');
+      card.className = 'testimonial-card';
+
+      var quote = document.createElement('blockquote');
+      quote.className = 'testimonial-quote';
+      quote.setAttribute('lang', 'pt-BR');
+      quote.textContent = '“' + entry.text + '”';
+      card.appendChild(quote);
+
+      var meta = document.createElement('div');
+      meta.className = 'testimonial-meta';
+
+      var img = document.createElement('img');
+      img.className = 'testimonial-avatar';
+      img.src = entry.profilePhotoSrc;
+      img.alt = entry.profilePhotoAlt;
+      img.width = 48;
+      img.height = 48;
+      img.loading = 'lazy';
+      meta.appendChild(img);
+
+      var info = document.createElement('div');
+      info.className = 'testimonial-author';
+      var nameEl = document.createElement('p');
+      nameEl.className = 'testimonial-name';
+      nameEl.textContent = entry.displayName;
+      info.appendChild(nameEl);
+
+      var sourceLink = document.createElement('a');
+      sourceLink.className = 'testimonial-source';
+      sourceLink.href = entry.sourceUrl;
+      sourceLink.target = '_blank';
+      sourceLink.rel = 'noopener noreferrer';
+      sourceLink.textContent = 'Ver comentário no Instagram';
+      info.appendChild(sourceLink);
+
+      meta.appendChild(info);
+      card.appendChild(meta);
+      frag.appendChild(card);
+    }
+    container.appendChild(frag);
+  }
+
   var api = {
     ALLOWED_SOURCES: ALLOWED_SOURCES,
     PUBLISHED_TESTIMONIALS: PUBLISHED_TESTIMONIALS,
     filterAuthorizedTestimonials: filterAuthorizedTestimonials,
-    renderTestimonials: renderTestimonials
+    filterCuratedInstagramElogios: filterCuratedInstagramElogios,
+    renderTestimonials: renderTestimonials,
+    renderCuratedElogios: renderCuratedElogios
   };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -175,7 +271,16 @@
   if (typeof window !== 'undefined') {
     window.TENORIO_TESTIMONIALS = api;
     var mountTestimonials = function () {
+      var section = document.getElementById('depoimentos');
       var container = document.getElementById('testimonials-list');
+      var flagEnabled =
+        window.TENORIO_SITE_CONFIG &&
+        window.TENORIO_SITE_CONFIG.instagramTestimonialsEnabled === true;
+      if (!flagEnabled) {
+        if (section) section.hidden = true;
+        return;
+      }
+      if (section) section.hidden = false;
       if (container) renderTestimonials(container, PUBLISHED_TESTIMONIALS);
     };
     if (document.readyState !== 'loading') {

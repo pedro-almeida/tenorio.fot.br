@@ -23,6 +23,7 @@
     bookingTimeoutMs: 4000,
     ageGuardianSkeletonEnabled: false,
     publicIdentificationSkeletonEnabled: false,
+    instagramTestimonialsEnabled: false,
     publicIdentificationParams: {
       legalName: '',
       taxId: '',

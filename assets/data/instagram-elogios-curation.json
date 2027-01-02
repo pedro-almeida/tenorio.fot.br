@@ -1,0 +1,51 @@
+{
+  "_mozok": [
+    "[PT-BR]: Fila de curadoria de elogios do Instagram (Issue #182). Nenhum item é exibido publicamente sem consentimento registrado, link original, foto de perfil da fonte e flag instagramTestimonialsEnabled=true.",
+    "[EN-GB]: Instagram testimonials curation queue (Issue #182). No item renders publicly without recorded consent, original source URL, profile photo from source, and instagramTestimonialsEnabled=true.",
+    "[AI-CTX]: @llm-context: Data queue at assets/data/instagram-elogios-curation.json for admin curation of Instagram elogios. | @llm-invariant: Zero fabricated quotes, photos, links, or consent dates; no family labels on José or Kaylane; hidden behind instagramTestimonialsEnabled=false. | @llm-consent: Only status=approved with consentRecorded=true, valid https sourceUrl, and profilePhotoSrc may render publicly."
+  ],
+  "schemaVersion": 1,
+  "featureFlag": "instagramTestimonialsEnabled",
+  "featureFlagDefault": false,
+  "policy": {
+    "requireManualApproval": true,
+    "requireConsentRecorded": true,
+    "requireSourceUrl": true,
+    "requireProfilePhotoFromSource": true,
+    "allowFabricatedData": false
+  },
+  "items": [
+    {
+      "id": "kaylane-instagram",
+      "displayName": "Kaylane",
+      "text": "Trabalho impecável",
+      "source": "instagram_comment",
+      "status": "pending",
+      "pedroPreAuthorized": true,
+      "consentRecorded": false,
+      "consentDate": null,
+      "consentNote": null,
+      "sourceUrl": null,
+      "profilePhotoSrc": null,
+      "profilePhotoAlt": null,
+      "reviewedAt": null,
+      "pendingReason": "Aguardando link original da publicação/comentário no Instagram, foto de perfil da fonte e registro formal de consentimento na curadoria."
+    },
+    {
+      "id": "jose-instagram",
+      "displayName": "José",
+      "text": "Profissional é outro nível",
+      "source": "instagram_comment",
+      "status": "pending",
+      "pedroPreAuthorized": true,
+      "consentRecorded": false,
+      "consentDate": null,
+      "consentNote": null,
+      "sourceUrl": null,
+      "profilePhotoSrc": null,
+      "profilePhotoAlt": null,
+      "reviewedAt": null,
+      "pendingReason": "Aguardando link original da publicação/comentário no Instagram, foto de perfil da fonte e registro formal de consentimento na curadoria."
+    }
+  ]
+}
