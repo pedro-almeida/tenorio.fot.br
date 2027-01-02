@@ -357,11 +357,21 @@ async fn create_reply_draft(
         ));
     }
     let attachments = validate_attachment_inputs(&req.attachments)?;
-    let reply_to = detail
+    let raw_reply_to = detail
         .message
         .reply_to_address
         .clone()
         .unwrap_or_else(|| detail.message.from_address.clone());
+    let reply_to =
+        if let (Some(start), Some(end)) = (raw_reply_to.rfind('<'), raw_reply_to.rfind('>')) {
+            if end > start + 1 {
+                raw_reply_to[start + 1..end].trim().to_string()
+            } else {
+                raw_reply_to
+            }
+        } else {
+            raw_reply_to
+        };
     let to_addresses = validate_email_list(&[reply_to], "to_addresses")?;
     let subject = req.subject.unwrap_or_else(|| {
         if detail
