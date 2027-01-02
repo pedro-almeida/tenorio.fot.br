@@ -894,7 +894,7 @@ fn assert_no_callback_suggestion(draft_text: &str) {
 
 #[tokio::test]
 async fn phase1_audio_and_call_create_text_only_deflection_drafts() {
-    let store = Arc::new(InMemoryWhatsAppStore::new());
+    let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
     let sender = Arc::new(MockWhatsAppSender::new());
     let app = build_test_app(
         synthetic_config(false),
@@ -995,7 +995,7 @@ async fn phase1_audio_and_call_create_text_only_deflection_drafts() {
 
 #[tokio::test]
 async fn phase1_catalog_pricing_inquiry_references_canonical_catalog_without_confirming() {
-    let store = Arc::new(InMemoryWhatsAppStore::new());
+    let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
     let sender = Arc::new(MockWhatsAppSender::new());
     let app = build_test_app(
         synthetic_config(false),
@@ -1094,7 +1094,7 @@ async fn phase1_sender_hard_blocks_on_recipient_or_text_hash_mismatch() {
 
     // Case A: tampered message text (single character difference)
     {
-        let store = Arc::new(InMemoryWhatsAppStore::new());
+        let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
         let sender = Arc::new(MockWhatsAppSender::new());
         let app = build_test_app(
             synthetic_config(false),
@@ -1191,7 +1191,7 @@ async fn phase1_sender_hard_blocks_on_recipient_or_text_hash_mismatch() {
 
     // Case B: tampered recipient (single digit difference)
     {
-        let store = Arc::new(InMemoryWhatsAppStore::new());
+        let store: Arc<dyn WhatsAppStore> = Arc::new(InMemoryWhatsAppStore::new());
         let sender = Arc::new(MockWhatsAppSender::new());
         let app = build_test_app(
             synthetic_config(false),
