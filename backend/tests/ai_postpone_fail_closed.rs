@@ -8,7 +8,7 @@
 */
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use axum::body::Body;
@@ -37,7 +37,7 @@ use tenorio_zorya_backend::store::InMemoryGalleryStore;
 use tenorio_zorya_backend::study::store::InMemoryStudyStore;
 use tenorio_zorya_backend::whatsapp::routes::WhatsAppGateway;
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 const TEST_SESSION_TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -159,7 +159,7 @@ fn clear_postpone_env() {
 
 #[test]
 fn ai_flag_defaults_off_and_rejects_non_true_values() {
-    let _guard = ENV_LOCK.lock().expect("env lock");
+    let _guard = ENV_LOCK.blocking_lock();
     clear_ai_env();
     assert!(!ai_enabled_from_env());
 
@@ -205,7 +205,7 @@ async fn ai_route_fails_closed_without_invoking_provider_when_disabled() {
 
 #[test]
 fn ai_provider_builder_defaults_local_and_fails_closed_on_missing_config() {
-    let _guard = ENV_LOCK.lock().expect("env lock");
+    let _guard = ENV_LOCK.blocking_lock();
     clear_ai_env();
 
     // Unset AI_PROVIDER defaults to offline local provider.
@@ -266,7 +266,7 @@ fn ai_provider_builder_defaults_local_and_fails_closed_on_missing_config() {
 
 #[tokio::test]
 async fn postpone_draft_proxy_defaults_off_and_fails_closed_offline() {
-    let _guard = ENV_LOCK.lock().expect("env lock");
+    let _guard = ENV_LOCK.lock().await;
     clear_postpone_env();
 
     let app = build_app(Arc::new(LocalDeterministicProvider), false).await;
