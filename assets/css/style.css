@@ -140,6 +140,7 @@ h3{font-size:1.22rem;line-height:1.2}
 .form-actions{display:flex;flex-wrap:wrap;gap:var(--sp4)}
 .site-footer{background:var(--dark);color:#F7F4EF;padding-block:var(--sp6) calc(var(--sp6) + var(--sp8))}
 .footer-inner{display:flex;flex-direction:column;gap:var(--sp5)}
+.footer-inner a{display:inline-flex;align-items:center;min-height:44px}
 .footer-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp5)}
 .footer-logo{width:min(250px,72vw);height:auto}
 .footer-links{display:flex;flex-wrap:wrap;gap:var(--sp3) var(--sp5);list-style:none;padding:0;margin:0}
